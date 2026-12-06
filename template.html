@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>San Aurelio — Outbreak</title>
+<style>
+  :root { --panel: rgba(22,24,28,0.86); --line: rgba(255,255,255,0.09); --txt: #e8eaed; --dim: #9aa3ad; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #111; overflow: hidden; font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; color: var(--txt); }
+  #c { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: grab; }
+  .glass { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; backdrop-filter: blur(6px); box-shadow: 0 4px 18px rgba(0,0,0,0.35); }
+  button { font: inherit; color: var(--txt); background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08); border-radius: 5px; padding: 6px 11px; cursor: pointer; font-size: 13px; }
+  button:hover { background: rgba(255,255,255,0.14); }
+  button.on { background: rgba(255,255,255,0.22); border-color: rgba(255,255,255,0.3); }
+  #tl { position: fixed; top: 10px; left: 10px; padding: 5px; display: flex; gap: 4px; z-index: 5; }
+  .dd { position: relative; }
+  .menu { display: none; position: absolute; top: 38px; left: 0; min-width: 250px; padding: 6px; flex-direction: column; gap: 3px; }
+  .menu.open { display: flex; }
+  .menu button { text-align: left; }
+  .menu button small { display: block; color: var(--dim); font-size: 11px; }
+  .menu button.done { opacity: 0.45; }
+  #clock { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); padding: 8px 18px 7px; text-align: center; z-index: 5; min-width: 290px; }
+  #clockT { font-size: 25px; font-weight: 800; letter-spacing: 0.5px; font-stretch: condensed; }
+  #phaseT { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; margin: 1px 0 5px; }
+  #ctl { display: flex; gap: 4px; justify-content: center; }
+  #ctl button { padding: 4px 10px; min-width: 38px; }
+  #lastMsg { position: fixed; top: 108px; left: 50%; transform: translateX(-50%); font-size: 12px; text-shadow: 0 1px 3px #000, 0 0 6px #000; z-index: 4; white-space: nowrap; max-width: 80vw; overflow: hidden; text-overflow: ellipsis; color: #f0f0f0; }
+  @media (max-width: 1760px) { #clock { top: 60px; } #lastMsg { top: 158px; } #tl { flex-wrap: wrap; max-width: calc(100vw - 80px); } }
+  #globe { position: fixed; top: 10px; right: 10px; width: 42px; height: 42px; z-index: 5; display: grid; place-items: center; padding: 0; font-size: 22px; }
+  #stats { position: fixed; top: 60px; right: 10px; width: 250px; padding: 10px 12px; z-index: 5; font-size: 12px; }
+  #stats h3 { margin: 0 0 6px; font-size: 11px; letter-spacing: 1.4px; color: var(--dim); font-weight: 700; }
+  .sr { display: flex; justify-content: space-between; padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
+  .sr span { color: var(--dim); } .sr b { font-variant-numeric: tabular-nums; }
+  .sr.red b { color: #ff5252; } .sr.org b { color: #ffab40; } .sr.blu b { color: #6fa8ff; } .sr.gry b { color: #b0b0b0; } .sr.grn b { color: #7ee08a; }
+  #spark { width: 100%; height: 46px; margin-top: 6px; background: rgba(0,0,0,0.25); border-radius: 4px; }
+  .legend { display: flex; gap: 10px; font-size: 10px; color: var(--dim); margin-top: 3px; }
+  .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+  #radio { position: fixed; left: 10px; bottom: 34px; width: 470px; z-index: 5; display: flex; gap: 10px; padding: 10px; }
+  #handset { width: 70px; flex: none; position: relative; }
+  #handset .ant { position: absolute; left: 14px; top: -34px; width: 6px; height: 40px; background: #222; border-radius: 3px; }
+  #handset .body { background: linear-gradient(#2b2d31, #1b1c1f); border: 1px solid #000; border-radius: 9px; height: 128px; padding: 8px 6px; display: flex; flex-direction: column; gap: 6px; }
+  .led { font-size: 9px; font-weight: 800; text-align: center; padding: 5px 2px; border-radius: 4px; line-height: 1.15; }
+  .led.g { background: #1c5d2e; color: #9ff7b6; } .led.a { background: #5c4a12; color: #ffd36b; } .led.r { background: #5e1515; color: #ff9c9c; }
+  #radioLog { flex: 1; height: 150px; overflow-y: auto; font-size: 12px; line-height: 1.32; }
+  #radioLog .r { padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+  #radioLog i { color: var(--dim); font-style: normal; margin-right: 5px; font-variant-numeric: tabular-nums; }
+  #radioLog b { font-size: 9px; padding: 1px 4px; border-radius: 3px; margin-right: 5px; letter-spacing: 0.6px; }
+  .DISP b { background: #6a5410; color: #ffe08a; } .UNIT b { background: #183a73; color: #a9c8ff; } .CMD b { background: #6b1515; color: #ffb3b3; } .EAS b { background: #eee; color: #111; } .CB b { background: #2d4a24; color: #c8f0b0; } .AIR b { background: #3b2a5c; color: #d6c4ff; }
+  #ticker { position: fixed; left: 0; right: 0; bottom: 0; height: 26px; background: rgba(140,10,10,0.92); color: #fff; font-size: 13px; font-weight: 600; line-height: 26px; padding-left: 128px; z-index: 6; white-space: nowrap; overflow: hidden; }
+  #ticker.eas { background: #e8e8e8; color: #111; animation: easblink 1.2s steps(2) infinite; }
+  #ticker.eas::before { content: 'EMERGENCY ALERT'; background: #b00; color: #fff; }
+  #ticker.dead { background: #222; color: #777; letter-spacing: 3px; }
+  #ticker.dead::before { content: 'KSAU 7 · NO SIGNAL'; background: #000; color: #555; }
+  @keyframes easblink { 50% { background: #fff; } }
+  #ticker::before { content: 'KSAU NEWS 7'; position: fixed; left: 0; bottom: 0; height: 26px; padding: 0 12px; background: #111; font-weight: 900; letter-spacing: 1px; font-size: 12px; }
+  #banner { position: fixed; top: 36%; left: 50%; transform: translate(-50%, -50%); text-align: center; z-index: 7; pointer-events: none; display: none; text-shadow: 0 2px 14px #000, 0 0 30px #000; }
+  #bannerT { font-size: 46px; font-weight: 900; letter-spacing: 3px; }
+  #bannerS { font-size: 16px; color: #eee; margin-top: 4px; }
+  #toolhint { position: fixed; top: 120px; left: 50%; transform: translateX(-50%); padding: 6px 12px; font-size: 13px; display: none; z-index: 6; }
+  #bubbles { position: fixed; inset: 0; pointer-events: none; z-index: 3; }
+  .bub { position: absolute; transform: translate(-50%, -130%); background: #ffe58a; color: #111; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; white-space: nowrap; display: none; box-shadow: 0 1px 3px rgba(0,0,0,0.5); }
+  .bub.civ { background: #fff; }
+  .slab { position: absolute; transform: translate(-50%, -100%); background: rgba(14,60,26,0.9); color: #d8ffd8; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; white-space: nowrap; display: none; border: 1px solid rgba(120,230,140,0.7); box-shadow: 0 1px 6px rgba(0,0,0,0.6); pointer-events: none; }
+  .slab.fell { background: rgba(40,40,40,0.85); color: #bbb; border-color: #666; }
+  .slab.done { background: rgba(20,50,80,0.9); color: #cfe6ff; border-color: #6fa8ff; }
+  .hlab { position: absolute; transform: translate(-50%, -50%); display: none; align-items: center; gap: 5px; background: rgba(40,0,0,0.82); color: #ffd0d0; font-size: 11px; font-weight: 800; letter-spacing: .04em; padding: 3px 8px; border-radius: 12px; white-space: nowrap; border: 1px solid rgba(255,60,60,0.7); box-shadow: 0 0 10px rgba(255,0,0,0.35); pointer-events: none; }
+  .hlab i { font-style: normal; color: #ff5050; display: inline-block; }
+  .hlab.big { font-size: 13px; background: rgba(90,0,0,0.9); animation: hpulse 1.6s ease-in-out infinite; }
+  @keyframes hpulse { 50% { box-shadow: 0 0 18px rgba(255,30,30,0.8); } }
+  .blab { position: absolute; transform: translate(-50%, -100%); background: rgba(120,0,0,0.88); color: #fff; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; white-space: nowrap; display: none; border: 1px solid rgba(255,120,120,0.6); box-shadow: 0 1px 4px rgba(0,0,0,0.6); }
+  .panel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 520px; max-height: 82vh; overflow-y: auto; padding: 18px 20px; z-index: 10; display: none; }
+  .panel h2 { margin: 0 0 10px; font-size: 18px; }
+  .panel p { font-size: 13px; color: #cfd4da; line-height: 1.5; margin: 6px 0; }
+  .srow { display: grid; grid-template-columns: 1fr 150px 50px; align-items: center; gap: 8px; font-size: 13px; padding: 4px 0; }
+  .srow em { font-style: normal; color: var(--dim); font-size: 12px; text-align: right; }
+  .srow select { background: #222; color: #eee; border: 1px solid #444; border-radius: 4px; padding: 3px; }
+  .prow { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  kbd { background: #333; border-radius: 3px; padding: 1px 5px; font-size: 12px; }
+  #report { width: 560px; }
+  #start { position: fixed; inset: 0; background: rgba(8,9,11,0.72); z-index: 20; display: grid; place-items: center; }
+  #start .sbox { padding: 28px 36px; text-align: center; max-width: 460px; }
+  #start h1 { margin: 0; font-size: 38px; letter-spacing: 6px; }
+  #start .sub { color: #ff3b3b; font-weight: 900; letter-spacing: 8px; margin-bottom: 10px; }
+  #start button { font-size: 16px; padding: 10px 22px; margin-top: 8px; background: #8a1414; border-color: #c33; }
+  #start .hint { font-size: 12px; color: #9aa3ad; }
+  #repTitle { font-size: 30px; font-weight: 900; letter-spacing: 2px; color: #ff4b4b; margin: 0; }
+  #report h4 { margin: 14px 0 4px; font-size: 12px; letter-spacing: 1.2px; color: var(--dim); }
+  #report i { color: var(--dim); font-style: normal; margin-right: 8px; }
+
+  /* ---- character dossier (takes the stats panel's place while someone is selected) ---- */
+  body.dossier-open #stats { display: none; }
+  #dossier { position: fixed; top: 60px; right: 10px; width: 300px; max-height: calc(100vh - 120px); z-index: 6; font-size: 12px; display: none; flex-direction: column; overflow: hidden; }
+  body.dossier-open #dossier { display: flex; }
+  #dossier .dstrip { font-size: 10.5px; color: var(--dim); padding: 6px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #dossier .dstrip b { color: #dfe6ee; font-weight: 700; } #dossier .dstrip b.r { color: #ff6464; }
+  #dossier .dhead { display: flex; justify-content: space-between; align-items: flex-start; padding: 8px 12px 4px; gap: 8px; }
+  #dossier .dname { font-size: 15px; font-weight: 800; letter-spacing: .2px; }
+  #dossier .dsub { color: var(--dim); font-size: 11.5px; margin-top: 1px; }
+  #dossier .dbtns { display: flex; gap: 4px; flex-shrink: 0; }
+  #dossier .dbtns button { font-size: 11px; padding: 3px 7px; }
+  #dossier .dbtns button.on { background: rgba(127,214,255,0.25); border-color: #7fd6ff; }
+  #dossier .drow { display: flex; align-items: center; gap: 8px; padding: 2px 12px 6px; }
+  #dossier .dwhere { color: var(--dim); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badge { font-size: 10px; font-weight: 800; letter-spacing: .6px; padding: 2px 6px; border-radius: 3px; white-space: nowrap; }
+  .badge.ok { background: #1f4a2c; color: #9ff0b5; } .badge.hide { background: #213a55; color: #a8d2ff; } .badge.warn { background: #5a4110; color: #ffd27a; }
+  .badge.bad { background: #6a1d12; color: #ffb3a3; } .badge.zom { background: #4a0d0d; color: #ff6b6b; } .badge.dead { background: #333; color: #bbb; } .badge.evac { background: #183e5c; color: #bfe2ff; }
+  #dossier .dwarn { margin: 0 12px 6px; font-size: 11px; color: #ffb37a; }
+  #dossier .dthought { margin: 0 12px 8px; font-style: italic; color: #d7dde4; font-size: 12px; }
+  #dossier .dbody { overflow-y: auto; padding: 0 12px 10px; flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; }
+  #dossier.folded .dbody, #dossier.folded .dthought, #dossier.folded .dwarn { display: none; }
+  #dossier .dsec { font-size: 10px; letter-spacing: 1.2px; color: var(--dim); font-weight: 700; margin: 10px 0 4px; text-transform: uppercase; }
+  #dossier .dsec i { font-style: normal; text-transform: none; letter-spacing: 0; opacity: .7; }
+  #dossier .dkv { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; font-size: 11.5px; }
+  #dossier .dkv span { color: var(--dim); flex-shrink: 0; } #dossier .dkv b { font-weight: 600; text-align: right; }
+  #dossier .dtraits { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  #dossier .dtraits span { font-size: 10.5px; background: rgba(255,255,255,0.07); border: 1px solid var(--line); border-radius: 10px; padding: 1px 7px; }
+  .dbar { display: grid; grid-template-columns: 56px 1fr 18px 22px; align-items: center; gap: 6px; padding: 2px 0; font-size: 11px; }
+  .dbar span { color: var(--dim); } .dbar b { text-align: right; font-variant-numeric: tabular-nums; }
+  .dbar .trk { position: relative; height: 6px; background: rgba(255,255,255,0.08); border-radius: 3px; }
+  .dbar .v0 { position: absolute; left: 0; top: 0; bottom: 0; border-right: 2px solid rgba(255,255,255,0.55); }
+  .dbar .v { position: absolute; left: 0; top: 1px; bottom: 1px; background: #7fd6ff; border-radius: 3px; opacity: .85; }
+  .dbar i { font-style: normal; font-size: 10px; } .dbar i.up { color: #7ee08a; } .dbar i.dn { color: #ff7a6a; }
+  #dossier .bond { display: flex; justify-content: space-between; gap: 8px; padding: 4px 6px; margin: 0 -6px; border-radius: 4px; cursor: pointer; font-size: 11.5px; }
+  #dossier .bond:hover { background: rgba(255,255,255,0.06); }
+  #dossier .bond i { font-style: normal; color: var(--dim); margin-left: 6px; font-size: 10.5px; }
+  #dossier .bond b { font-weight: 600; text-align: right; font-size: 11px; }
+  #dossier .bond b.ok { color: #9ff0b5; } #dossier .bond b.warn { color: #ffd27a; } #dossier .bond b.zom { color: #ff6b6b; } #dossier .bond b.dead { color: #999; } #dossier .bond b.evac { color: #bfe2ff; } #dossier .bond b.gry { color: #8a939c; }
+  #dossier .dim { color: var(--dim); font-size: 11px; }
+  .ftag { position: absolute; transform: translate(-50%, -100%); font-size: 10.5px; font-weight: 800; letter-spacing: .5px; padding: 2px 7px; border-radius: 3px; white-space: nowrap; pointer-events: none; display: none; background: rgba(10,22,32,0.88); color: #bfe8ff; border: 1px solid rgba(127,214,255,0.6); }
+  .ftag.zom { color: #ff8080; border-color: rgba(255,80,80,0.7); background: rgba(40,6,6,0.9); } .ftag.bad { color: #ffc29a; border-color: rgba(255,150,60,0.7); }
+  .ftag.dead { color: #bbb; border-color: #666; } .ftag .bt { color: #ff9a3c; margin-left: 4px; }
+
+  .nbar, .opt { display: grid; grid-template-columns: 56px 1fr 26px; align-items: center; gap: 6px; padding: 1px 0; font-size: 11px; }
+  .nbar span { color: var(--dim); } .nbar b, .opt b { text-align: right; font-variant-numeric: tabular-nums; font-size: 10.5px; }
+  .nbar .trk, .opt .trk { position: relative; height: 5px; background: rgba(255,255,255,0.08); border-radius: 3px; overflow: hidden; }
+  .nbar .v { position: absolute; left: 0; top: 0; bottom: 0; background: #8fdc9a; }
+  .nbar.bad .v { background: #ff6a5a; } .nbar.fear .v { background: #ff9a3c; } .nbar.worry .v { background: #c9a2ff; } .nbar.noise .v { background: #ffe066; }
+  .opt { grid-template-columns: 12px 1fr 70px 30px; padding: 3px 0; }
+  .opt i { font-style: normal; color: #7fd6ff; font-size: 10px; } .opt span { font-size: 10.5px; font-weight: 700; letter-spacing: .3px; color: #aab4be; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .opt .v { position: absolute; left: 0; top: 0; bottom: 0; background: #5b6b78; }
+  .opt.pick span { color: #e9f6ff; } .opt.pick .v { background: #7fd6ff; } .opt.pick b { color: #7fd6ff; }
+  #dossier .dlog { font-size: 11px; line-height: 1.35; }
+  #dossier .lg { padding: 2px 0; color: #c3cbd3; } #dossier .lg i { font-style: normal; color: var(--dim); font-variant-numeric: tabular-nums; margin-right: 4px; }
+  #dossier .lg.big { color: #f1f5f9; font-weight: 600; }
+  #dossier .bond em.tr { font-style: normal; display: block; color: #7fd6ff; font-size: 9px; letter-spacing: 1px; margin-top: 1px; }
+
+  #storyMenu { min-width: 280px; padding: 8px; }
+  #storyMenu #findBtn { width: 100%; margin-bottom: 6px; background: rgba(127,214,255,0.15); border-color: rgba(127,214,255,0.5); }
+  #storyMenu .fh { font-size: 10px; letter-spacing: 1.2px; color: var(--dim); font-weight: 700; margin: 6px 2px 3px; }
+  #storyMenu .frow { padding: 4px 6px; border-radius: 4px; cursor: pointer; display: flex; flex-direction: column; }
+  #storyMenu .frow:hover, #storyMenu .frow.on { background: rgba(255,255,255,0.07); }
+  #storyMenu .frow b { font-size: 12px; } #storyMenu .frow span { font-size: 10.5px; color: var(--dim); }
+  #storyMenu .dim { font-size: 11px; color: var(--dim); padding: 2px 6px; }
+  .seedrow { font-size: 12px; color: #c9d1d9; margin: 10px 0 2px; } .seedrow span { font-size: 10.5px; color: var(--dim); }
+  #dossier .stim { font-weight: 800; color: #ff7a7a; letter-spacing: .4px; font-size: 12px; }
+  #dossier .endcard { margin: 8px 0 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: rgba(255,255,255,0.04); }
+  #dossier .endcard .eh { font-size: 11px; letter-spacing: 1.2px; font-weight: 800; color: #e9eef3; text-transform: uppercase; margin-bottom: 4px; }
+  #dossier .endcard .eb { font-size: 11.5px; margin: 4px 0; } #dossier .endcard .el { font-size: 11px; color: #c3cbd3; margin: 4px 0; } #dossier .endcard .el i { font-style: normal; color: var(--dim); margin-right: 4px; }
+  #dossier .endcard a { color: #7fd6ff; cursor: pointer; text-decoration: underline; }
+  #tl { z-index: 15 !important; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="bubbles"></div>
+<div id="tl" class="glass">
+  <button id="menuBtn">Menu</button>
+  <button id="setBtn">Settings</button>
+  <div class="dd"><button id="spawnBtn">Spawn ▾</button><div id="spawnMenu" class="menu glass"></div></div>
+  <div class="dd"><button id="respBtn">Response level ▾</button><div id="respMenu" class="menu glass"></div></div>
+  <button id="dirBtn" title="Director camera follows the action (F)">Director cam</button>
+  <div class="dd"><button id="storyBtn" title="Find someone interesting to follow ( [ and ] cycle )">★ People</button><div id="storyMenu" class="menu glass"><button id="findBtn">Find someone interesting</button><div id="storyList"></div></div></div>
+ <button id="sndBtn" title="Sound on/off">🔇 Sound</button>
+  <button id="xrayBtn" class="on" title="See inside buildings (X): cut open around the cursor, all, or off">X-ray: cursor</button>
+</div>
+<div id="clock" class="glass">
+  <div id="clockT">11:45 Midday</div>
+  <div id="phaseT">NORMAL DAY</div>
+  <div id="ctl">
+    <button id="pause">❚❚</button><button id="play">▶</button>
+    <button class="spd" data-s="1">1×</button><button class="spd" data-s="2">2×</button><button class="spd" data-s="4">4×</button><button class="spd" data-s="8">8×</button>
+  </div>
+</div>
+<div id="lastMsg"></div>
+<button id="globe" class="glass" title="Zoom out to the whole city (O)">◍</button>
+<div id="stats" class="glass">
+  <h3>SAN AURELIO — LIVE</h3><div id="fps" style="font-size:10px;color:#7d8791;margin:-4px 0 4px"></div>
+  <div id="statRows"></div>
+  <canvas id="spark" width="226" height="46"></canvas>
+  <div class="legend"><span><i style="background:#4ade80"></i>living</span><span><i style="background:#ff4040"></i>infected</span></div>
+  <div class="legend" style="margin-top:6px">Zoomed out: <span><i style="background:#33e64d"></i>civilian</span><span><i style="background:#f2d933"></i>panicking</span><span><i style="background:#ff2020"></i>infected</span><span><i style="background:#4080ff"></i>police</span></div>
+</div>
+<div id="dossier" class="glass"></div>
+<div id="radio" class="glass">
+  <div id="handset"><div class="ant"></div><div class="body"><div id="st1" class="led g">DISPATCH READY</div><div id="st2" class="led a">WEAPONS HOLD</div></div></div>
+  <div id="radioLog"></div>
+</div>
+<div id="ticker"></div>
+<div id="banner"><div id="bannerT"></div><div id="bannerS"></div></div>
+<div id="toolhint" class="glass"></div>
+
+<div id="menuPanel" class="panel glass">
+  <h2>San Aurelio — Outbreak</h2>
+  <p>A city-scale outbreak sandbox. The city reacts on its own: police think it's a riot at first, then the dead start getting back up. You watch. You can nudge it with Spawn and Response level, or change the rules in Settings.</p>
+  <p><b>Camera:</b> drag or <kbd>WASD</kbd> to pan · wheel or <kbd>Q</kbd>/<kbd>E</kbd> to zoom · <kbd>O</kbd> whole city · <kbd>F</kbd> director cam<br>
+  <b>See inside:</b> <kbd>X</kbd> cycles X-ray — buildings near the cursor are cut open so you can see who is trapped inside; red tags mark buildings with infected inside.<br>
+  <b>Time:</b> <kbd>Space</kbd> pause · <kbd>1</kbd>–<kbd>4</kbd> speed 1×/2×/4×/8×<br>
+  <b>Zoom out</b> far enough and the city turns into dots: green civilians, yellow panicking, red infected, blue police.</p>
+  <div class="seedrow">City seed <b id="seedV"></b> · Dice <b id="diceV"></b><br><span>Same seed = same city and the same people. New dice = new rolls for everything they decide.</span></div>
+  <div class="prow"><button id="restartBtn">Run again with new dice</button><button id="sameDiceBtn">Replay same dice</button><button class="closeP">Resume</button></div>
+  <h4 style="margin:14px 0 4px;font-size:11px;letter-spacing:1.2px;color:#9aa3ad">CREDITS</h4><div id="credits" style="font-size:11px;color:#9aa3ad;line-height:1.45"></div>
+</div>
+<div id="start"><div class="sbox glass"><h1>SAN AURELIO</h1><div class="sub">OUTBREAK</div>
+  <p>A city-scale outbreak sandbox. The city reacts on its own. Watch it unfold, or nudge it.</p>
+  <button id="startBtn">Start with sound</button><p class="hint">Use headphones for positional sound. Zoom in close to hear the street.</p></div></div>
+<div id="setPanel" class="panel glass">
+  <h2>Outbreak settings</h2>
+  <p style="color:#9aa3ad">Changes apply live. Settings marked * take effect when the city restarts.</p>
+  <div id="setBody"></div>
+  <div class="prow"><button id="applyRestart">Restart with these settings</button><button class="closeP">Close</button></div>
+</div>
+<div id="report" class="panel glass">
+  <h2 id="repTitle"></h2>
+  <p id="repSub"></p>
+  <div id="repBody"></div>
+  <div class="prow"><button id="reportClose">Keep watching</button></div>
+</div>
+<script>/*BUNDLE*/</script>
+</body>
+</html>
