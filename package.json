@@ -1,17 +1,19 @@
 {
   "name": "outbreak-city",
   "version": "1.0.0",
-  "description": "San Aurelio — a city-scale zombie outbreak sandbox (Three.js, single file)",
-  "main": "index.js",
+  "description": "San Aurelio \u2014 a city-scale zombie outbreak sandbox (Three.js, single file)",
+  "main": "index.html",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build": "node build.mjs",
+    "start": "npx --yes serve ."
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "SEE README",
   "dependencies": {
     "esbuild": "^0.24.0",
     "meshoptimizer": "^0.22.0",
     "three": "^0.170.0"
-  }
+  },
+  "type": "module"
 }

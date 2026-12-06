@@ -4,7 +4,11 @@ A city-scale zombie outbreak sandbox that runs in your browser. Police first tre
 then the dead start getting back up; the National Guard walls off the infected zone, hordes follow
 the noise, and every resident is a real person with a name, a family, and dice-roll decisions.
 
-**Play:** open `index.html` (or the GitHub Pages link for this repo). It is one self-contained file:
+**Play online:** https://easypeazy2play-design.github.io/outbreak-city/
+
+**Install / play offline / build from source:** see **[INSTALL.md](INSTALL.md)** for step-by-step instructions for Windows, macOS and Linux.
+
+Or just open `index.html`. It is one self-contained file:
 Three.js, the character animations and all sound effects are built in — no downloads, no internet needed.
 
 ## Controls
@@ -25,8 +29,10 @@ Source is in `src/`, the page template is `template.html`.
 
 ```bash
 npm install
-./build.sh        # bundles src/ with esbuild and writes index.html
+npm run build     # bundles src/ with esbuild and writes index.html
 ```
+
+Full walkthrough, code map and troubleshooting: [INSTALL.md](INSTALL.md).
 
 `tools/` holds the one-off scripts that generated `src/char_data.js`, `src/ual_data.js` and
 `src/sound_data.js` (they expect the original asset downloads and are kept for reference).
