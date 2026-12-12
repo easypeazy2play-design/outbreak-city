@@ -21,12 +21,26 @@ const angTo = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI
 // heavy pieces sit where they're meant to; anything that's already part of a barricade, or stock, stays put
 const usable = (it) => it.mov !== false && it.st === 'p' && !it.claim && FT[it.t] && FT[it.t].mass < 9 && FT[it.t].str > 0 && it.tag !== 'sup' && it.tag !== 'ammo' && it.tag !== 'bay';
 
-function doorSlot(b, L, it, n) {
-  const F = L.F;
-  const row = Math.floor(n / 3), lat = SLOT_LAT[n % 3] * (row % 2 ? 0.8 : 1);
-  const f = FT[it.t];
-  const [x, z] = F.toW(F.du + lat, 0.25 + row * 0.95 + f.d / 2);
-  return { x, z, yaw: F.yawIn, n };
+// furniture goes right up against the door: the centre column first and deepest, then the sides
+const COLX = { '-1': -0.88, 0: 0, 1: 0.88 };
+function cols(L) {
+  if (!L.colD) {
+    L.colD = { '-1': -0.45, 0: -0.45, 1: -0.45 };
+    const lc = loc(L.F);
+    for (const q of L.items) if (q.st === 'bar' && q.door && q.col !== undefined) {
+      const v = (q.x - lc.ox) * lc.vx + (q.z - lc.oz) * lc.vz;
+      L.colD[q.col] = Math.max(L.colD[q.col], v + FT[q.t].d / 2 + 0.02);
+    }
+  }
+  return L.colD;
+}
+function doorSlot(b, L, it) {
+  const F = L.F, D = cols(L), f = FT[it.t];
+  let col = 0, best = 1e9;
+  for (const c of ['0', '-1', '1']) { const sc = D[c] + (c === '0' ? 0 : 0.5); if (sc < best) { best = sc; col = c; } }
+  const v = D[col] + f.d / 2; D[col] += f.d + 0.02;
+  const [x, z] = F.toW(F.du + COLX[col], v);
+  return { x, z, yaw: F.yawIn, col };
 }
 function windowSpot(w, it) {
   const f = FT[it.t];
@@ -44,7 +58,7 @@ export function syncBarricade(b) {
         it.st = 'top'; it.roll = (Math.random() < 0.5 ? 1 : -1) * Math.PI / 2; it.y = FT[it.t].w * 0.2;
         const [ix, iz] = L.F.toW(L.F.du + (Math.random() - 0.5) * 3, 1.5 + Math.random() * 2); it.x = ix; it.z = iz; it.door = false;
       }
-      b.doorPl = 0;
+      b.doorPl = 0; L.colD = null;
     }
     return;
   }
@@ -53,8 +67,8 @@ export function syncBarricade(b) {
   while (s + 0.12 < b.barr && guard-- > 0) {
     const cand = L.items.filter(usable).sort((a, c) => FT[c.t].str - FT[a.t].str);
     if (!cand.length) break;
-    const it = cand[0], sl = doorSlot(b, L, it, L.items.filter((q) => q.st === 'bar' && q.door).length);
-    it.x = sl.x; it.z = sl.z; setYaw(it, sl.yaw); it.st = 'bar'; it.door = true; it.y = 0;
+    const it = cand[0], sl = doorSlot(b, L, it);
+    it.x = sl.x; it.z = sl.z; setYaw(it, sl.yaw); it.st = 'bar'; it.door = true; it.y = 0; it.col = sl.col;
     s += FT[it.t].str;
   }
   // they opened up to let someone in: furniture dragged back out of the way
@@ -63,7 +77,7 @@ export function syncBarricade(b) {
     const bars = L.items.filter((q) => q.st === 'bar' && q.door); if (!bars.length) break;
     const it = bars[bars.length - 1];
     it.st = 'p'; it.door = false; const [x, z] = L.F.toW(L.F.du + (Math.random() < 0.5 ? -1.8 : 1.8), 1.2 + Math.random()); it.x = x; it.z = z;
-    s -= FT[it.t].str;
+    s -= FT[it.t].str; L.colD = null;
   }
   // windows braced off-screen get a real piece of furniture behind them
   if (b.win) for (const w of b.win) if (w.brace && !w.brace.item) {
@@ -216,8 +230,8 @@ function moveJob(b, L, sc, c, j, dt, go, done) {
   if (!j.dest || j.ph === 'to') {
     if (j.win) j.dest = windowSpot(j.win, it);
     else {
-      if (j.slotN === undefined) j.slotN = L.items.filter((q) => q.st === 'bar' && q.door).length + sc.civ.filter((o) => o !== c && o.job && o.job.k === 'move' && o.job.slotN !== undefined).length;
-      j.dest = doorSlot(b, L, it, j.slotN);
+      if (!j.slot) j.slot = doorSlot(b, L, it);
+      j.dest = j.slot;
     }
     if (j.win && (j.win.brace || j.win.planks >= j.win.maxPl)) { done(); return true; }
   }
@@ -290,7 +304,7 @@ function moveJob(b, L, sc, c, j, dt, go, done) {
       it.st = 'bar'; it.claim = null;
       sfx('thud', it.x, it.z, 0.55); addNoise(it.x, it.z, 14, 1, 0);
       if (j.win) { it.door = false; braceWindow(b, j.win, it, f.str); }
-      else { it.door = true; b.barr = Math.min(1, barStr(L)); b.scDrops = (b.scDrops || 0) + 1; }
+      else { it.door = true; it.col = dest.col; b.barr = Math.min(1, barStr(L)); b.scDrops = (b.scDrops || 0) + 1; }
       done();
     }
     return true;

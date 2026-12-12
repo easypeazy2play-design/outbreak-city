@@ -390,3 +390,84 @@ export function wreck(b) {
     else if (r < 0.6) { it.yaw += (r - 0.5) * 1.4; it.x += (r - 0.5) * 1.2; it.z += (0.55 - r) * 1.2; }
   }
 }
+
+// ---------- getting around inside: a coarse grid of what's blocked, and A* across it ----------
+const NC = 0.4;
+function navOf(b) {
+  const L = b.lay; if (!L) return null;
+  if (L.nav && W.t - L.nav.t < 1.2) return L.nav;
+  const x0 = b.x0 + 0.6, z0 = b.z0 + 0.6, nx = Math.max(2, Math.ceil((b.x1 - b.x0 - 1.2) / NC)), nz = Math.max(2, Math.ceil((b.z1 - b.z0 - 1.2) / NC));
+  const g = new Uint8Array(nx * nz), pad = 0.24;
+  const mark = (ax0, az0, ax1, az1) => {
+    const i0 = Math.max(0, Math.floor((ax0 - pad - x0) / NC)), i1 = Math.min(nx - 1, Math.floor((ax1 + pad - x0) / NC));
+    const j0 = Math.max(0, Math.floor((az0 - pad - z0) / NC)), j1 = Math.min(nz - 1, Math.floor((az1 + pad - z0) / NC));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) g[j * nx + i] = 1;
+  };
+  for (const it of L.items) {
+    if (it.st === 'carry' || it.st === 'gone' || it.t === 'rug' || it.t === 'sbag' || it.t === 'plank' || it.t === 'splinter') continue;
+    mark(it.x - it.hx, it.z - it.hz, it.x + it.hx, it.z + it.hz);
+  }
+  for (const w of L.walls) mark(Math.min(w.x0, w.x1) - 0.06, Math.min(w.z0, w.z1) - 0.06, Math.max(w.x0, w.x1) + 0.06, Math.max(w.z0, w.z1) + 0.06);
+  L.nav = { t: W.t, x0, z0, nx, nz, g };
+  return L.nav;
+}
+function freeCell(N, i, j) {
+  if (i >= 0 && j >= 0 && i < N.nx && j < N.nz && !N.g[j * N.nx + i]) return [i, j];
+  for (let r = 1; r < 8; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+    if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
+    const a = i + di, c = j + dj;
+    if (a >= 0 && c >= 0 && a < N.nx && c < N.nz && !N.g[c * N.nx + a]) return [a, c];
+  }
+  return null;
+}
+function lineFree(N, ax, az, bx, bz) {
+  const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / (NC * 0.5));
+  for (let k = 1; k < n; k++) {
+    const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n;
+    const i = Math.floor((x - N.x0) / NC), j = Math.floor((z - N.z0) / NC);
+    if (i >= 0 && j >= 0 && i < N.nx && j < N.nz && N.g[j * N.nx + i]) return false;
+  }
+  return true;
+}
+export function clearLine(b, ax, az, bx, bz) { const N = navOf(b); return !N || lineFree(N, ax, az, bx, bz); }
+let heapF, heapI, gs, came, seen, stamp = 0;
+export function findPath(b, ax, az, bx, bz) {
+  const N = navOf(b); if (!N) return null;
+  const toC = (x, z) => [Math.floor((x - N.x0) / NC), Math.floor((z - N.z0) / NC)];
+  const s0 = freeCell(N, ...toC(ax, az)), g0 = freeCell(N, ...toC(bx, bz));
+  if (!s0 || !g0) return null;
+  const n = N.nx * N.nz;
+  if (!gs || gs.length < n) { gs = new Float32Array(n); came = new Int32Array(n); seen = new Uint32Array(n); heapF = new Float32Array(n * 4); heapI = new Int32Array(n * 4); }
+  stamp++;
+  const S = s0[1] * N.nx + s0[0], G = g0[1] * N.nx + g0[0];
+  let hn = 0;
+  const push = (i, f) => { let k = hn++; while (k > 0) { const p = (k - 1) >> 1; if (heapF[p] <= f) break; heapF[k] = heapF[p]; heapI[k] = heapI[p]; k = p; } heapF[k] = f; heapI[k] = i; };
+  const pop = () => { const r = heapI[0]; const lf = heapF[--hn], li = heapI[hn]; let k = 0; for (;;) { let c = 2 * k + 1; if (c >= hn) break; if (c + 1 < hn && heapF[c + 1] < heapF[c]) c++; if (heapF[c] >= lf) break; heapF[k] = heapF[c]; heapI[k] = heapI[c]; k = c; } heapF[k] = lf; heapI[k] = li; return r; };
+  const h = (i) => { const x = i % N.nx, z = (i / N.nx) | 0; const dx = Math.abs(x - g0[0]), dz = Math.abs(z - g0[1]); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
+  seen[S] = stamp; gs[S] = 0; came[S] = -1; push(S, h(S));
+  let found = false, iter = 0;
+  while (hn > 0 && iter++ < 6000) {
+    const cI = pop(); if (cI === G) { found = true; break; }
+    const cx = cI % N.nx, cz = (cI / N.nx) | 0;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dz) continue;
+      const x = cx + dx, z = cz + dz; if (x < 0 || z < 0 || x >= N.nx || z >= N.nz) continue;
+      const q = z * N.nx + x; if (N.g[q]) continue;
+      if (dx && dz && (N.g[cz * N.nx + x] || N.g[z * N.nx + cx])) continue; // no cutting corners
+      const ng = gs[cI] + (dx && dz ? 1.414 : 1);
+      if (seen[q] === stamp && ng >= gs[q]) continue;
+      seen[q] = stamp; gs[q] = ng; came[q] = cI; push(q, ng + h(q));
+    }
+  }
+  if (!found) return null;
+  const pts = [];
+  for (let c = G; c >= 0 && c !== S; c = came[c]) pts.push([N.x0 + (c % N.nx + 0.5) * NC, N.z0 + (((c / N.nx) | 0) + 0.5) * NC]);
+  pts.reverse(); pts.push([bx, bz]);
+  // drop waypoints we can see past
+  const out = []; let px = ax, pz = az;
+  for (let k = 0; k < pts.length; k++) {
+    if (k + 1 < pts.length && lineFree(N, px, pz, pts[k + 1][0], pts[k + 1][1])) continue;
+    out.push(pts[k]); px = pts[k][0]; pz = pts[k][1];
+  }
+  return out;
+}

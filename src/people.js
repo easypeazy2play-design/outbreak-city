@@ -1,6 +1,6 @@
 // GPU-animated people: picks a clip for every visible agent from its sim state,
 // crossfades between clips, and writes instance attributes for body + props.
-import { beginFurniture, endFurniture, drawInterior, pushOutFurniture, layout, putFurniture } from './interiors.js';
+import { beginFurniture, endFurniture, drawInterior, pushOutFurniture, layout, putFurniture, findPath, clearLine } from './interiors.js';
 import { LOOT } from './unrest.js';
 import { isMed, hospitalPrep, hospitalCiv, pickTurner } from './hospital.js';
 import { work, lendHand, helpStep, syncBarricade, drawWorkProps, dropJob } from './barricade.js';
@@ -277,7 +277,20 @@ function stepScene(b, dt) {
   const med = isMed(b);
   if (med) hospitalPrep(b, sc);
   const clampIn = (a) => { pushOutFurniture(b, a); a.x = Math.min(x1, Math.max(x0, a.x)); a.z = Math.min(z1, Math.max(z0, a.z)); };
-  const go = (a, tx, tz, sp) => { const ex = tx - a.x, ez = tz - a.z, l = Math.hypot(ex, ez); if (l > 0.05) { const st = Math.min(l, sp * dt); a.x += (ex / l) * st; a.z += (ez / l) * st; a.h = Math.atan2(ex, ez); } clampIn(a); return l; };
+  // walk toward a spot; if furniture or a partition is in the way, route round it
+  const go = (a, tx, tz, sp) => {
+    let gx = tx, gz = tz;
+    const L0 = Math.hypot(tx - a.x, tz - a.z);
+    if (L0 > 0.7 && !clearLine(b, a.x, a.z, tx, tz)) {
+      if (!a.path || Math.hypot((a.ptx || 0) - tx, (a.ptz || 0) - tz) > 0.6 || W.t - (a.pT || 0) > 1.5) { a.path = findPath(b, a.x, a.z, tx, tz) || []; a.ptx = tx; a.ptz = tz; a.pT = W.t; }
+      while (a.path.length > 1 && Math.hypot(a.path[0][0] - a.x, a.path[0][1] - a.z) < 0.3) a.path.shift();
+      if (a.path.length) { gx = a.path[0][0]; gz = a.path[0][1]; }
+    } else a.path = null;
+    const ex = gx - a.x, ez = gz - a.z, l = Math.hypot(ex, ez);
+    if (l > 0.05) { const st = Math.min(l, sp * dt); a.x += (ex / l) * st; a.z += (ez / l) * st; a.h = Math.atan2(ex, ez); }
+    clampIn(a);
+    return Math.hypot(tx - a.x, tz - a.z);
+  };
   const threat = b.dst === 0 && (b.bang > 0 || W.phase >= 3);
   if (!sc.zom.length) {
     // nobody infected inside yet: a few of them fortify the place with whatever's in the rooms,
