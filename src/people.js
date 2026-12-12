@@ -13,9 +13,13 @@ import { bakeCharacters, bodyMaterial, bodyDepthMaterial, propMaterial, propDept
 
 const SCALE = 1.35;
 const IDX = {}; // clip name -> index
-const cur = new Int16Array(MAXA).fill(-1), prv = new Int16Array(MAXA).fill(-1);
-const ct = new Float32Array(MAXA), pt = new Float32Array(MAXA), bl = new Float32Array(MAXA);
-const lastSt = new Uint8Array(MAXA);
+// sized at buildPeople(): MAXA isn't available yet while the modules are still loading (import cycle)
+let cur, prv, ct, pt, bl, lastSt;
+function allocState() {
+  if (cur && cur.length >= MAXA) return;
+  cur = new Int16Array(MAXA).fill(-1); prv = new Int16Array(MAXA).fill(-1);
+  ct = new Float32Array(MAXA); pt = new Float32Array(MAXA); bl = new Float32Array(MAXA); lastSt = new Uint8Array(MAXA);
+}
 let M = null;
 
 function mkInst(geo, cap, mat, depth) {
@@ -30,6 +34,7 @@ function mkInst(geo, cap, mat, depth) {
 }
 
 export function buildPeople(grp) {
+  allocState();
   if (!CH.tex) bakeCharacters();
   TACKLED_DUR = CLIP.tackled.dur; DEATH_DUR = CLIP.death.dur;
   CLIPS.forEach((c, i) => (IDX[c.name] = i));
@@ -163,6 +168,7 @@ function frames(i, want, dt) {
 }
 
 export function drawPeople(dt, vx0, vz0, vx1, vz1, dotMode) {
+  allocState();
   for (const b of M.body) { b.n = 0; b.m.visible = false; }
   for (const p of Object.values(M.props)) p.n = 0;
   if (!dotMode) {
