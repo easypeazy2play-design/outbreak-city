@@ -1,5 +1,8 @@
 // Entry: camera controls, main loop, HUD.
 import { seedRandom, freshDice } from './util.js';
+import { initInteriors, useOf } from './interiors.js';
+import { initWindows, updateWindows, winsOf, hitWindow } from './windows.js';
+import { furnGeo } from './furniture.js';
 import * as THREE from 'three';
 import { buildCity, C, MAP, RP, locName } from './city.js';
 import { W, CFG, PHASES } from './state.js';
@@ -39,6 +42,7 @@ function freshWorld() {
   buildCity();
   buildStatic();
   buildDynamic(MAXA, MAXV);
+  initInteriors(RD.dynGroup); initWindows(RD.dynGroup, furnGeo);
   resetTimers();
   resetResponse();
   resetQuarantine();
@@ -538,7 +542,7 @@ function frameBody(now) {
     const steps = Math.max(1, Math.ceil(simDt / maxStep)), dt = simDt / steps;
     for (let s = 0; s < steps; s++) {
       W.t += dt; W.clock += dt * W.clockRate;
-      updateAgents(dt); updateVehicles(dt); updateWorldTick(dt); updateBarriers(dt); updateBuildingsTick(dt); updateHordes(dt); updateStrongholds(dt); updateQuarantine(dt); updateBrains(dt, W.camView, LIFE.sel, W.featured); updateResponse(dt);
+      updateAgents(dt); updateVehicles(dt); updateWorldTick(dt); updateBarriers(dt); updateBuildingsTick(dt); updateHordes(dt); updateStrongholds(dt); updateQuarantine(dt); updateWindows(dt); updateBrains(dt, W.camView, LIFE.sel, W.featured); updateResponse(dt);
     }
   }
   W.simMs = W.simMs * 0.9 + (performance.now() - t0) * 0.1 || 0;
@@ -571,4 +575,4 @@ function frameBody(now) {
 updSpeed();
 requestAnimationFrame(frame);
 window.__sendUnit = sendUnit; window.__BARS = BARS; window.__barLine = barrierLineAt; window.__setHide = (i, b) => { A.mode[i] = 3; A.tgt[i] = b; A.panic[i] = 0.5; }; window.__setZD = (i, b) => { A.mode[i] = 14; A.nd[i] = b; A.tm[i] = 60; }; window.__W = W; window.__S = S; window.__cam = cam; window.__A = A; window.__V = V; window.__C = C; window.__U = UNITS;
-window.__dbg = { spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__RD = RD;
+window.__dbg = { spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__useOf = useOf; window.__winsOf = winsOf; window.__hitWindow = hitWindow; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__RD = RD;

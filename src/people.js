@@ -1,5 +1,7 @@
 // GPU-animated people: picks a clip for every visible agent from its sim state,
 // crossfades between clips, and writes instance attributes for body + props.
+import { beginFurniture, endFurniture, drawInterior, pushOutFurniture, layout } from './interiors.js';
+import { work, lendHand, helpStep, syncBarricade, drawWorkProps, dropJob } from './barricade.js';
 import * as THREE from 'three';
 import { C } from './city.js';
 import { W, CFG } from './state.js';
@@ -209,7 +211,10 @@ export function drawPeople(dt, vx0, vz0, vx1, vz1, dotMode) {
     }
     // people inside buildings that the X-ray has cut open
     const cut = W.cutCircle;
+    beginFurniture();
+    if (cut && cut.r > 0 && W.camH < 340) drawFurnitureIn(cut, vx0, vz0, vx1, vz1);
     if (cut && cut.r > 0) drawIndoor(cut, vx0, vz0, vx1, vz1, dt);
+    endFurniture();
   }
   for (const b of M.body) {
     b.m.count = b.n; b.m.castShadow = W.agentShadows;
@@ -251,36 +256,30 @@ function stepScene(b, dt) {
   while (sc.zom.length < tZ) { const p = b.arrZ && b.arrZ.length ? b.arrZ.shift() : [dx + (Math.random() - 0.5) * 0.6, dz + (Math.random() - 0.5) * 0.6]; const a = sceneActor(b, p[0], p[1], true); a.h = Math.atan2(-d.nx, -d.nz); sc.zom.push(a); }
   guard = 200;
   while (sc.zom.length > tZ && guard-- > 0) { let bi = 0, bd = 1e9; sc.zom.forEach((z, k) => { const q = (z.x - dx) ** 2 + (z.z - dz) ** 2 + (z.pid !== undefined ? 1e6 : 0); if (q < bd) { bd = q; bi = k; } }); sc.zom.splice(bi, 1); }
-  const clampIn = (a) => { a.x = Math.min(x1, Math.max(x0, a.x)); a.z = Math.min(z1, Math.max(z0, a.z)); };
+  layout(b);
+  const clampIn = (a) => { pushOutFurniture(b, a); a.x = Math.min(x1, Math.max(x0, a.x)); a.z = Math.min(z1, Math.max(z0, a.z)); };
   const go = (a, tx, tz, sp) => { const ex = tx - a.x, ez = tz - a.z, l = Math.hypot(ex, ez); if (l > 0.05) { const st = Math.min(l, sp * dt); a.x += (ex / l) * st; a.z += (ez / l) * st; a.h = Math.atan2(ex, ez); } clampIn(a); return l; };
-  const threat = b.dst === 0 && b.barr < 1 && (b.bang > 0 || W.phase >= 3);
+  const threat = b.dst === 0 && (b.bang > 0 || W.phase >= 3);
   if (!sc.zom.length) {
-    // nobody infected inside yet: a couple shove furniture against the door, the rest wait
-    // pick two workers once (nearest the door) and keep them on the job
-    if (threat) {
-      let w = sc.civ.filter((c) => c.worker);
-      if (w.length < Math.min(2, sc.civ.length)) {
-        const free = sc.civ.filter((c) => !c.worker).sort((a, b2) => ((a.x - dx) ** 2 + (a.z - dz) ** 2) - ((b2.x - dx) ** 2 + (b2.z - dz) ** 2));
-        for (const c of free.slice(0, 2 - w.length)) c.worker = true;
-      }
-    } else for (const c of sc.civ) { if (c.job !== 'carry' && c.job !== 'drop') { c.worker = false; c.job = null; } }
+    // nobody infected inside yet: a few of them fortify the place with whatever's in the rooms,
+    // the rest keep out of the way
+    syncBarricade(b);
+    const winWork = b.win && b.win.some((w) => (w.st === 1 || w.bang > 0) && !w.brace && w.planks < w.maxPl && w.plan !== 'leave');
+    const want = threat || winWork ? Math.min(sc.civ.length, sc.civ.length > 6 ? 3 : 2) : 0;
+    let nw = sc.civ.filter((c) => c.worker).length;
+    if (nw < want) {
+      const free = sc.civ.filter((c) => !c.worker).sort((a, b2) => ((a.x - dx) ** 2 + (a.z - dz) ** 2) - ((b2.x - dx) ** 2 + (b2.z - dz) ** 2));
+      for (const c of free.slice(0, want - nw)) c.worker = true;
+    }
     sc.civ.forEach((c, k) => {
-      const worker = c.worker;
-      if (worker) {
-        // fetch a piece of furniture from inside, carry it over and stack it against the door
-        if (!c.job) {
-          // something heavy a few metres back from the door
-          const r = 4 + Math.random() * 7, lat = (Math.random() - 0.5) * 10;
-          c.job = 'fetch'; c.src = [Math.min(x1, Math.max(x0, d.wx - d.nx * r + d.nz * lat)), Math.min(z1, Math.max(z0, d.wz - d.nz * r - d.nx * lat))]; c.fc = (Math.random() * 5) | 0;
-        }
-        if (c.job === 'fetch') { const l = go(c, c.src[0], c.src[1], 2.0); c.clip = 'run'; if (l < 0.25) { c.job = 'pick'; c.jt = 0; } }
-        else if (c.job === 'pick') { c.jt += dt; c.clip = 'pickup'; c.ct = c.jt; if (c.jt >= 0.85) c.job = 'carry'; }
-        else if (c.job === 'carry') {
-          const n = (b.scDrops = b.scDrops || 0), lat = ((n % 3) - 1) * 0.55, dep = 0.9 + Math.floor(n / 3) * 0.7;
-          const tx = d.wx - d.nx * (dep + 0.7) + d.nz * lat, tz = d.wz - d.nz * (dep + 0.7) - d.nx * lat;
-          const l = go(c, tx, tz, 1.3); c.clip = 'carry';
-          if (l < 0.25) { c.h = Math.atan2(d.nx, d.nz); c.job = 'drop'; c.jt = 0; }
-        } else if (c.job === 'drop') { c.jt += dt; c.clip = 'place'; c.ct = c.jt; if (c.jt >= 1.05) { c.job = null; b.scDrops = (b.scDrops || 0) + 1; } }
+      let busy = false;
+      if (c.helpOn) busy = helpStep(sc, c, go);
+      else if (c.worker || c.job) {
+        busy = work(b, sc, c, dt, go, threat);
+        if (!busy && c.worker && lendHand(b, sc, c, go)) busy = helpStep(sc, c, go);
+        if (!busy && !threat && !winWork) c.worker = false;
+      }
+      if (busy) {
       } else if (b.bang > 0 && c.role < 0.5) {
         // something is hammering on the door: back away from it and hide
         const ax = c.x - dx, az = c.z - dz, l = Math.hypot(ax, az) || 1;
@@ -294,6 +293,8 @@ function stepScene(b, dt) {
     });
   } else {
     // they are inside: people run from the nearest one, the infected run them down
+    for (const c of sc.civ) if (c.job || c.helpOn) dropJob(c);
+    syncBarricade(b);
     for (const c of sc.civ) {
       let nz = null, nd = 1e9;
       for (const z of sc.zom) { const q = (c.x - z.x) ** 2 + (c.z - z.z) ** 2; if (q < nd) { nd = q; nz = z; } }
@@ -333,6 +334,14 @@ function stepScene(b, dt) {
     }
   }
 }
+function drawFurnitureIn(cut, vx0, vz0, vx1, vz1) {
+  for (const b of C.buildings) {
+    if (!b.draw || b.collapsed || !b.door || b.door.wx === undefined || b.channel) continue;
+    if (b.x1 < vx0 || b.x0 > vx1 || b.z1 < vz0 || b.z0 > vz1) continue;
+    if (cut.r < 1e5) { const nx = Math.max(b.x0, Math.min(b.x1, cut.x)), nz = Math.max(b.z0, Math.min(b.z1, cut.z)); if ((nx - cut.x) ** 2 + (nz - cut.z) ** 2 > cut.r * cut.r) continue; }
+    drawInterior(b, cut);
+  }
+}
 function drawIndoor(cut, vx0, vz0, vx1, vz1, dt) {
   dt = W.paused ? 0 : Math.min(dt || 0.016, 0.1) * Math.max(1, W.speed || 1);
   const tFrames = (name, t, sp = 1) => { clipFrames(name, t * sp, tmp, 0); Af[0] = tmp[0]; Af[1] = tmp[1]; Af[2] = tmp[2]; Af[3] = 1; Bf.set(Af); };
@@ -342,6 +351,7 @@ function drawIndoor(cut, vx0, vz0, vx1, vz1, dt) {
     const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
     if (cut.r < 1e5 && (cx - cut.x) ** 2 + (cz - cut.z) ** 2 > (cut.r + 25) ** 2) continue;
     stepScene(b, dt);
+    drawWorkProps(b, b.sc);
     for (const a of b.sc.civ.concat(b.sc.zom)) {
       if (LODB.n >= LODB.cap) return;
       if (cut.r < 1e5 && (a.x - cut.x) ** 2 + (a.z - cut.z) ** 2 > cut.r * cut.r) continue;

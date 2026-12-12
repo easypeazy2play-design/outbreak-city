@@ -6,6 +6,8 @@ import { Grid, R, RI, pick, clamp, angDiff, rnd } from './util.js';
 import { RD, fx_blood, fx_bloodPool, fx_spurt, fx_tracer, fx_explosion, fx_fire, fx_smoke, fx_dust, fx_glass, updateBuilding } from './render.js';
 import { radio, call911, onCopDown, onRise, onBuildingOverrun, unitOf, UNITS, updateTask } from './response.js';
 import { sfx } from './audio.js';
+import { winsOf, hitWindow } from './windows.js';
+const WIN = new Int16Array(65536).fill(-1), WINB = new Int32Array(65536).fill(-1);
 import { BARS, BTYPE, barsAt, barsNear, local, knockOver, markDirty } from './barriers.js';
 
 export const MAXA = 7000, MAXV = 900;
@@ -105,7 +107,7 @@ function alloc() {
 }
 // an agent leaving the simulation for good (escaped, evacuated, detained...): tell their story record why
 export function leave(i, why) { const p = A.pid[i] >= 0 ? P.get(A.pid[i]) : null; if (p && A.st[i] === ST.ALIVE) { p.gone = why; p.goneT = W.t; p.lastX = A.x[i]; p.lastZ = A.z[i]; } release(i); }
-export function release(i) { if (A.st[i] === ST.FREE) return; if (A.pid[i] >= 0 && pidSlot.get(A.pid[i]) === i) pidSlot.delete(A.pid[i]); A.st[i] = ST.FREE; free.push(i); }
+export function release(i) { if (A.st[i] === ST.FREE) return; WINB[i] = -1; if (A.pid[i] >= 0 && pidSlot.get(A.pid[i]) === i) pidSlot.delete(A.pid[i]); A.st[i] = ST.FREE; free.push(i); }
 // give an agent slot a person: identity drives body type
 export function assignPid(i, pid, role = 0) {
   A.pid[i] = pid; setSlot(i, pid);
@@ -518,7 +520,7 @@ export function updateBarriers(dt) {
 
 export function breakDoor(b) {
   if (b.dst === 1) return;
-  b.dst = 1; b.dhp = 0; b.barr = 0; b.brokeT = W.t; b.scDrops = 0;
+  b.dst = 1; b.dhp = 0; b.barr = 0; b.brokeT = W.t; b.scDrops = 0; b.doorPl = 0; b.breachT = W.t;
   sfx('door', b.door.x, b.door.z, 1); sfx('wood', b.door.x, b.door.z, 0.8); if (b.style === 0) sfx('window', b.door.x, b.door.z, 0.8);
   for (let k = 0; k < 6; k++) fx_dust(b.door.x, b.door.z, 0.3);
   addNoise(b.door.x, b.door.z, 60, 2);
@@ -990,6 +992,33 @@ function updateZombie(i, dt, perceive, sight) {
     case MD.ZD: {
       const b = C.buildings[A.nd[i]];
       if (!b) { A.mode[i] = MD.ZW; break; }
+      // some go for the windows instead of piling up at the door
+      if (WINB[i] !== b.id) {
+        WINB[i] = b.id; WIN[i] = -1;
+        const ws = b.dst === 0 ? winsOf(b) : [];
+        if (ws.length && (Math.random() < 0.4 || zombiesNear(b.door.x, b.door.z, 2.5) >= 3)) {
+          let bk = -1, bq = 26 * 26;
+          for (const w of ws) { const q = (w.x - A.x[i]) ** 2 + (w.z - A.z[i]) ** 2 + (w.st === 1 ? -30 : 0); if (q < bq) { bq = q; bk = w.k; } }
+          WIN[i] = bk;
+        }
+      }
+      if (WIN[i] >= 0 && b.dst === 0) {
+        const w = b.win[WIN[i]];
+        const tx = w.x + w.nx * 0.55, tz = w.z + w.nz * 0.55;
+        const dw = steer(i, tx, tz, A.spd[i] * (A.fast[i] ? 0.7 : 1.2), dt, 0.3);
+        A.tm[i] -= dt;
+        if (dw < 0.9) {
+          A.h[i] = Math.atan2(-w.nx, -w.nz); A.pound[i] = 0.35; A.vx[i] *= 0.5; A.vz[i] *= 0.5;
+          if (hitWindow(b, w, dt * (A.fast[i] ? 2.2 : 1.6) * ZK)) {
+            // nothing left in the way: haul themselves in over the sill
+            if (b.occ > 0) addNoise(w.x, w.z, 30, 2);
+            (b.arrZ || (b.arrZ = [])).push([w.x - w.nx * 1.0, w.z - w.nz * 1.0]);
+            b.inf++; noteEnter(A.pid[i], b); release(i); return;
+          }
+        }
+        if (A.tm[i] <= -60 || (b.occ <= 0 && A.tm[i] <= 0)) { A.mode[i] = MD.ZW; WINB[i] = -1; }
+        break;
+      }
       const d = steer(i, b.door.x, b.door.z, A.spd[i] * (A.fast[i] ? 0.7 : 1.2), dt, 0.4);
       A.tm[i] -= dt;
       if (b.dst === 0 && d < 1.6) {
@@ -1879,7 +1908,7 @@ export function updateBuildingsTick(dt) {
     if (b.pend.length) {
       for (let k = b.pend.length - 1; k >= 0; k--) { b.pend[k] -= step; if (b.pend[k] <= 0) { b.pend.splice(k, 1); b.inf++; if (b.occ > 0) b.occ--; } }
     }
-    if (b.dst === 0 && b.occ > 0 && b.inf === 0 && b.barr < 1 && (W.phase >= 3 || zombiesNear(b.door.x, b.door.z, 35) > 0)) b.barr = Math.min(1, b.barr + step * 0.02 * Math.min(1, b.occ / 5));
+    if (b.dst === 0 && b.occ > 0 && b.inf === 0 && b.barr < 1 && !(W.t - (b.scT || -99) < 2) && (W.phase >= 3 || zombiesNear(b.door.x, b.door.z, 35) > 0)) b.barr = Math.min(1, b.barr + step * 0.02 * Math.min(1, b.occ / 5));
     if (!(b.occ >= 0)) b.occ = 0; if (!(b.inf >= 0)) b.inf = 0;
     if (b.knock > 0) b.knock -= step; if (b.bang > 0) b.bang -= step;
     if (b.inf > 0) {

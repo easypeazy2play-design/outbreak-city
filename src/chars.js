@@ -359,6 +359,52 @@ export const CLIPS = [
     P.arm('Left', v(0.15, 0.3 + 0.25 * Math.max(0, S(k + Math.PI)), 0.9), v(0, 0.5 + 0.3 * Math.max(0, S(k + Math.PI)), 0.8));
     P.rot('Head', L, -0.1);
   } },
+  // pushing something heavy across the floor: slow short steps, leaning in, both palms flat on it
+  { name: 'pushF', dur: BASE.u_walk.dur * 1.7, fps: 20, loop: true, fn: (P, t) => {
+    P.base('u_walk', t / 1.7); const k = t / (BASE.u_walk.dur * 1.7) * Math.PI * 4;
+    P.rot('Spine', L, 0.38 + 0.03 * S(k)); P.rot('Spine1', L, 0.1);
+    P.arm('Left', v(0.16, 0.02, 1), v(0.04, 0.2, 1)); P.arm('Right', v(-0.16, 0.02, 1), v(-0.04, 0.2, 1));
+    P.rot('Head', L, -0.38); P.hips(0, -0.07, -0.04);
+  } },
+  // dragging something backwards: walking backwards, leaning back, hands gripping low
+  { name: 'dragB', dur: BASE.u_walk.dur * 1.9, fps: 20, loop: true, fn: (P, t) => {
+    P.base('u_walk', -t / 1.9); const k = t / (BASE.u_walk.dur * 1.9) * Math.PI * 4;
+    P.rot('Spine', L, 0.28 - 0.04 * S(k)); P.rot('Spine1', L, 0.15);
+    P.arm('Left', v(0.14, -0.6, 0.8), v(0.04, -0.45, 0.9)); P.arm('Right', v(-0.14, -0.6, 0.8), v(-0.04, -0.45, 0.9));
+    P.rot('Head', L, -0.15); P.hips(0, -0.14, -0.06);
+  } },
+  // nailing a board across a window or door: left hand holds the plank, right hand swings the hammer
+  { name: 'hammer', dur: 0.6, fps: 22, loop: true, fn: (P, t) => {
+    P.base('u_idle', 0.4); const x = t / 0.6;
+    const up = x < 0.62 ? sm(0, 0.62, x) : 1 - sm(0.62, 0.74, x);
+    P.rot('Spine', L, 0.08 - 0.06 * up); P.rot('Spine1', U, -0.12);
+    P.arm('Left', v(0.12, 0.2, 1), v(-0.12, 0.35, 0.9));
+    P.arm('Right', v(-0.3, 0.1 + 0.75 * up, 0.75 - 0.45 * up), v(-0.05, 0.25 + 0.75 * up, 0.9 - 1.1 * up));
+    P.rot('Head', L, 0.05); P.leg('Left', v(0.12, -1, 0.18), null, 0.6);
+  } },
+  // nailing low (bottom boards): crouched, same swing
+  { name: 'hammerLow', dur: 0.6, fps: 22, loop: true, fn: (P, t) => {
+    P.base('u_crouch', 0.3); const x = t / 0.6;
+    const up = x < 0.62 ? sm(0, 0.62, x) : 1 - sm(0.62, 0.74, x);
+    P.rot('Spine', L, 0.15);
+    P.arm('Left', v(0.12, -0.1, 1), v(-0.12, 0.1, 0.9));
+    P.arm('Right', v(-0.3, -0.05 + 0.75 * up, 0.75 - 0.45 * up), v(-0.05, 0.1 + 0.75 * up, 0.9 - 1.1 * up));
+  } },
+  // leaning a shoulder into furniture jammed against a window or door, feet dug in; it shudders when hit
+  { name: 'brace', dur: 1.1, fps: 14, loop: true, fn: (P, t) => {
+    P.base('u_idle', 0); const k = t / 1.1 * Math.PI * 2, j = 0.06 * Math.max(0, S(k * 2));
+    P.rot('Spine', L, 0.52 - j); P.rot('Spine', U, 0.3);
+    P.leg('Left', v(0.14, -0.82, 0.48), v(0.06, -0.98, 0.12)); P.leg('Right', v(-0.14, -0.8, -0.55), v(-0.05, -0.85, -0.5));
+    P.arm('Left', v(0.22, 0.05, 1), v(0.06, 0.3, 1)); P.arm('Right', v(-0.18, -0.05, 1), v(0, 0.3, 1));
+    P.hips(0, -0.12, -0.18 + j); P.rot('Head', L, -0.3); P.rot('Head', U, -0.3);
+  } },
+  // breaking furniture up for boards: stamping down on it
+  { name: 'stomp', dur: 0.8, fps: 20, loop: true, fn: (P, t) => {
+    P.base('u_idle', 0.2); const x = t / 0.8, up = x < 0.55 ? sm(0, 0.55, x) : 1 - sm(0.55, 0.68, x);
+    P.leg('Right', v(-0.12, -0.55 + 0.6 * up, 0.35 + 0.45 * up), v(-0.05, -1, 0.1 - 0.4 * up));
+    P.rot('Spine', L, 0.2 - 0.12 * up); P.arm('Left', v(0.5, -0.6, 0.3), null, 0.7); P.arm('Right', v(-0.5, -0.6, 0.3), null, 0.7);
+    P.rot('Head', L, 0.35);
+  } },
   // shoving furniture against a door
   { name: 'shove', dur: BASE.u_push.dur, fps: 14, loop: true, fn: (P, t) => P.base('u_push', t) },
   // shoving an attacker away (real hook-punch body, both arms driving out)

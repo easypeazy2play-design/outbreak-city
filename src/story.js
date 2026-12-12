@@ -191,6 +191,9 @@ export function thought(p, st) {
   if (m.sup < 0.25) return one(['There\'s nothing left to drink.', 'We can\'t stay here much longer.', 'One more day. Maybe.']);
   if (c === 'RUN') return one(['Just need to reach the checkpoint.', 'Don\'t stop. Don\'t look back.', W.evacOn ? 'The buses. Get to the buses.' : 'Get out of the city.']);
   if (c === 'HIDE') return one(['Don\'t make a sound.', 'They\'ll pass. They have to pass.', 'Breathe slower.', 'Stay away from the windows.']);
+  if (c === 'BOARD') return one(['Break up the table. We need boards.', 'Every nail is a dinner bell. Keep going anyway.', 'Over the glass. All of them.']);
+  if (c === 'BRACE') return one(['Not a sound. Just push the wardrobe over.', 'Hammering will bring them. Use the shelves.', 'Lean on it. Don\'t let it move.']);
+  if (c === 'DARK') return one(['Lights off. They can see the lights.', 'Sit in the dark. Don\'t give them a reason.', 'Kill the lamps.']);
   if (c === 'BARR') return one(['Push it against the door. Now.', 'Is the furniture going to be enough?', 'Hold the door. Just hold it.']);
   if (c === 'FIGHT') return one(['Aim for the head.', 'Make it count.', 'Come on. Come on.']);
   if (c === 'FREEZE') return one(['Move. Why can\'t I move?', '…', 'No no no no.']);

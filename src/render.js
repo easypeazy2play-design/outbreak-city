@@ -1,5 +1,6 @@
 // Three.js renderer: top-down perspective camera, procedural city meshes,
 // instanced people/vehicles, particles, decals, night lighting, dot view.
+import { useOf } from './interiors.js';
 import * as THREE from 'three';
 import { C, MAP, RP, N, hwV, hwH, FWY, FWY_Z, FWY_Y, FWY_HW, RIVER, BRIDGES, SIDEWALK, edgeBox, LANES } from './city.js';
 import { W, CFG } from './state.js';
@@ -510,13 +511,10 @@ function buildBuildings(grp) {
   RD.bld = { mesh, aB, aW, m4 };
   // interior floors, visible when the X-ray cuts a building open
   const fl = new GB();
+  const FLOOR = { hospital: [0.86, 0.88, 0.87], clinic: [0.84, 0.87, 0.86], office: [0.42, 0.47, 0.53], apartment: [0.6, 0.45, 0.3], house: [0.64, 0.48, 0.32], shop: [0.8, 0.78, 0.74], restaurant: [0.52, 0.34, 0.26], warehouse: [0.54, 0.54, 0.52], church: [0.66, 0.6, 0.52], hall: [0.62, 0.62, 0.6] };
   for (const b of B) {
-    const t = b.style === 3 ? [0.55, 0.56, 0.58] : b.style === 4 ? [0.62, 0.5, 0.38] : [0.7, 0.68, 0.64];
+    const t = FLOOR[useOf(b)] || [0.7, 0.68, 0.64];
     fl.rect(b.x0 + 0.05, b.z0 + 0.05, b.x1 - 0.05, b.z1 - 0.05, 0.04, t, 1 / 3);
-    // interior partition walls (low) so floor plans read as rooms
-    const w = b.x1 - b.x0, d = b.z1 - b.z0;
-    if (w > 14) for (let x = b.x0 + 8 + (b.seed * 4); x < b.x1 - 5; x += 9) fl.box(x - 0.12, 0, b.z0 + 0.3, x + 0.12, 1.0, b.z1 - 0.3 - d * 0.35, [0.82, 0.8, 0.76]);
-    if (d > 14) fl.box(b.x0 + 0.3, 0, (b.z0 + b.z1) / 2 - 0.12, b.x1 - 0.3 - w * 0.3, 1.0, (b.z0 + b.z1) / 2 + 0.12, [0.82, 0.8, 0.76]);
   }
   const flm = new THREE.Mesh(fl.geo(), new THREE.MeshLambertMaterial({ vertexColors: true, map: RD.T.plaza }));
   flm.receiveShadow = true; grp.add(flm);

@@ -1,6 +1,6 @@
 // Writes sim state into instanced meshes every frame: jointed people, vehicle models, glows, signals.
 import { C, LANES } from './city.js';
-const FURN = [[0.45, 0.3, 0.2], [0.35, 0.36, 0.4], [0.55, 0.42, 0.3], [0.3, 0.22, 0.16], [0.6, 0.58, 0.52]];
+import { drawWindows } from './windows.js';
 import { W, CFG } from './state.js';
 import { RD } from './render.js';
 import { A, ST, RO, MD, V, VT, sigState } from './sim.js';
@@ -92,6 +92,7 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
   drawPeople(dt, vx0, vz0, vx1, vz1, dotMode);
   drawBarriers(vx0, vz0, vx1, vz1, dotMode);
   drawDoors(vx0, vz0, vx1, vz1, dotMode, dt);
+  drawWindows(vx0, vz0, vx1, vz1, W.cutCircle);
   RD.bars.count = showBars && !dotMode ? nb : 0;
   RD.bars.instanceMatrix.needsUpdate = true; RD.bars.instanceColor.needsUpdate = true;
 
@@ -298,32 +299,15 @@ export function drawDoors(vx0, vz0, vx1, vz1, dotMode, dt = 0.016) {
       put(hx + rx + d.nx * 0.05 + d.nz * sh, 0, hz + rz + d.nz * 0.05 + d.nx * sh, 1.5, 2.3, 0.1, yaw + ang, 0, glass ? 0.2 : 0.38, glass ? 0.26 : 0.25, glass ? 0.3 : 0.16);
       if (bd.dopen > 0.05) put(d.wx + d.nx * 0.02, 0, d.wz + d.nz * 0.02, 1.5 * Math.min(1, bd.dopen * 1.3), 2.3, 0.04, yaw, 0, 0.04, 0.04, 0.04); // dark opening behind it
       else put(d.wx + d.nx * 0.09, 1.0, d.wz + d.nz * 0.09, 0.08, 0.08, 0.04, yaw, 0, 0.8, 0.75, 0.5); // handle
-      // furniture shoved against the inside of the door
-      const k = Math.min(9, Math.max(Math.ceil(bd.barr * 5 - 0.01), bd.scDrops || 0));
-      for (let q = 0; q < k; q++) {
-        const h = (bd.id * 37 + q * 11) % 5, lat = ((q % 3) - 1) * 0.55, depth = 0.6 + Math.floor(q / 3) * 0.7;
-        const fc = FURN[h], tall = q < 3;
-        put(d.wx - d.nx * depth + d.nz * lat, 0, d.wz - d.nz * depth - d.nx * lat, 0.85, tall ? 1.25 - h * 0.08 : 0.8, 0.55, yaw + (h - 2) * 0.07, 0, fc[0], fc[1], fc[2]);
-      }
-      if (k >= 3) for (const yy of [0.7, 1.5]) put(d.wx - d.nx * 0.08, yy, d.wz - d.nz * 0.08, 1.7, 0.14, 0.05, yaw + 0.0, 0, 0.5, 0.38, 0.24); // boards across
+      // boards nailed across the inside of the door
+      const pl = bd.doorPl || 0;
+      for (let q = 0; q < pl; q++) put(d.wx - d.nx * 0.08, 0.45 + q * 0.62, d.wz - d.nz * 0.08, 1.75, 0.15, 0.05, yaw + (hash(bd.id * 7 + q) - 0.5) * 0.06, 0, 0.55, 0.42, 0.27);
     } else {
       // smashed in: dark doorway, door slab flat on the floor inside, splinters
       put(d.wx + d.nx * 0.02, 0, d.wz + d.nz * 0.02, 1.5, 2.3, 0.06, yaw, 0, 0.03, 0.03, 0.03);
       put(d.wx - d.nx * 0.15, 0.05, d.wz - d.nz * 0.15, 1.4, 2.1, 0.08, yaw + 0.2, -Math.PI / 2, glass ? 0.2 : 0.38, glass ? 0.26 : 0.25, glass ? 0.3 : 0.16);
       put(d.wx + d.nx * 0.6, 0.02, d.wz + d.nz * 0.6, 0.3, 0.04, 0.1, yaw + 0.7, 0, 0.45, 0.32, 0.2);
       put(d.wx + d.nx * 0.9 + d.nz * 0.4, 0.02, d.wz + d.nz * 0.9 + d.nx * 0.4, 0.4, 0.04, 0.08, yaw - 0.5, 0, 0.45, 0.32, 0.2);
-    }
-  }
-  // furniture being carried by people indoors (and the piece they're lifting or setting down)
-  if (!dotMode && W.camH < 260) for (const bd of C.buildings) {
-    const sc = bd.sc; if (!sc || !sc.civ.length) continue;
-    if (bd.x1 < vx0 || bd.x0 > vx1 || bd.z1 < vz0 || bd.z0 > vz1) continue;
-    for (const a of sc.civ) {
-      if (a.job !== 'carry' && a.job !== 'pick' && a.job !== 'drop') continue;
-      const fc = FURN[a.fc || 0];
-      const k = a.job === 'carry' ? 1 : a.job === 'pick' ? Math.min(1, (a.jt || 0) / 0.85) : 1 - Math.min(1, (a.jt || 0) / 1.05);
-      const reach = 0.45 + 0.2 * (1 - k), y = 0.05 + 0.55 * k;
-      put(a.x + Math.sin(a.h) * reach, y, a.z + Math.cos(a.h) * reach, 0.85, 0.5, 0.5, a.h + Math.PI / 2, 0, fc[0], fc[1], fc[2]);
     }
   }
   M.count = n; M.instanceMatrix.needsUpdate = true; M.instanceColor.needsUpdate = true;

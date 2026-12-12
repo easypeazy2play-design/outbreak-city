@@ -30,7 +30,8 @@ function makeStronghold(b) {
   const used = new Set(W.strong.map((s) => s.name));
   const pool = (b.h > 40 ? NAMES.tower : NAMES.mid).filter((n) => !used.has(n));
   const name = pool.length ? pick(pool) : `the building on ${locName(b.door.x, b.door.z)}`;
-  const s = { b, name, armed: Math.max(2, Math.min(8, RI(1, 4) + Math.floor(b.occ / 45))), ammo: RI(220, 420), born: W.t, fallen: false, saved: 0, heli: null, low: false, out: false, killed: 0 };
+  const ammo0 = RI(220, 420);
+  const s = { b, name, ammo0, armed: Math.max(2, Math.min(8, RI(1, 4) + Math.floor(b.occ / 45))), ammo: ammo0, born: W.t, fallen: false, saved: 0, heli: null, low: false, out: false, killed: 0 };
   b.strong = s; b.name = name;
   b.barr = 1; b.dmax = Math.max(b.dmax || 0, 260); b.dhp = b.dmax;
   W.strong.push(s); total++;

@@ -7,6 +7,7 @@ import { C, nearestPed, pedField, locName } from './city.js';
 import { A, ST, MD, RO, V, FIELD, fields, customField, zgrid, grid, nearestDoor, startFlee, say, zombiesNear, civOut, kill, missPoint } from './sim.js';
 import { P, track, ident, slotOf, insideOf, household, where, hf } from './persons.js';
 import { addNoise } from './state.js';
+import { winsOf } from './windows.js';
 import { fx_tracer, fx_spurt, fx_blood } from './render.js';
 import { sfx } from './audio.js';
 import { R, RI, clamp, pick } from './util.js';
@@ -17,9 +18,10 @@ const LABEL = {
   HIDE: 'STAY QUIET & HIDE', RUN: 'MAKE A RUN FOR IT', FAMILY: 'FIND FAMILY', CALL: 'CALL FAMILY', FIGHT: 'STAND & FIGHT', HELP: 'HELP THEM',
   CARRY: 'CARRY ON', WATCH: 'STOP AND WATCH', FREEZE: 'FREEZE', HOME: 'HEAD HOME', SCAV: 'SCAVENGE', BARR: 'BARRICADE & HOLD OUT',
   OPEN: 'OPEN THE DOOR', SHUT: 'KEEP THE DOOR SHUT', GROUP: 'JOIN A SAFE GROUP', HOLD: 'HOLD THE LINE', FALL: 'FALL BACK', DESERT: 'BREAK AND RUN', WAIT: 'WAIT IT OUT', DISTRACT: 'MAKE NOISE ELSEWHERE', TOGETHER: 'STAY TOGETHER', ALONE: 'GO OFF ALONE',
+  BOARD: 'BOARD UP THE WINDOWS', BRACE: 'BRACE THE WINDOWS', DARK: 'KILL THE LIGHTS',
 };
 // gut order: what comes to mind first when there's no time to think
-const INSTINCT = ['FREEZE', 'RUN', 'TOGETHER', 'HIDE', 'DISTRACT', 'ALONE', 'FIGHT', 'SHUT', 'BARR', 'HOME', 'FAMILY', 'CALL', 'HELP', 'OPEN', 'GROUP', 'SCAV', 'WATCH', 'CARRY', 'WAIT', 'HOLD', 'FALL', 'DESERT'];
+const INSTINCT = ['FREEZE', 'RUN', 'TOGETHER', 'HIDE', 'DISTRACT', 'ALONE', 'FIGHT', 'SHUT', 'BARR', 'HOME', 'FAMILY', 'CALL', 'HELP', 'OPEN', 'GROUP', 'SCAV', 'WATCH', 'CARRY', 'WAIT', 'HOLD', 'FALL', 'DESERT', 'BOARD', 'BRACE', 'DARK'];
 
 const fieldCache = new Map();
 function fieldToBuilding(b) {
@@ -99,6 +101,14 @@ function optionsFor(p, i, inB) {
     m.sup = clamp(m.sup - 0.0016 * (1 + b.occ / 60), 0, 1);
     add('HIDE', 2 + fear * 3 + (t.includes('quiet') ? 1 : 0) + (W.phase >= 3 ? 1 : 0) - (t.includes('claustrophobic') ? 1.5 : 0) - (danger ? 2 : 0));
     if (threat && b.dst === 0 && b.barr < 1) add('BARR', 1.5 + nerve * 0.25 + fear * 1.5 + (t.includes('handy') || id.skill === 'fixing' ? 1.2 : 0) + (b.bang > 0 ? 2 : 0));
+    // the windows: nail boards across (loud, strong), jam furniture against them (quiet), or do nothing
+    const ws = b.dst === 0 && threat ? winsOf(b).filter((w) => !w.brace && w.planks < w.maxPl && (w.plan === null || w.plan === 'leave')) : [];
+    if (ws.length && !danger) {
+      const loud = zombiesNear((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, 30);
+      add('BOARD', 1 + nerve * 0.2 + (t.includes('handy') || id.skill === 'fixing' ? 1.5 : 0) - loud * 0.25 + (ws.some((w) => w.st === 1) ? 1.5 : 0));
+      add('BRACE', 1 + fear * 1.5 + (t.includes('quiet') ? 1 : 0) + loud * 0.15 + (ws.some((w) => w.bang > 0) ? 1.5 : 0));
+    }
+    if (W.night > 0.5 && !b.dark && b.dst === 0 && threat) add('DARK', 0.5 + fear * 2 + (t.includes('quiet') ? 1 : 0) - (t.includes('claustrophobic') ? 1 : 0));
     add('RUN', -0.5 + (danger ? 4 + (10 - nerve) * 0.2 : 0) + (1 - m.sup) * 4 + (W.evacOn ? 1.5 : 0) + (t.includes('claustrophobic') ? 1.5 : 0) + fit * 0.15 - (zombiesNear(b.door.x, b.door.z, 25) * 0.25) - (t.includes('stubborn') ? 2 : 0) - (id.age < 13 ? 2.5 : 0));
     if (m.sup < 0.6) add('SCAV', (1 - m.sup) * 4 - fear * 0.8 + (id.skill === 'stealth' ? 0.6 : 0));
     if (famOut.length && m.worry > 0.25 && id.age >= 13) add('FAMILY', m.worry * 4 * (0.5 + emp / 10) + (kids ? 2 : 0) - fear * 2.2 - (danger ? 0 : 0.5));
@@ -210,6 +220,8 @@ function actBody(p, i, inB, c, fresh = false) {
   if (inB >= 0) {
     const b = C.buildings[inB];
     if (key === 'BARR') { b.barr = Math.min(1, b.barr + 0.25); m.noise = 0.5; }
+    else if (key === 'BOARD' || key === 'BRACE') { for (const w of winsOf(b)) if (!w.brace && w.planks < w.maxPl && (w.plan === null || w.plan === 'leave')) w.plan = key === 'BOARD' ? 'board' : 'brace'; m.noise = key === 'BOARD' ? 0.8 : 0.2; }
+    else if (key === 'DARK') { b.dark = true; }
     else if (key === 'SCAV') { m.sup = clamp(m.sup + R(0.1, 0.3) * (b.scav === undefined ? 1 : b.scav), 0, 1); b.scav = Math.max(0.2, (b.scav ?? 1) - 0.15); m.noise = 0.3; }
     else if (key === 'OPEN') { b.letIn = W.t + 6; }
     else if (key === 'SHUT') { b.keepShut = W.t + 10; }
