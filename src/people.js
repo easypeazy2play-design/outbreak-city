@@ -295,7 +295,7 @@ function stepScene(b, dt) {
   if (!sc.zom.length) {
     // nobody infected inside yet: a few of them fortify the place with whatever's in the rooms,
     // the rest keep out of the way
-    syncBarricade(b);
+    syncBarricade(b, !sc.synced); sc.synced = true;
     const winWork = b.win && b.win.some((w) => (w.st === 1 || w.bang > 0) && !w.brace && w.planks < w.maxPl && w.plan !== 'leave');
     const want = threat || winWork ? Math.min(sc.civ.length, sc.civ.length > 6 ? 3 : 2) : 0;
     let nw = sc.civ.filter((c) => c.worker).length;
@@ -328,7 +328,7 @@ function stepScene(b, dt) {
   } else {
     // they are inside: people run from the nearest one, the infected run them down
     for (const c of sc.civ) if (c.job || c.helpOn) dropJob(c);
-    syncBarricade(b);
+    syncBarricade(b, !sc.synced); sc.synced = true;
     for (const c of sc.civ) {
       let nz = null, nd = 1e9;
       for (const z of sc.zom) { const q = (c.x - z.x) ** 2 + (c.z - z.z) ** 2; if (q < nd) { nd = q; nz = z; } }

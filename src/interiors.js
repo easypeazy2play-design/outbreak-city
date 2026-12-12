@@ -446,7 +446,7 @@ export function findPath(b, ax, az, bx, bz) {
   const h = (i) => { const x = i % N.nx, z = (i / N.nx) | 0; const dx = Math.abs(x - g0[0]), dz = Math.abs(z - g0[1]); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
   seen[S] = stamp; gs[S] = 0; came[S] = -1; push(S, h(S));
   let found = false, iter = 0;
-  while (hn > 0 && iter++ < 6000) {
+  while (hn > 0 && iter++ < 20000) {
     const cI = pop(); if (cI === G) { found = true; break; }
     const cx = cI % N.nx, cz = (cI / N.nx) | 0;
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {

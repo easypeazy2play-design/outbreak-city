@@ -49,7 +49,7 @@ function windowSpot(w, it) {
 const barStr = (L) => L.items.reduce((s, q) => s + (q.st === 'bar' && q.door ? FT[q.t].str : 0), 0);
 
 // make the room match what's already happened while nobody was watching
-export function syncBarricade(b) {
+export function syncBarricade(b, first = false) {
   const L = layout(b); if (!L) return;
   if (b.dst === 1) {
     if (!L.breached) {
@@ -64,7 +64,7 @@ export function syncBarricade(b) {
   }
   L.breached = false;
   let s = barStr(L), guard = 12;
-  while (s + 0.12 < b.barr && guard-- > 0) {
+  while (first && s + 0.12 < b.barr && guard-- > 0) {
     const cand = L.items.filter(usable).sort((a, c) => FT[c.t].str - FT[a.t].str);
     if (!cand.length) break;
     const it = cand[0], sl = doorSlot(b, L, it);
@@ -112,7 +112,7 @@ function pickJob(b, L, sc, c, threat) {
     return (b.planks || 0) > 0 ? { k: 'board', win: w, ph: 'to', n: 0 } : breakJob(L, c, { k: 'board', win: w, ph: 'to', n: 0 });
   }
   // 2. stack furniture against the door
-  if (b.barr < 1 && threat) {
+  if (barStr(L) < Math.min(1, b.barr + 0.5) && threat) {
     const cand = L.items.filter(usable);
     if (cand.length) {
       const [dx, dz] = L.F.toW(L.F.du, 0.5);
@@ -304,7 +304,7 @@ function moveJob(b, L, sc, c, j, dt, go, done) {
       it.st = 'bar'; it.claim = null;
       sfx('thud', it.x, it.z, 0.55); addNoise(it.x, it.z, 14, 1, 0);
       if (j.win) { it.door = false; braceWindow(b, j.win, it, f.str); }
-      else { it.door = true; it.col = dest.col; b.barr = Math.min(1, barStr(L)); b.scDrops = (b.scDrops || 0) + 1; }
+      else { it.door = true; it.col = dest.col; b.barr = Math.max(b.barr, Math.min(1, barStr(L))); b.scDrops = (b.scDrops || 0) + 1; }
       done();
     }
     return true;

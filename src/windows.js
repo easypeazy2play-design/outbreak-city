@@ -7,6 +7,7 @@ import { C, insideBuilding } from './city.js';
 import { W, addNoise } from './state.js';
 import { sfx } from './audio.js';
 import { useOf } from './interiors.js';
+import { zombiesNear } from './sim.js';
 
 const hash = (a) => { a = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b); a ^= a >>> 13; a = Math.imul(a, 0xc2b2ae35); a ^= a >>> 16; return (a >>> 0) / 4294967296; };
 export const PLANK_HP = 26;
@@ -98,7 +99,7 @@ export function updateWindows(dt) {
     if (!b.win || !b.win.length) { if (b.draw && b.occ > 0 && W.phase >= 2 && !b.win) winsOf(b); if (!b.win) continue; }
     for (const w of b.win) if (w.bang > 0) w.bang -= step;
     // lights: occupied places glow after dark unless they've learned to sit in the dark
-    if (night && b.occ > 0 && !b.dark && b.dst === 0 && Math.random() < step * 0.12) {
+    if (night && b.occ > 0 && !b.dark && b.dst === 0 && Math.random() < step * 0.12 && zombiesNear((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, 40) > 0) {
       if (W.noises.length > 140) W.noises.shift();
       W.noises.push({ x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2, r: 30, ttl: 1.5, scary: 0, light: 1, kind: 'light' });
     }
