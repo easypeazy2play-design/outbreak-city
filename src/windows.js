@@ -15,11 +15,11 @@ export const PLANK_HP = 26;
 // window size and spacing by building style (0 glass, 1 concrete, 2 brick, 3 warehouse, 4 house, 5, 6 stucco)
 function spec(b) {
   const u = useOf(b);
-  if (u === 'shop' || u === 'restaurant') return { w: 2.4, h: 1.9, y: 0.45, gap: 3.2 };
-  if (b.style === 3) return { w: 1.4, h: 0.9, y: 1.9, gap: 9 };
-  if (b.style === 4) return { w: 1.25, h: 1.15, y: 0.95, gap: 3.4 };
-  if (b.style === 0) return { w: 2.2, h: 1.8, y: 0.5, gap: 3.0 };
-  return { w: 1.4, h: 1.3, y: 0.9, gap: 3.6 };
+  if (u === 'shop' || u === 'restaurant') return { w: 2.4, h: 1.9, y: 0.45, gap: 7 };
+  if (b.style === 3) return { w: 1.4, h: 0.9, y: 1.9, gap: 18 };
+  if (b.style === 4) return { w: 1.25, h: 1.15, y: 0.95, gap: 6 };
+  if (b.style === 0) return { w: 2.2, h: 1.8, y: 0.5, gap: 8 };
+  return { w: 1.4, h: 1.3, y: 0.9, gap: 8 };
 }
 
 export function winsOf(b) {
@@ -41,6 +41,7 @@ export function winsOf(b) {
       if ((x - d.x) ** 2 + (z - d.z) ** 2 < (s.w / 2 + 1.6) ** 2) continue;
       // walls up against another building have no windows
       if (insideBuilding(x + nx * 0.8, z + nz * 0.8, 0)) continue;
+      if (hash(b.id * 977 + q * 31 + Math.round(nx * 3 + nz * 7)) < 0.3) continue; // not every bay has one
       const hp = (s.w > 2 ? 9 : 6);
       b.win.push({ k: k++, x, z, nx, nz, w: s.w, h: s.h, y: s.y, st: 0, hp, planks: 0, php: PLANK_HP, maxPl: s.h > 1.5 ? 5 : 3,
         brace: null, bhp: 0, bmax: 1, bang: 0, plan: null, r: hash(b.id * 131 + k) });
