@@ -7,6 +7,8 @@ const say = (i, t, d) => { if (i >= 0) { A.say[i] = d || 1.5; A.sayT[i] = t; } }
 import { A, ST, RO, MD, V, S, zlist, grid, makeVehicle, placeOnEdge, edgeTo, spawnResponder, spawnZombie, spawnCiv, kill, explode, release, leave, pushVehicleOut, pending, recomputeFields, goLoose, wreck, despawnVehicle, snapToRoad, steerTo, zgrid } from './sim.js';
 import { RD, fx_explosion, fx_tracer, refreshPower, fx_smoke } from './render.js';
 import { sfx } from './audio.js';
+import { deliverPatients } from './hospital.js';
+import { pressAt } from './unrest.js';
 import { updateBroadcast, resetBroadcast } from './broadcast.js';
 import { BARS, BTYPE, addBarrier, markDirty, resetBarriers, setYaw } from './barriers.js';
 
@@ -351,7 +353,7 @@ function sendEms() {
         if (!p2) { b.state = 'aband'; return; }
         b.path = [{ e: b.e, dir: b.dir }, ...p2]; b.pi = 0; b.nxt = null; b.state = 'road';
         b.onArrive = (bb) => {
-          const h = C.special.hospitalB; h.occ += bb.load; for (const t of bb.hidden) h.pend.push(t);
+          const h = C.special.hospitalB; deliverPatients(h, bb.x, bb.z, bb.hidden.slice(), Math.max(0, bb.load - bb.hidden.length));
           if (bb.hidden.length) radio('DISP', 'EMS transporting bite victims to St. Vincent Medical.', true);
           bb.hidden = []; bb.load = 0; bb.state = 'aband'; bb.lights = false;
         };
@@ -466,7 +468,7 @@ export function updateResponse(dt) {
         if (A.st[j] !== ST.ALIVE || A.role[j] !== RO.CIV || A.seen[j] === 9) return;
         if (A.x[j] < s.x0 || A.x[j] > s.x1 || A.z[j] < s.z0 || A.z[j] > s.z1) return;
         A.seen[j] = 9;
-        if (A.bite[j] > 0 && (!A.hid[j] || Math.random() < 0.5)) { W.stats.detained++; leave(j, 'DETAINED AT CHECKPOINT'); }
+        if (A.bite[j] > 0 && (!A.hid[j] || Math.random() < 0.5)) { W.stats.detained++; pressAt(A.x[j], A.z[j], 0.06); leave(j, 'DETAINED AT CHECKPOINT'); }
       });
     }
   }
@@ -485,7 +487,7 @@ export function updateResponse(dt) {
         const d = o.x0 - A.x[j]; if (d < bd) { bd = d; best = j; }
       });
       if (best < 0) continue;
-      if (A.bite[best] > 0 && Math.random() < 0.6) { W.stats.detained++; leave(best, 'DETAINED AT CHECKPOINT'); if (Math.random() < 0.2) radio('UNIT', `Checkpoint ${locName(o.x0, (o.z0 + o.z1) / 2)}: pulled a bitten one out of the line.`, true); continue; }
+      if (A.bite[best] > 0 && Math.random() < 0.6) { W.stats.detained++; pressAt(A.x[best], A.z[best], 0.07); leave(best, 'DETAINED AT CHECKPOINT'); if (Math.random() < 0.2) radio('UNIT', `Checkpoint ${locName(o.x0, (o.z0 + o.z1) / 2)}: pulled a bitten one out of the line.`, true); continue; }
       A.x[best] = o.x1 + 1.2; A.vx[best] = 2; A.vz[best] = 0; A.panic[best] = Math.min(A.panic[best], 0.4);
     }
   }
@@ -525,7 +527,7 @@ export function updateResponse(dt) {
     if (act.length && V.filter((v) => v.kind === 'bus' && v.state !== 'gone' && v.state !== 'aband').length < 8) sendBus(pick(act));
   }
   // EMS (before infection is understood)
-  if (W.phase >= 1 && W.phase <= 3 && W.t > W.nextEms && W.emsCount < 10) { W.nextEms = W.t + R(15, 30); sendEms(); }
+  if (W.phase >= 1 && W.phase <= 3 && W.t > W.nextEms && W.emsCount < 16) { W.nextEms = W.t + R(15, 30); sendEms(); }
   // power failures
   if (W.phase >= 4 && W.t > W.nextPower) {
     W.nextPower = W.t + R(35, 70);

@@ -416,6 +416,28 @@ export const CLIPS = [
   // reaching out and pushing a door open (real interact motion)
   { name: 'open', dur: 0.6, fps: 20, loop: false, fn: (P, t) => P.once('u_interact', 0.25 + t * 1.2) },
   // bending down and lifting something heavy (real pick-up motion)
+  // a patient on their back in a hospital bed, breathing
+  { name: 'bedrest', dur: 3, fps: 6, loop: true, fn: (P, t) => {
+    P.base('u_idle', 0); lyingBack(P); const k = t / 3 * Math.PI * 2;
+    P.arm('Left', v(0.22, -0.25, 1), v(0.1, -0.1, 1)); P.arm('Right', v(-0.22, -0.25, 1), v(-0.1, -0.1, 1));
+    P.leg('Left', v(0.08, 0, 1), v(0.06, 0, 1)); P.leg('Right', v(-0.08, 0, 1), v(-0.06, 0, 1));
+    P.rot('Spine1', L, -0.03 * S(k)); P.rot('Head', U, 0.3);
+  } },
+  // fevered: turning in the sheets, head rolling, hands clawing at nothing
+  { name: 'bedfever', dur: 1.6, fps: 14, loop: true, fn: (P, t) => {
+    P.base('u_idle', 0); lyingBack(P); const k = t / 1.6 * Math.PI * 2;
+    P.arm('Left', v(0.4, 0.5 + 0.25 * S(k), 0.6), v(0.05, 0.85, -0.2 + 0.3 * S(k * 2))); P.arm('Right', v(-0.35, -0.2, 1), v(-0.1, 0.4 + 0.3 * S(k + 1), 0.8));
+    P.leg('Left', v(0.1, 0.15 + 0.15 * S(k), 1), v(0.06, -0.1, 1)); P.leg('Right', v(-0.08, 0, 1), v(-0.06, 0, 1));
+    P.rot('Head', U, 0.7 * S(k * 0.5)); P.rot('Spine1', U, 0.12 * S(k));
+  } },
+  // can't get up, and one of them is in the room
+  { name: 'bedfear', dur: 0.8, fps: 16, loop: true, fn: (P, t) => {
+    P.base('u_idle', 0); lyingBack(P, 0.8); const j = 0.05 * S(t * 30);
+    P.arm('Left', v(0.3, 0.85, 0.3), v(-0.3, 0.8 + j, -0.3)); P.arm('Right', v(-0.3, 0.85, 0.3), v(0.3, 0.8 - j, -0.3));
+    P.leg('Left', v(0.1, 0.3, 1), v(0.06, -0.3, 1)); P.leg('Right', v(-0.1, 0.35, 1), v(-0.06, -0.35, 1));
+    P.rot('Head', L, -0.3);
+  } },
+  { name: 'sit', dur: BASE.u_sitIdle.dur, fps: 8, loop: true, fn: (P, t) => P.base('u_sitIdle', t) },
   { name: 'pickup', dur: 0.85, fps: 20, loop: false, fn: (P, t) => P.once('u_pickup', BASE.u_pickup.dur * Math.min(1, t / 0.85)) },
 ];
 export const CLIP = {};

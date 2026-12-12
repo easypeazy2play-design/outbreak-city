@@ -3,6 +3,7 @@
 // Hordes pile up against the wall and can push sections over. When the military abandons the
 // west side, the gates are closed with people still behind them.
 import { W } from './state.js';
+import { pressAt } from './unrest.js';
 import { C, RIVER, N, SIDEWALK, RP, node, locName, cellOf } from './city.js';
 import { A, ST, RO, zlist, grid, recomputeFields, release, leave } from './sim.js';
 import { radio, sendUnit, repostUnit, setPhase, UNITS } from './response.js';
@@ -233,8 +234,8 @@ export function updateQuarantine(dt) {
     grid.query(g.x, g.z, 9, (j) => {
       if (A.st[j] !== ST.ALIVE || A.role[j] !== RO.CIV || A.seen[j] === 8) return;
       A.seen[j] = 8; g.seen++;
-      if (A.bite[j] > 0 && Math.random() < 0.7) {
-        g.detained++; W.stats.detained++; leave(j, 'DETAINED AT THE GATE');
+      if (A.bite[j] > 0 && Math.random() < 0.7 && !(g.brokenT > W.t)) {
+        pressAt(g.x, g.z, 0.07); g.detained++; W.stats.detained++; leave(j, 'DETAINED AT THE GATE');
         if (g.detained % 5 === 1) radio('UNIT', `Gate at ${g.name}: symptomatic civilian detained. Line is getting angry.`, true);
       }
     });

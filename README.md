@@ -11,6 +11,16 @@ the noise, and every resident is a real person with a name, a family, and dice-r
 Or just open `index.html`. It is one self-contained file:
 Three.js, the character animations and all sound effects are built in — no downloads, no internet needed.
 
+## What's in the city
+
+- **Interiors**: apartments, houses, offices, shops, restaurants, warehouses, churches, clinics and St. Vincent Medical Center (waiting room, ER bays, wards). Use X-ray to look inside.
+- **Barricades from real furniture**: people carry chairs, drag dressers backwards, and push sofas and fridges (two of them for the heaviest). It all gets stacked against the door, then they nail boards across.
+- **Windows**: lit at night, and light draws the infected. Windows get smashed. People board them up (loud, strong, and they break up furniture for planks) or brace them with wardrobes and shelves (quiet, weaker). Some windows are left as they are.
+- **Hospital**: ambulances and families bring the bitten to the ER, and they turn in the beds. Some staff stay with their patients. If the wards hold, they call in a medevac.
+- **Weather**: rain (the infected hear half as far), fog (everyone sees less), heat (water runs out, fires spread, runners collapse). It changes through the day, with forecasts on the radio. You can fix it in Settings.
+- **Looters and raiders**: looters smash shop windows early on. Later, armed crews show up at shelters, and the people inside hand over supplies, refuse (a loud gunfight) or let them in.
+- **Checkpoint breaks**: crowds at the bridges and quarantine gates push until the barriers go over. The soldiers then hold, fire warning shots, fire into the crowd (this can be turned off in Settings) or desert.
+
 ## Controls
 | Key | Action |
 |---|---|

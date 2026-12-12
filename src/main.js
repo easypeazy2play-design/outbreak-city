@@ -1,6 +1,9 @@
 // Entry: camera controls, main loop, HUD.
 import { seedRandom, freshDice } from './util.js';
 import { initInteriors, useOf } from './interiors.js';
+import { updateHospital, resetHospital } from './hospital.js';
+import { updateUnrest, resetUnrest, formCrew, LOOT } from './unrest.js';
+import { resetWeather, updateWeather, initWeatherFx, drawWeatherFx, weatherLight, weatherLabel } from './weather.js';
 import { initWindows, updateWindows, winsOf, hitWindow } from './windows.js';
 import { furnGeo } from './furniture.js';
 import * as THREE from 'three';
@@ -49,13 +52,14 @@ function freshWorld() {
   seedRandom(CFG.seed * 104729 + 7); // the people of the city: same seed, same people, same places
   resetSim();
   resetHordes();
-  resetStrongholds();
+  resetStrongholds(); resetHospital(); resetWeather(); resetUnrest();
   resetBrains();
   W.featured = []; LIFE.feat = [];
   seedRandom(W.dice);
   { const sv = document.getElementById('seedV'), dv = document.getElementById('diceV'); if (sv) sv.textContent = CFG.seed; if (dv) dv.textContent = W.dice.toString(16).toUpperCase().padStart(8, '0'); }
   W.timeline.push({ clock: W.clock, text: 'Simulation start — normal city' });
 }
+initWeatherFx();
 freshWorld();
 initLife(canvas, cam);
 
@@ -248,11 +252,13 @@ const SETTINGS = [
   ['resp', 'Response delay (×)', 'range', 0.4, 3, 0.1],
   ['roe', 'Rules of engagement', 'select', ['auto', 'hold', 'lethal']],
   ['tod', 'Time of day', 'select', ['dynamic', 'midday', 'night']],
+  ['weather', 'Weather', 'select', ['random', 'clear', 'rain', 'fog', 'heat']],
   ['gas', 'Crash → gas leak chance', 'range', 0, 1, 0.05],
   ['hordeMax', 'Most hordes at once (0 = none)', 'range', 0, 12, 1],
   ['hordeSize', 'Biggest a horde can get', 'range', 30, 500, 10],
   ['wind', 'Santa Ana winds (fire spreads)', 'check'],
   ['airstrikes', 'Military may order airstrikes', 'check'],
+  ['crowdFire', 'Soldiers may fire into crowds', 'check'],
   ['bridges', 'Military may demolish bridges', 'check'],
   ['autoP0', 'Random patient zero', 'check', null, null, null, true],
   ['seed', 'City seed', 'range', 1, 99, 1, true],
@@ -293,7 +299,7 @@ function dayLabel() {
   return h < 5 ? 'Night' : h < 7 ? 'Dawn' : h < 11 ? 'Morning' : h < 13.5 ? 'Midday' : h < 16.5 ? 'Afternoon' : h < 18 ? 'Dusk' : 'Night';
 }
 function updateHud(dt) {
-  $('clockT').textContent = fmtClock(W.clock) + ' ' + dayLabel();
+  { const wl = weatherLabel(); $('clockT').textContent = fmtClock(W.clock) + ' ' + dayLabel() + (wl ? ' · ' + wl : ''); }
   const ph = PHASES[W.phase];
   $('phaseT').textContent = W.ended ? W.ended.title : W.phase === 0 ? (W.outbreakT >= 0 || W.p0 ? 'OUTBREAK IN PROGRESS — UNREPORTED' : 'NORMAL DAY') : ph.name;
   $('phaseT').style.color = W.ended ? (W.standDown ? '#5ce08a' : '#ff3b3b') : W.phase === 0 ? (W.p0 ? '#ff5a5a' : '#9fb3c8') : ph.col;
@@ -322,7 +328,7 @@ function updateHud(dt) {
       ['Living (streets + indoors)', fmt(living)], ['On the streets', fmt(S.street)], ['Sheltering indoors', fmt(S.indoor)],
       ['Infected', fmt(S.zombies + S.indoorZ), 'red'], ['Bitten (incubating)', fmt(S.bitten), 'org'], ['Dead', fmt(W.stats.killed), 'gry'],
       ['Responders on foot', fmt(S.responders), 'blu'], ['Escaped the city', fmt(W.stats.escaped)], ['Evacuated by bus', fmt(W.stats.evacuated - (W.stats.airlifted || 0))], ['Airlifted from rooftops', fmt(W.stats.airlifted || 0)], ['Strongholds', (() => { const L = W.strong || []; const h = L.filter((s) => !s.fallen && !s.done).length, f = L.filter((s) => s.fallen).length; return L.length ? `${h} holding · ${f} fallen` : '—'; })(), 'grn'],
-      ['In stadium shelter', fmt(S.sheltered)], ['Detained at checkpoints', fmt(W.stats.detained)], ['Killed by responders', fmt(W.stats.collateral), 'org'],
+      ['In stadium shelter', fmt(S.sheltered)], ['Detained at checkpoints', fmt(W.stats.detained)], ['Checkpoint breaks / shot', `${W.stats.breaks || 0} / ${fmt(W.stats.crowdShot || 0)}`, 'org'], ['Raids on shelters', fmt(W.stats.raids || 0)], ['Killed by responders', fmt(W.stats.collateral), 'org'],
       ['Officers down / bitten', `${W.stats.copsDown} / ${W.stats.copsBitten}`], ['Headshots', fmt(W.stats.headshots)], ['Crashes', fmt(W.stats.crashes)],
       ['Explosions', fmt(W.stats.explosions)], ['Buildings lost', fmt(W.stats.buildingsLost)], ['Bridges down', fmt(W.stats.bridgesDown)],
     ];
@@ -542,7 +548,7 @@ function frameBody(now) {
     const steps = Math.max(1, Math.ceil(simDt / maxStep)), dt = simDt / steps;
     for (let s = 0; s < steps; s++) {
       W.t += dt; W.clock += dt * W.clockRate;
-      updateAgents(dt); updateVehicles(dt); updateWorldTick(dt); updateBarriers(dt); updateBuildingsTick(dt); updateHordes(dt); updateStrongholds(dt); updateQuarantine(dt); updateWindows(dt); updateBrains(dt, W.camView, LIFE.sel, W.featured); updateResponse(dt);
+      updateAgents(dt); updateVehicles(dt); updateWorldTick(dt); updateBarriers(dt); updateBuildingsTick(dt); updateHordes(dt); updateStrongholds(dt); updateQuarantine(dt); updateWindows(dt); updateHospital(dt); updateWeather(dt); updateUnrest(dt); updateBrains(dt, W.camView, LIFE.sel, W.featured); updateResponse(dt);
     }
   }
   W.simMs = W.simMs * 0.9 + (performance.now() - t0) * 0.1 || 0;
@@ -557,7 +563,7 @@ function frameBody(now) {
   updateCut();
   const halfH = cam.h * Math.tan((RD.camera.fov * Math.PI) / 360), halfW = halfH * (w / h);
   const vx0 = cam.x - halfW, vx1 = cam.x + halfW, vz0 = cam.z - halfH, vz1 = cam.z + halfH;
-  updateLighting(cam.x, cam.z, Math.max(halfW, halfH));
+  updateLighting(cam.x, cam.z, Math.max(halfW, halfH)); weatherLight(RD.sun, RD.hemi, RD.scene); drawWeatherFx(Math.min(0.1, rdt || 0.016), cam.h);
   const vdt = W.paused ? 0 : rdt * Math.min(W.speed, 2);
   if (!W.paused) updateFireFx(vdt, vx0, vz0, vx1, vz1);
   updateFlashes(vdt);
@@ -575,4 +581,4 @@ function frameBody(now) {
 updSpeed();
 requestAnimationFrame(frame);
 window.__sendUnit = sendUnit; window.__BARS = BARS; window.__barLine = barrierLineAt; window.__setHide = (i, b) => { A.mode[i] = 3; A.tgt[i] = b; A.panic[i] = 0.5; }; window.__setZD = (i, b) => { A.mode[i] = 14; A.nd[i] = b; A.tm[i] = 60; }; window.__W = W; window.__S = S; window.__cam = cam; window.__A = A; window.__V = V; window.__C = C; window.__U = UNITS;
-window.__dbg = { spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__useOf = useOf; window.__winsOf = winsOf; window.__hitWindow = hitWindow; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__RD = RD;
+window.__dbg = { spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__useOf = useOf; window.__formCrew = formCrew; window.__LOOT = LOOT; window.__winsOf = winsOf; window.__hitWindow = hitWindow; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__RD = RD;

@@ -8,6 +8,7 @@ import { A, ST, MD, RO, V, FIELD, fields, customField, zgrid, grid, nearestDoor,
 import { P, track, ident, slotOf, insideOf, household, where, hf } from './persons.js';
 import { addNoise } from './state.js';
 import { winsOf } from './windows.js';
+import { RAID } from './unrest.js';
 import { fx_tracer, fx_spurt, fx_blood } from './render.js';
 import { sfx } from './audio.js';
 import { R, RI, clamp, pick } from './util.js';
@@ -98,7 +99,7 @@ function optionsFor(p, i, inB) {
     // indoors
     const b = C.buildings[inB];
     const danger = b.inf > 0, knock = b.knock > 0 && !danger, threat = b.bang > 0 || W.phase >= 3;
-    m.sup = clamp(m.sup - 0.0016 * (1 + b.occ / 60), 0, 1);
+    m.sup = clamp(m.sup - 0.0016 * (1 + b.occ / 60) * (1 + (W.heatK || 0) * 0.8), 0, 1);
     add('HIDE', 2 + fear * 3 + (t.includes('quiet') ? 1 : 0) + (W.phase >= 3 ? 1 : 0) - (t.includes('claustrophobic') ? 1.5 : 0) - (danger ? 2 : 0));
     if (threat && b.dst === 0 && b.barr < 1) add('BARR', 1.5 + nerve * 0.25 + fear * 1.5 + (t.includes('handy') || id.skill === 'fixing' ? 1.2 : 0) + (b.bang > 0 ? 2 : 0));
     // the windows: nail boards across (loud, strong), jam furniture against them (quiet), or do nothing
@@ -346,6 +347,7 @@ export function think(p, dt) {
   if (p.turnedAt || p.diedAt || p.gone) return; // the dead don't decide anything
   const m = mind(p);
   const i = slotOf(p.pid, A);
+  if (i >= 0 && RAID.has(i)) return; // running with a crew now: the crew decides
   const inB = i < 0 ? insideOf(p.pid) : -1;
   if (i >= 0 && A.st[i] !== ST.ALIVE) return;
   if (i < 0 && inB < 0) return;

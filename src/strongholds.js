@@ -26,10 +26,10 @@ function candidates() {
     && W.strong.every((s) => Math.hypot(cx(s.b) - cx(b), cz(s.b) - cz(b)) > 220));
 }
 
-function makeStronghold(b) {
+export function makeStronghold(b) {
   const used = new Set(W.strong.map((s) => s.name));
   const pool = (b.h > 40 ? NAMES.tower : NAMES.mid).filter((n) => !used.has(n));
-  const name = pool.length ? pick(pool) : `the building on ${locName(b.door.x, b.door.z)}`;
+  const name = b.hospital ? b.name : pool.length ? pick(pool) : `the building on ${locName(b.door.x, b.door.z)}`;
   const ammo0 = RI(220, 420);
   const s = { b, name, ammo0, armed: Math.max(2, Math.min(8, RI(1, 4) + Math.floor(b.occ / 45))), ammo: ammo0, born: W.t, fallen: false, saved: 0, heli: null, low: false, out: false, killed: 0 };
   b.strong = s; b.name = name;

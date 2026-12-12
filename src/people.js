@@ -1,6 +1,8 @@
 // GPU-animated people: picks a clip for every visible agent from its sim state,
 // crossfades between clips, and writes instance attributes for body + props.
-import { beginFurniture, endFurniture, drawInterior, pushOutFurniture, layout } from './interiors.js';
+import { beginFurniture, endFurniture, drawInterior, pushOutFurniture, layout, putFurniture } from './interiors.js';
+import { LOOT } from './unrest.js';
+import { isMed, hospitalPrep, hospitalCiv, pickTurner } from './hospital.js';
 import { work, lendHand, helpStep, syncBarricade, drawWorkProps, dropJob } from './barricade.js';
 import * as THREE from 'three';
 import { C } from './city.js';
@@ -81,6 +83,7 @@ function choose(i, spd, lethal) {
     if (A.weap[i] && A.fireT[i] > 0) return ['fireP', 0.24 - A.fireT[i]];
     if (A.weap[i] && A.mode[i] === MD.IDLE && A.tgt[i] >= 0 && A.st[A.tgt[i]] === ST.ZOMBIE) return ['aimP', null, 1];
     if (A.mode[i] === MD.INJ) return ['injured', null, 1];
+    if (LOOT.has(i)) return spd > 0.3 ? ['carry', null, Math.max(0.7, spd / 1.3)] : ['carryIdle', null, 1];
     if (A.shoveT[i] > 0) return ['shoveOff', 0.5 - A.shoveT[i]];
     if (A.stun[i] > 0.15) return ['grabbed', null, 1];
     if (A.stagT[i] > 0) return A.stagT[i] > 0.9 && spd > 1.5 && A.mode[i] === MD.FLEE ? ['stumble', 1.1 - (A.stagT[i] - 0.9) * 2.75] : ['stagger', null, 1.1];
@@ -124,10 +127,10 @@ function hash(a) { a = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b); a ^= a >>> 13; a =
 
 // writes an instance; returns false when full
 let LODB = null;
-function writeBody(k, x, z, yaw, Af, Bf, c0, c1, c2, c3) {
+function writeBody(k, x, z, yaw, Af, Bf, c0, c1, c2, c3, y = 0) {
   const b = LODB, o = k * 16, c = Math.cos(yaw) * SCALE, s = Math.sin(yaw) * SCALE, m = b.m.instanceMatrix.array;
   m[o] = c; m[o + 1] = 0; m[o + 2] = -s; m[o + 3] = 0; m[o + 4] = 0; m[o + 5] = SCALE; m[o + 6] = 0; m[o + 7] = 0;
-  m[o + 8] = s; m[o + 9] = 0; m[o + 10] = c; m[o + 11] = 0; m[o + 12] = x; m[o + 13] = 0; m[o + 14] = z; m[o + 15] = 1;
+  m[o + 8] = s; m[o + 9] = 0; m[o + 10] = c; m[o + 11] = 0; m[o + 12] = x; m[o + 13] = y; m[o + 14] = z; m[o + 15] = 1;
   b.arr.A.set(Af, k * 4); b.arr.B.set(Bf, k * 4);
   b.aCol0.set(c0, k * 4); b.aCol1.set(c1, k * 4); b.aCol2.set(c2, k * 4); b.aCol3.set(c3, k * 4);
 }
@@ -212,6 +215,12 @@ export function drawPeople(dt, vx0, vz0, vx1, vz1, dotMode) {
     // people inside buildings that the X-ray has cut open
     const cut = W.cutCircle;
     beginFurniture();
+    // looters running off with their arms full
+    if (!dotMode && W.camH < 260) for (const [j, l] of LOOT) {
+      if (A.st[j] !== ST.ALIVE || A.x[j] < vx0 || A.x[j] > vx1 || A.z[j] < vz0 || A.z[j] > vz1) continue;
+      const s = l.what === 'tv' ? 0.55 : l.what === 'crate' ? 0.5 : 0.45;
+      putFurniture(l.what, A.x[j] + Math.sin(A.h[j]) * 0.42, l.what === 'tv' ? 0.55 : 0.75, A.z[j] + Math.cos(A.h[j]) * 0.42, A.h[j] + (l.what === 'tv' ? 0 : Math.PI / 2), 0, 0, null, s);
+    }
     if (cut && cut.r > 0 && W.camH < 340) drawFurnitureIn(cut, vx0, vz0, vx1, vz1);
     if (cut && cut.r > 0) drawIndoor(cut, vx0, vz0, vx1, vz1, dt);
     endFurniture();
@@ -240,16 +249,18 @@ function stepScene(b, dt) {
   const x0 = b.x0 + 0.9, x1 = b.x1 - 0.9, z0 = b.z0 + 0.9, z1 = b.z1 - 0.9;
   const d = b.door, dx = d.wx - d.nx * 1.1, dz = d.wz - d.nz * 1.1;
   const rnd = () => [x0 + Math.random() * (x1 - x0), z0 + Math.random() * (z1 - z0)];
-  const tC = Math.max(0, Math.min(b.occ | 0, 30)), tZ = Math.max(0, Math.min(b.inf | 0, 24));
+  const big = b.hospital ? 2.2 : 1, tC = Math.max(0, Math.min(b.occ | 0, 30 * big)), tZ = Math.max(0, Math.min(b.inf | 0, 24 * big));
   if (!sc.init) { sc.init = true; b.arrC = []; b.arrZ = []; for (let k = 0; k < tC; k++) { const p = rnd(); sc.civ.push(sceneActor(b, p[0], p[1], false)); } for (let k = 0; k < tZ; k++) { const p = rnd(); sc.zom.push(sceneActor(b, p[0], p[1], true)); } }
   // people turned inside: the one nearest an infected becomes one, where they stand
   let guard = 200;
   while (sc.civ.length > tC && guard-- > 0) {
     let bi = 0;
-    if (sc.zom.length) { let bd = 1e9; sc.civ.forEach((c, k) => { for (const z of sc.zom) { const q = (c.x - z.x) ** 2 + (c.z - z.z) ** 2; if (q < bd) { bd = q; bi = k; } } }); }
+    const turning = sc.zom.length < tZ && !(b.arrZ && b.arrZ.length), pk = turning && isMed(b) ? pickTurner(sc) : -1;
+    if (pk >= 0) bi = pk;
+    else if (sc.zom.length) { let bd = 1e9; sc.civ.forEach((c, k) => { for (const z of sc.zom) { const q = (c.x - z.x) ** 2 + (c.z - z.z) ** 2; if (q < bd) { bd = q; bi = k; } } }); }
     else { let bd = 1e9; sc.civ.forEach((c, k) => { const q = (c.x - dx) ** 2 + (c.z - dz) ** 2 + (c.pid !== undefined ? 1e6 : 0); if (q < bd) { bd = q; bi = k; } }); } // whoever is nearest the door is the one who left (not the person being followed)
     const c = sc.civ.splice(bi, 1)[0]; if (!c) break;
-    if (sc.zom.length < tZ) { c.zom = true; c.tgt = null; c.t = 0; c.down = false; c.pin = null; c.grabT = 0; sc.zom.push(c); }
+    if (sc.zom.length < tZ) { c.zom = true; c.pat = null; c.seat = null; c.staff = false; c.tgt = null; c.t = 0; c.down = false; c.pin = null; c.grabT = 0; sc.zom.push(c); }
   }
   while (sc.civ.length < tC) { const p = b.arrC && b.arrC.length ? b.arrC.shift() : [dx + (Math.random() - 0.5), dz + (Math.random() - 0.5)]; const a = sceneActor(b, p[0], p[1], false); a.h = Math.atan2(-d.nx, -d.nz); a.tgt = rnd(); a.t = 4; sc.civ.push(a); }
   // infected arrive through the doorway
@@ -257,6 +268,8 @@ function stepScene(b, dt) {
   guard = 200;
   while (sc.zom.length > tZ && guard-- > 0) { let bi = 0, bd = 1e9; sc.zom.forEach((z, k) => { const q = (z.x - dx) ** 2 + (z.z - dz) ** 2 + (z.pid !== undefined ? 1e6 : 0); if (q < bd) { bd = q; bi = k; } }); sc.zom.splice(bi, 1); }
   layout(b);
+  const med = isMed(b);
+  if (med) hospitalPrep(b, sc);
   const clampIn = (a) => { pushOutFurniture(b, a); a.x = Math.min(x1, Math.max(x0, a.x)); a.z = Math.min(z1, Math.max(z0, a.z)); };
   const go = (a, tx, tz, sp) => { const ex = tx - a.x, ez = tz - a.z, l = Math.hypot(ex, ez); if (l > 0.05) { const st = Math.min(l, sp * dt); a.x += (ex / l) * st; a.z += (ez / l) * st; a.h = Math.atan2(ex, ez); } clampIn(a); return l; };
   const threat = b.dst === 0 && (b.bang > 0 || W.phase >= 3);
@@ -268,11 +281,12 @@ function stepScene(b, dt) {
     const want = threat || winWork ? Math.min(sc.civ.length, sc.civ.length > 6 ? 3 : 2) : 0;
     let nw = sc.civ.filter((c) => c.worker).length;
     if (nw < want) {
-      const free = sc.civ.filter((c) => !c.worker).sort((a, b2) => ((a.x - dx) ** 2 + (a.z - dz) ** 2) - ((b2.x - dx) ** 2 + (b2.z - dz) ** 2));
+      const free = sc.civ.filter((c) => !c.worker && !c.pat && !c.seat).sort((a, b2) => ((a.x - dx) ** 2 + (a.z - dz) ** 2) - ((b2.x - dx) ** 2 + (b2.z - dz) ** 2));
       for (const c of free.slice(0, want - nw)) c.worker = true;
     }
     sc.civ.forEach((c, k) => {
       let busy = false;
+      if (c.pat && hospitalCiv(b, sc, c, dt, go, null, 1e9)) return;
       if (c.helpOn) busy = helpStep(sc, c, go);
       else if (c.worker || c.job) {
         busy = work(b, sc, c, dt, go, threat);
@@ -280,6 +294,7 @@ function stepScene(b, dt) {
         if (!busy && !threat && !winWork) c.worker = false;
       }
       if (busy) {
+      } else if (med && hospitalCiv(b, sc, c, dt, go, null, 1e9)) {
       } else if (b.bang > 0 && c.role < 0.5) {
         // something is hammering on the door: back away from it and hide
         const ax = c.x - dx, az = c.z - dz, l = Math.hypot(ax, az) || 1;
@@ -300,15 +315,16 @@ function stepScene(b, dt) {
       for (const z of sc.zom) { const q = (c.x - z.x) ** 2 + (c.z - z.z) ** 2; if (q < nd) { nd = q; nz = z; } }
       const dd = Math.sqrt(nd);
       // brought down: lie there under the one on top of them
-      if (c.down) { c.ft += dt; c.clip = c.ft < TACKLED_DUR ? 'tackled' : 'pinned'; c.ct = c.ft; if (!c.pin || !sc.zom.includes(c.pin)) { c.down = false; c.pin = null; c.grabT = 0; } continue; }
+      if (c.down) { c.ft += dt; c.clip = c.pat ? 'bedfear' : c.ft < TACKLED_DUR ? 'tackled' : 'pinned'; c.ct = c.ft; if (!c.pin || !sc.zom.includes(c.pin)) { c.down = false; c.pin = null; c.grabT = 0; } continue; }
       if (dd < 1.0) {
-        c.clip = 'grabbed'; c.h = Math.atan2(nz.x - c.x, nz.z - c.z);
+        if (c.pat) c.clip = 'bedfear'; else { c.clip = 'grabbed'; c.h = Math.atan2(nz.x - c.x, nz.z - c.z); }
         c.grabT = (c.grabT || 0) + dt;
         // held long enough: dragged to the floor (falls away from the attacker, like on the street)
         if (c.grabT > 0.9 && !sc.civ.some((o) => o.down && o.pin === nz)) { c.down = true; c.pin = nz; c.ft = 0; nz.vic = c; }
         continue;
       }
       c.grabT = 0;
+      if (med && hospitalCiv(b, sc, c, dt, go, nz, dd)) continue;
       if (dd < 15) { const ax = c.x - nz.x, az = c.z - nz.z; const ox = c.x, oz = c.z; go(c, c.x + (ax / dd) * 2, c.z + (az / dd) * 2, 2.6); const mv = Math.hypot(c.x - ox, c.z - oz); c.clip = mv > 0.01 ? 'panic' : 'cower'; if (mv <= 0.01) c.h = Math.atan2(nz.x - c.x, nz.z - c.z); }
       else c.clip = 'cower';
     }
@@ -317,6 +333,12 @@ function stepScene(b, dt) {
       for (const c of sc.civ) { const q = (c.x - z.x) ** 2 + (c.z - z.z) ** 2; if (q < nd) { nd = q; nc = c; } }
       if (!nc) { z.t -= dt; if (z.t <= 0) { z.t = 2 + Math.random() * 3; z.tgt = rnd(); } if (z.tgt) go(z, z.tgt[0], z.tgt[1], 0.9); z.clip = 'zwalk'; continue; }
       // pinning someone: straddle them from the feet end, face down over their chest
+      if (z.vic && z.vic.down && z.vic.pin === z && sc.civ.includes(z.vic) && z.vic.pat) {
+        // over the bed, tearing at the one lying in it
+        const v = z.vic, yw = v.pat.yaw, k = Math.min(1, dt * 8);
+        z.x += (v.x + Math.cos(yw) * 0.75 - z.x) * k; z.z += (v.z - Math.sin(yw) * 0.75 - z.z) * k; z.h = Math.atan2(v.x - z.x, v.z - z.z);
+        z.clip = 'zfeed'; continue;
+      }
       if (z.vic && z.vic.down && z.vic.pin === z && sc.civ.includes(z.vic)) {
         const v = z.vic, bx = Math.sin(v.h), bz = Math.cos(v.h);
         const k = Math.min(1, dt * 10);
@@ -361,7 +383,8 @@ function drawIndoor(cut, vx0, vz0, vx1, vz1, dt) {
       c3[0] = 0.12; c3[1] = 0.09; c3[2] = 0.06; c3[3] = 0;
       if (a.zom) { c0[0] = a.sh[0] * 0.5 + 0.15; c0[1] = a.sh[1] * 0.42; c0[2] = a.sh[2] * 0.42; c2[0] = 0.55; c2[1] = 0.64; c2[2] = 0.48; c3[3] = 0.6; }
       if (a.clip === 'pickup' || a.clip === 'place' || a.clip === 'tackled') tFrames(a.clip, a.ct || 0); else tFrames(a.clip, W.t + a.role * 7, a.clip === 'zrun' || a.clip === 'panic' || a.clip === 'carry' ? 1.1 : 1);
-      writeBody(LODB.n++, a.x, a.z, a.h, Af, Bf, c0, c1, c2, c3);
+      if (a.zom && a.y > 0) a.y = Math.max(0, a.y - dt * 1.2);
+      writeBody(LODB.n++, a.x, a.z, a.h, Af, Bf, c0, c1, c2, c3, a.y || 0);
     }
   }
 }

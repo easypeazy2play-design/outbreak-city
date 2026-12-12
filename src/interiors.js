@@ -341,11 +341,11 @@ export function initInteriors(group) {
 }
 const cnt = {};
 export function beginFurniture() { for (const t in IM) cnt[t] = 0; wallM.count = 0; }
-export function putFurniture(t, x, y, z, yaw, roll = 0, pitch = 0, tint = null) {
+export function putFurniture(t, x, y, z, yaw, roll = 0, pitch = 0, tint = null, sc = 1) {
   const m = mesh(t); const k = cnt[t] || 0;
   if (k >= m.count && k >= m.instanceMatrix.count) return;
   _e.set(pitch, yaw, roll, 'YXZ'); _q.setFromEuler(_e); _p.set(x, y, z);
-  _m.compose(_p, _q, _s); m.setMatrixAt(k, _m);
+  _s.set(sc, sc, sc); _m.compose(_p, _q, _s); m.setMatrixAt(k, _m); _s.set(1, 1, 1);
   if (tint) m.setColorAt(k, _c.setRGB(tint[0], tint[1], tint[2])); else m.setColorAt(k, _c.setRGB(1, 1, 1));
   cnt[t] = k + 1;
 }

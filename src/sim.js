@@ -424,7 +424,7 @@ function shoot(i, t) {
   const role = A.role[i];
   const d = Math.hypot(A.x[t] - A.x[i], A.z[t] - A.z[i]);
   // most rounds hit the body; only some find the head; a clean miss still goes right past them
-  let acc = (role === RO.COP ? 0.8 : role === RO.SWAT ? 0.88 : 0.92) - d * 0.006 - W.night * 0.1 - Math.min(0.15, A.seen[i] * 0.04);
+  let acc = (role === RO.COP ? 0.8 : role === RO.SWAT ? 0.88 : 0.92) - d * 0.006 - W.night * 0.1 - (W.fogK || 0) * 0.15 - (W.rainK || 0) * 0.05 - Math.min(0.15, A.seen[i] * 0.04);
   if (A.weap[i] === 1) acc -= 0.04;
   const hs = W.headDoc ? (role === RO.COP ? 0.17 : role === RO.SWAT ? 0.28 : 0.42) : (role === RO.COP ? 0.03 : role === RO.SWAT ? 0.05 : 0.08);
   addNoise(A.x[i], A.z[i], 130, 1.2);
@@ -648,7 +648,7 @@ export function updateAgents(dt) {
   frameNo++;
   rebuildGrid();
   const sightDay = 14, sightNight = 9; // the dead see poorly: sound (and light at night) does most of the work
-  const sight = (sightDay + (sightNight - sightDay) * W.night) * (0.8 + 0.2 * ZK);
+  const sight = (sightDay + (sightNight - sightDay) * W.night) * (0.8 + 0.2 * ZK) * (W.sightK ?? 1);
   for (let i = 0; i < A.n; i++) {
     const s = A.st[i];
     if (s === ST.FREE) continue;
@@ -935,7 +935,7 @@ function updateZombie(i, dt, perceive, sight) {
     if (A.mode[i] === MD.ZW || A.mode[i] === MD.ZN) {
       // the loudest thing in earshot wins (louder = heard from farther); light pulls too, after dark
       let nb = null, nv = 0;
-      for (const n of W.noises) { const hr = n.r * (0.75 + 0.25 * ZK), d2 = (n.x - A.x[i]) ** 2 + (n.z - A.z[i]) ** 2; if (d2 < hr * hr) { const v = hr * (1 - Math.sqrt(d2) / hr); if (v > nv) { nv = v; nb = n; } } }
+      for (const n of W.noises) { const hr = n.r * (0.75 + 0.25 * ZK) * (W.hearK ?? 1), d2 = (n.x - A.x[i]) ** 2 + (n.z - A.z[i]) ** 2; if (d2 < hr * hr) { const v = hr * (1 - Math.sqrt(d2) / hr); if (v > nv) { nv = v; nb = n; } } }
       if (nb) { A.mode[i] = MD.ZN; A.gx[i] = nb.x + R(-6, 6); A.gz[i] = nb.z + R(-6, 6); A.tm[i] = R(12, 24); A.dorm[i] = 0; if (A.pid[i] >= 0 && P.has(A.pid[i])) { const zp = P.get(A.pid[i]); zp.stim = { kind: nb.kind || (nb.r >= 250 ? 'explosion' : nb.r >= 120 ? 'gunfire' : nb.r >= 80 ? 'siren' : nb.r >= 50 ? 'alarm' : 'noise'), x: nb.x, z: nb.z, t: W.t }; } }
       else if (A.mode[i] === MD.ZW && best < 0) {
         // nothing to hear: follow any of the others that seem to know where they're going
@@ -1886,7 +1886,7 @@ export function updateBuildingsTick(dt) {
     if (b.burn > 0) {
       if (Math.random() < step * 0.5) W.noises.push({ x: b.door ? b.door.x : (b.x0 + b.x1) / 2, z: b.door ? b.door.z : (b.z0 + b.z1) / 2, r: W.night > 0.5 ? 110 : 50, ttl: 1.5, scary: 0, light: W.night > 0.5 ? 1 : 0, kind: W.night > 0.5 ? 'fire' : 'noise' });
       b.burn += step;
-      b.hp -= step * 0.35 * (CFG.wind ? 2 : 1) * (b.hoseT ? 0.15 : 1);
+      b.hp -= step * 0.35 * (CFG.wind ? 2 : 1) * (1 + (W.heatK || 0) * 0.6 - (W.rainK || 0) * 0.5) * (b.hoseT ? 0.15 : 1);
       if (b.hoseT) { b.hoseT -= step; if (b.hoseT <= 0) { b.hoseT = 0; b.burn = 0; b.soot = Math.max(b.soot, 0.6); updateBuilding(b); } }
       b.soot = Math.min(1, b.soot + step * 0.01);
       if (b.occ > 0 && Math.random() < 0.3) { const n = Math.min(b.occ, RI(1, 4)); for (let k = 0; k < n; k++) civOut(b, 1); b.occ -= n; }
@@ -1894,7 +1894,7 @@ export function updateBuildingsTick(dt) {
       if (Math.random() < step * 0.05) sfx('window', (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, 0.6);
       if (b.burn > (b.collapsed ? 150 : 240) && Math.random() < 0.01) { b.burn = 0; updateBuilding(b); } // burns out
       // spread
-      if (!b.hoseT && Math.random() < step * (CFG.wind ? 0.04 : 0.012) * (W.ended ? 0.3 : 1)) {
+      if (!b.hoseT && Math.random() < step * (CFG.wind ? 0.04 : 0.012) * (1 + (W.heatK || 0) * 1.5) * (1 - (W.rainK || 0) * 0.75) * (W.ended ? 0.3 : 1)) {
         const lot = C.lots[b.lot];
         for (const o of lot.buildings) {
           if (o === b || o.burn > 0 || o.channel) continue;

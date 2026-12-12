@@ -9,7 +9,9 @@ export const CFG = {
   hidden: 0.55,       // chance a bitten civilian hides it
   resp: 1.0,          // response delay multiplier (higher = slower)
   roe: 'auto',        // auto | hold | lethal
-  tod: 'dynamic',     // dynamic | midday | night
+  tod: 'dynamic',
+  weather: 'random',
+  crowdFire: true,    // soldiers may open fire on a crowd that breaks a checkpoint  // random | clear | rain | fog | heat     // dynamic | midday | night
   gas: 0.35,          // chance a crash causes a gas leak
   airstrikes: true,
   bridges: true,
