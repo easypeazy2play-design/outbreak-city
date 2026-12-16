@@ -29,6 +29,7 @@ const WANT = {
   u_kneelFix: ['UAL1', 'Fixing_Kneeling'], u_climb: ['UAL2', 'ClimbUp_1m'], u_carry: ['UAL2', 'Walk_Carry_Loop'], u_pickup: ['UAL1', 'PickUp_Table'],
   u_interact: ['UAL1', 'Interact'], u_rail: ['UAL2', 'Idle_Rail_Loop'], u_railCall: ['UAL2', 'Idle_Rail_Call'], u_hook: ['UAL2', 'Melee_Hook'], u_swordBlock: ['UAL2', 'Sword_Block'],
   u_chest: ['UAL2', 'Chest_Open'], u_sitIdle: ['UAL1', 'Sitting_Idle_Loop'], u_crouchFwd: ['UAL1', 'Crouch_Fwd_Loop'], u_throw: ['UAL2', 'OverhandThrow'],
+  u_sitEnter: ['UAL1', 'Sitting_Enter'], u_sitExit: ['UAL1', 'Sitting_Exit'], u_spell: ['UAL1', 'Spell_Simple_Shoot'], u_drive: ['UAL1', 'Driving_Loop'], u_consume: ['UAL2', 'Consume'],
 };
 
 const load = (f) => new Promise((res, rej) => {

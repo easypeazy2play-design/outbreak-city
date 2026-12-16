@@ -10,6 +10,7 @@ import { winsOf, hitWindow } from './windows.js';
 import { fatigueOf, tire, shakeAround, resetFatigueAt } from './fatigue.js';
 import { GUNNER } from './humvee.js';
 import { CAR } from './cars.js';
+import { ACT, toolClip } from './acts.js';
 const WIN = new Int16Array(65536).fill(-1), WINB = new Int32Array(65536).fill(-1);
 import { BARS, BTYPE, barsAt, barsNear, local, knockOver, markDirty } from './barriers.js';
 
@@ -221,7 +222,7 @@ function pushOut(i) {
   // (this is what makes an armoured truck turned across the street worth hiding behind)
   const sp2 = A.vx[i] * A.vx[i] + A.vz[i] * A.vz[i];
   const cell = SOLID.get(((x / 16) | 0) * 4096 + ((z / 16) | 0));
-  if (cell && !W.noSolid && (sp2 > 6 || (i + frameNo) % 4 === 0) && !GUNNER.has(i) && !CAR.has(i)) for (const v of cell) {
+  if (cell && !W.noSolid && (sp2 > 6 || (i + frameNo) % 4 === 0) && !GUNNER.has(i) && !CAR.has(i) && !ACT.has(i)) for (const v of cell) {
     if (v.flip && v.flip.t < v.flip.dur) continue;
     const sn = Math.sin(v.yaw), cs = Math.cos(v.yaw), dx = x - v.x, dz = z - v.z;
     const f = dx * sn + dz * cs, r = dx * cs - dz * sn, hf = v.L / 2 + 0.28, hr = v.W / 2 + 0.28;
@@ -752,6 +753,7 @@ function perceiveSep(i, r, fn) {
 }
 
 function updateCiv(i, dt, perceive, sight) {
+  if (ACT.has(i)) return true; // in the middle of a scripted move (acts.js)
   if (CAR.has(i)) { A.vx[i] = A.vz[i] = 0; return true; } // locked in a car (cars.js)
   let mode = A.mode[i];
   if (perceive) {
@@ -1114,7 +1116,7 @@ function lethalNow() { return CFG.roe === 'lethal' ? true : CFG.roe === 'hold' ?
 function updateResponder(i, dt, perceive) {
   const role = A.role[i];
   // up in a Humvee's hatch: the gun is the job (humvee.js moves and aims them)
-  if (GUNNER.has(i)) { A.vx[i] = A.vz[i] = 0; return; }
+  if (GUNNER.has(i) || ACT.has(i)) { A.vx[i] = A.vz[i] = 0; return; }
   // a personal decision overriding orders for a moment (falling back, going to help someone)
   if (A.ovr[i] > 0) {
     A.ovr[i] -= dt;
@@ -1199,6 +1201,7 @@ function updateResponder(i, dt, perceive) {
         if (tool && Math.random() < dt * 2.5) {
           A.h[i] = face; A.cd[i] = tool === 'gas' ? R(9, 15) : R(1.6, 2.6); A.fireT[i] = 0.24;
           if (tool === 'spray') {
+            toolClip(i, 'spray', 0.6);
             fx_smoke(A.x[i] + dx * 0.5, 1.4, A.z[i] + dz * 0.5, 0.25, 0.8); sfx('fire', A.x[i], A.z[i], 0.25);
             if (Math.random() < 0.5) say(i, pick(['Spray! Spray!', "It's not doing anything!", 'Back up!']), 1.4);
           } else if (tool === 'taser') {
@@ -1211,6 +1214,7 @@ function updateResponder(i, dt, perceive) {
             if (Math.random() < 0.5) say(i, pick(['Beanbag out!', 'Less lethal! Less lethal!', "Hit him twice, he's still up!"]), 1.6);
           } else {
             // a canister lobbed into the crowd: the living choke and scatter, the dead walk through it
+            toolClip(i, 'lob', 1.0);
             const gx = A.x[t] + R(-3, 3), gz = A.z[t] + R(-3, 3);
             (W.gas || (W.gas = [])).push({ x: gx, z: gz, until: W.t + R(25, 40) });
             fx_tracer(A.x[i], A.z[i], gx, gz, 0.8, 0.8, 0.8); sfx('shotgun', A.x[i], A.z[i], 0.6); addNoise(A.x[i], A.z[i], 70, 1.5, 1);

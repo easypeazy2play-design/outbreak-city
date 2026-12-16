@@ -4,6 +4,8 @@ import { beginFurniture, endFurniture, drawInterior, pushOutFurniture, layout, p
 import { LOOT } from './unrest.js';
 import { GUNNER } from './humvee.js';
 import { CAR } from './cars.js';
+import { ACT, TOOLC, actY } from './acts.js';
+import { fatigueOf } from './fatigue.js';
 import { isMed, hospitalPrep, hospitalCiv, pickTurner } from './hospital.js';
 import { work, lendHand, helpStep, syncBarricade, drawWorkProps, dropJob } from './barricade.js';
 import * as THREE from 'three';
@@ -62,6 +64,7 @@ const tmp = [0, 0, 0];
 let TACKLED_DUR = 0.8, DEATH_DUR = 1.8;
 function choose(i, spd, lethal) {
   const s = A.st[i], role = A.role[i];
+  if (s === ST.ALIVE && ACT.has(i)) { const a = ACT.get(i); return [a.clip, a.t]; }
   if (s === ST.CORPSE) {
     if (A.rise[i] > 0 && A.rise[i] < 1.5) return ['getup', 1.5 - A.rise[i]];
     if (A.deadT[i] < DEATH_DUR) return ['death', A.deadT[i]];
@@ -122,6 +125,9 @@ function choose(i, spd, lethal) {
   if (A.reloadT[i] > 0) return rifle ? ['reloadR', 2.2 - A.reloadT[i]] : ['reloadP', 1.6 - A.reloadT[i]];
   if (A.batT[i] > 0) return ['baton', 0.7 - A.batT[i]];
   if (GUNNER.has(i)) return A.fireT[i] > 0 ? ['fireR', 0.16 - A.fireT[i]] : ['aimR', null, 1];
+  { const tc = TOOLC.get(i); if (tc) { if (W.t < tc.until) return [tc.clip, W.t - tc.t0]; TOOLC.delete(i); } }
+  // worn out and nothing to shoot at this second: bent over, hands on knees
+  if (role !== RO.CIV && s === ST.ALIVE && spd < 0.3 && A.tgt[i] < 0 && fatigueOf(i) > 0.62) return ['winded', null, 1];
   if (A.fireT[i] > 0) return rifle ? ['fireR', 0.16 - A.fireT[i]] : ['fireP', 0.24 - A.fireT[i]];
   const armed = rifle || (lethal && engaged);
   if (spd > 2.6 && !engaged) return ['run', null, spd / 3.8];
@@ -202,7 +208,7 @@ export function drawPeople(dt, vx0, vz0, vx1, vz1, dotMode) {
       c3[3] = blood;
       if (s === ST.CORPSE && A.burn[i]) { c0[0] = c0[1] = c0[2] = 0.06; c1[0] = c1[1] = c1[2] = 0.05; c2[0] = c2[1] = c2[2] = 0.08; c3[0] = c3[1] = c3[2] = 0.04; }
       const k = LODB.n++;
-      writeBody(k, x, z, A.h[i], Af, Bf, c0, c1, c2, c3, GUNNER.has(i) ? 1.25 : 0);
+      writeBody(k, x, z, A.h[i], Af, Bf, c0, c1, c2, c3, GUNNER.has(i) ? 1.25 : ACT.has(i) ? actY(i) : 0);
       // props
       if (role === RO.CIV && s === ST.ALIVE && A.weap[i]) { const clip = clipName(i); if (clip.endsWith('P')) writeProp('pistol', k, Af, Bf, 1, 1, 1); }
       if (role === RO.COP) {

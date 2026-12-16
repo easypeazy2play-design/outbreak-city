@@ -5,6 +5,7 @@ import { updateHospital, resetHospital } from './hospital.js';
 import { updateUnrest, resetUnrest, formCrew, LOOT } from './unrest.js';
 import { updateHumvees, resetHumvees } from './humvee.js';
 import { updateCars, resetCars, CAR as CAR_ } from './cars.js';
+import { updateActs, resetActs } from './acts.js';
 import { updateFatigue } from './fatigue.js';
 import { resetWeather, updateWeather, initWeatherFx, drawWeatherFx, weatherLight, weatherLabel } from './weather.js';
 import { initWindows, updateWindows, winsOf, hitWindow } from './windows.js';
@@ -57,7 +58,7 @@ function freshWorld() {
   seedRandom(CFG.seed * 104729 + 7); // the people of the city: same seed, same people, same places
   resetSim();
   resetHordes();
-  resetStrongholds(); resetHospital(); resetWeather(); resetUnrest(); resetHumvees(); resetCars();
+  resetStrongholds(); resetHospital(); resetWeather(); resetUnrest(); resetHumvees(); resetCars(); resetActs();
   resetBrains();
   W.featured = []; LIFE.feat = [];
   seedRandom(W.dice);
@@ -571,7 +572,7 @@ function frameBody(now) {
     const steps = Math.max(1, Math.ceil(simDt / maxStep)), dt = simDt / steps;
     for (let s = 0; s < steps; s++) {
       W.t += dt; W.clock += dt * W.clockRate;
-      updateAgents(dt); updateVehicles(dt); updateWorldTick(dt); updateBarriers(dt); updateBuildingsTick(dt); updateHordes(dt); updateStrongholds(dt); updateQuarantine(dt); updateWindows(dt); updateHospital(dt); updateWeather(dt); updateUnrest(dt); updateHumvees(dt); updateFatigue(dt); updateCars(dt); updateBrains(dt, W.camView, LIFE.sel, W.featured); updateResponse(dt);
+      updateAgents(dt); updateVehicles(dt); updateWorldTick(dt); updateBarriers(dt); updateBuildingsTick(dt); updateHordes(dt); updateStrongholds(dt); updateQuarantine(dt); updateWindows(dt); updateHospital(dt); updateWeather(dt); updateUnrest(dt); updateHumvees(dt); updateFatigue(dt); updateCars(dt); updateActs(dt); updateBrains(dt, W.camView, LIFE.sel, W.featured); updateResponse(dt);
     }
   }
   W.simMs = W.simMs * 0.9 + (performance.now() - t0) * 0.1 || 0;

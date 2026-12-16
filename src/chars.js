@@ -416,6 +416,26 @@ export const CLIPS = [
   // reaching out and pushing a door open (real interact motion)
   { name: 'open', dur: 0.6, fps: 20, loop: false, fn: (P, t) => P.once('u_interact', 0.25 + t * 1.2) },
   // bending down and lifting something heavy (real pick-up motion)
+  // climbing up the side of a Humvee into the roof hatch (ClimbUp_1m, slowed and finished standing)
+  { name: 'hatchClimb', dur: 1.3, fps: 22, loop: false, fn: (P, t) => { const c = BASE.u_climb.dur; P.once('u_climb', Math.min(c * 0.95, (t / 1.3) * c)); } },
+  // dragged off a roof or out through a car window: knocked back and falling
+  { name: 'dragDown', dur: 0.9, fps: 22, loop: false, fn: (P, t) => { P.once('u_knock', (t / 0.9) * BASE.u_knock.dur * 0.85); P.rot('Spine', L, -0.25 * (t / 0.9)); P.arm('Left', v(0.4, 0.8, 0.3), null, 0.6); P.arm('Right', v(-0.4, 0.8, 0.3), null, 0.6); } },
+  // getting into a car: back to the seat, sit down into it
+  { name: 'carEnter', dur: BASE.u_sitEnter.dur, fps: 22, loop: false, fn: (P, t) => P.once('u_sitEnter', t) },
+  // and climbing back out
+  { name: 'carExit', dur: BASE.u_sitExit.dur, fps: 22, loop: false, fn: (P, t) => P.once('u_sitExit', t) },
+  // winded: bent over, hands on the knees, shoulders heaving
+  { name: 'winded', dur: 1.6, fps: 12, loop: true, fn: (P, t) => {
+    P.base('u_idle', 0.2); const k = t / 1.6 * Math.PI * 2, b = 0.06 * S(k * 2);
+    P.rot('Spine', L, 0.55 + b); P.rot('Spine1', L, 0.18 + b * 0.5); P.rot('Head', L, -0.45);
+    P.leg('Left', v(0.12, -0.96, 0.12), v(0.06, -0.9, -0.22)); P.leg('Right', v(-0.12, -0.96, 0.12), v(-0.06, -0.9, -0.22));
+    P.arm('Left', v(0.2, -0.75, 0.5), v(0.02, -0.8, 0.4)); P.arm('Right', v(-0.2, -0.75, 0.5), v(-0.02, -0.8, 0.4));
+    P.hips(0, -0.1, -0.12);
+  } },
+  // pepper spray: arm thrust out (Spell_Simple_Shoot), the other arm up over the face
+  { name: 'spray', dur: BASE.u_spell.dur, fps: 22, loop: false, fn: (P, t) => { P.once('u_spell', t); P.arm('Left', v(0.35, 0.55, 0.6), v(-0.5, 0.75, 0.2), 0.8); } },
+  // lobbing a gas canister overhand
+  { name: 'lob', dur: BASE.u_throw.dur, fps: 22, loop: false, fn: (P, t) => P.once('u_throw', t) },
   // a patient on their back in a hospital bed, breathing
   { name: 'bedrest', dur: 3, fps: 6, loop: true, fn: (P, t) => {
     P.base('u_idle', 0); lyingBack(P); const k = t / 3 * Math.PI * 2;

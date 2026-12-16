@@ -7,6 +7,7 @@ import { A, ST, RO, MD, V, vgrid, zgrid, grid, startFlee, knockDown, say, goLoos
 import { sfx } from './audio.js';
 import { fx_glass } from './render.js';
 import { R, pick } from './util.js';
+import { startAct, ACT } from './acts.js';
 
 export const CAR = new Map();   // agent -> car they're hiding in
 const ENTER = new Map();        // agent -> { v, t } on their way into a car
@@ -22,15 +23,26 @@ function doorOf(v, i) {
   const s = ((A.x[i] - v.x) * Math.cos(v.yaw) - (A.z[i] - v.z) * Math.sin(v.yaw)) >= 0 ? 1 : -1;
   return [v.x + Math.cos(v.yaw) * s * (v.W / 2 + 0.45) + Math.sin(v.yaw) * 0.3, v.z - Math.sin(v.yaw) * s * (v.W / 2 + 0.45) + Math.cos(v.yaw) * 0.3];
 }
-function getOut(v, i, flee = false) {
+function getOut(v, i, flee = false, dragged = -1) {
   CAR.delete(i);
   if (v.hide) v.hide = v.hide.filter((q) => q !== i);
   if (A.st[i] !== ST.ALIVE) return;
+  A.x[i] = v.x + R(-0.5, 0.5); A.z[i] = v.z + R(-0.5, 0.5);
   const [dx, dz] = doorOf(v, i);
-  A.x[i] = dx; A.z[i] = dz;
   sfx('carDoorOpen', v.x, v.z, 0.6);
+  const sx = v.x + (dx - v.x) * 0.35, sz = v.z + (dz - v.z) * 0.35;
+  if (dragged >= 0) {
+    // hauled out through the broken window
+    startAct(i, { clip: 'dragDown', dur: 0.9, from: [sx, sz, 0.45], to: [dx + (dx - v.x) * 0.4, dz + (dz - v.z) * 0.4, 0], h: Math.atan2(v.x - dx, v.z - dz),
+      onDone: (k) => { if (A.st[dragged] === ST.ZOMBIE) knockDown(dragged, k); } });
+    return;
+  }
+  // climb out of the seat
+  startAct(i, { clip: 'carExit', dur: 0.9, from: [sx, sz, 0.1], to: [dx, dz, 0], h: Math.atan2(dx - v.x, dz - v.z), onDone: (k) => after(k) });
+  const after = (k) => {
   if (flee) { let zx = v.x, zz = v.z, bd = 1e9; zgrid.query(v.x, v.z, 25, (j) => { const d = (A.x[j] - v.x) ** 2 + (A.z[j] - v.z) ** 2; if (A.st[j] === ST.ZOMBIE && d < bd) { bd = d; zx = A.x[j]; zz = A.z[j]; } }); startFlee(i, zx, zz); A.panic[i] = 1; }
   else { A.mode[i] = MD.WALK; A.panic[i] = Math.min(A.panic[i], 0.5); }
+  };
 }
 
 let scanT = 0;
@@ -55,16 +67,23 @@ export function updateCars(dt) {
     const [dx, dz] = doorOf(v, i), d = Math.hypot(dx - A.x[i], dz - A.z[i]);
     if (d > 0.5) { const s = Math.min(d, 4.2 * dt); A.x[i] += (dx - A.x[i]) / d * s; A.z[i] += (dz - A.z[i]) / d * s; A.h[i] = Math.atan2(dx - A.x[i], dz - A.z[i]); A.vx[i] = (dx - A.x[i]) / d * 4; A.vz[i] = (dz - A.z[i]) / d * 4; continue; }
     ENTER.delete(i);
-    CAR.set(i, v); (v.hide || (v.hide = [])).push(i);
-    v.closed = true; v.chp = v.chp ?? (v.state === 'wreck' ? 55 : 100); v.calmT = 0; v.decT = R(2, 4);
-    sfx('carDoorOpen', v.x, v.z, 0.6); sfx('carDoor', v.x, v.z, 0.7);
+    // turn, back in, sit down into the seat - then the door slams
+    (v.hide || (v.hide = [])).push(i);
+    sfx('carDoorOpen', v.x, v.z, 0.6);
+    const sx = v.x + (dx - v.x) * 0.35, sz = v.z + (dz - v.z) * 0.35;
+    startAct(i, { clip: 'carEnter', dur: 1.0, from: [dx, dz, 0], to: [sx, sz, 0.1], h: Math.atan2(dx - v.x, dz - v.z), onDone: () => {
+      if (A.st[i] !== ST.ALIVE || !usable(v) && !(v.hide && v.hide.includes(i))) return;
+      CAR.set(i, v); v.closed = true; v.chp = v.chp ?? (v.state === 'wreck' ? 55 : 100); v.calmT = 0; v.decT = R(2, 4);
+      sfx('carDoor', v.x, v.z, 0.7);
+    } });
   }
   // the cars with people in them
   for (const v of V) {
     if (!v.hide || !v.hide.length) { if (v.closed && (!v.hide || !v.hide.length)) v.closed = false; continue; }
-    v.hide = v.hide.filter((i) => A.st[i] === ST.ALIVE && CAR.get(i) === v);
+    v.hide = v.hide.filter((i) => A.st[i] === ST.ALIVE && (CAR.get(i) === v || ACT.has(i)));
     if (!v.hide.length) continue;
-    for (const i of v.hide) { A.x[i] = v.x; A.z[i] = v.z; A.vx[i] = A.vz[i] = 0; }
+    for (const i of v.hide) if (!ACT.has(i)) { A.x[i] = v.x; A.z[i] = v.z; A.vx[i] = A.vz[i] = 0; }
+    if (!v.hide.some((i) => CAR.has(i))) continue;
     if (v.state === 'gone' || v.burn > 0) { for (const i of v.hide.slice()) getOut(v, i, true); continue; }
     // after dark, a phone screen or the dome light gives them away; by day, a sob or a whisper
     if (W.night > 0.5 && Math.random() < dt * 0.25) W.noises.push({ x: v.x, z: v.z, r: 22, ttl: 1.2, scary: 0, light: 1, kind: 'light' });
@@ -82,7 +101,7 @@ export function updateCars(dt) {
       for (const th of [75, 50, 25]) if (before > th && v.chp <= th) { sfx('glass', v.x, v.z, 0.9); fx_glass(v.x, v.z); addNoise(v.x, v.z, 40, 1.5, 1); const i = v.hide[0]; if (i >= 0) say(i, pick(['No no no no!', 'GO AWAY!', "They're breaking the glass!", 'Help us!']), 1.6); }
       if (v.chp <= 0 && grab >= 0) {
         // through the window: one of them is dragged out
-        const i = v.hide.pop(); getOut(v, i, false); knockDown(grab, i);
+        const i = v.hide.filter((q) => CAR.has(q)).pop(); getOut(v, i, false, grab);
         sfx(A.female[i] ? 'screamF' : 'screamM', v.x, v.z, 1);
         v.chp = 30;
         continue;

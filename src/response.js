@@ -1,7 +1,7 @@
 // The city's own response: belief phases, 911 dispatch, police/SWAT/Guard/military,
 // EMS, evacuation buses, checkpoints, power failures, bridge demolition, airstrikes, endings.
 import { C, MAP, RP, N, hwV, hwH, RIVER, BRIDGES, SIDEWALK, roadPath, nearestNode, locName, edgeBox, unlinkPed, lotAt, insideBuilding, nearestPed, pedField } from './city.js';
-import { placeHumvee, setupHumvee, mount } from './humvee.js';
+import { placeHumvee, setupHumvee, mount, climbUp } from './humvee.js';
 import { W, CFG, PHASES, addEvent, addNoise } from './state.js';
 import { R, RI, pick, clamp, fmtClock } from './util.js';
 const say = (i, t, d) => { if (i >= 0) { A.say[i] = d || 1.5; A.sayT[i] = t; } };
@@ -225,9 +225,11 @@ function deploy(v, stuck) {
     // the armoured truck swings across the street, side-on to the threat, to make a wall to fight from
     const u0 = UNITS.find((q) => q.id === v.unit);
     const tx = u0 ? u0.ax - v.x : Math.sin(v.yaw), tz = u0 ? u0.az - v.z : Math.cos(v.yaw);
-    v.yaw += (tx * Math.cos(v.yaw) - tz * Math.sin(v.yaw)) >= 0 ? Math.PI / 2 : -Math.PI / 2;
-    v.yaw += R(-0.25, 0.25); v.parked = true; v.cover = true; pushVehicleOut(v);
-    sfx('screech', v.x, v.z, 0.5);
+    // swing it round over a second and a half, rolling forward as it turns, tyres squealing
+    const to = v.yaw + ((tx * Math.cos(v.yaw) - tz * Math.sin(v.yaw)) >= 0 ? Math.PI / 2 : -Math.PI / 2) + R(-0.25, 0.25);
+    v.turn = { from: v.yaw, to, t: 0, dur: 1.5 };
+    v.parked = true; v.cover = true;
+    sfx('screech', v.x, v.z, 0.6);
     if (u0) u0.cover = v;
   }
   if (v.state !== 'stop' || !v.parked) {
@@ -254,7 +256,7 @@ function deploy(v, stuck) {
     if (i < 0) return;
     u.members.push(i);
     // first one out of a Humvee climbs straight back up into the hatch
-    if (v.type === 'humvee' && k === 0) { mount(v, i); return; }
+    if (v.type === 'humvee' && k === 0) { climbUp(v, i, () => { if (A.st[i] === ST.ALIVE) mount(v, i); }); return; }
     spreadTo(i, u);
   });
   if (u.type === 'heavy') v.ram = true;
@@ -507,8 +509,14 @@ export function updateResponse(dt) {
       A.x[best] = o.x1 + 1.2; A.vx[best] = 2; A.vz[best] = 0; A.panic[best] = Math.min(A.panic[best], 0.4);
     }
   }
-  // units per frame: armoured trucks backing up with their line
+  // units per frame: armoured trucks swinging across the street, and backing up with their line
   for (const v of V) {
+    if (v.turn && v.state !== 'gone') {
+      const T = v.turn; T.t += dt; const k = Math.min(1, T.t / T.dur), e = k * k * (3 - 2 * k);
+      v.yaw = T.from + (T.to - T.from) * e;
+      const sp = 4.5 * (1 - k); v.x += Math.sin(v.yaw) * sp * dt; v.z += Math.cos(v.yaw) * sp * dt;
+      if (k >= 1) { v.turn = null; pushVehicleOut(v); v.jolt = 0.4; }
+    }
     if (!v.revTo || v.state === 'gone' || v.wreck) { if (v.revTo) v.revTo = null; continue; }
     const dx = v.revTo.x - v.x, dz = v.revTo.z - v.z, d = Math.hypot(dx, dz);
     // surrounded: they leave it, doors open
