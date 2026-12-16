@@ -81,12 +81,14 @@ export function drawWeatherFx(dt, camH) {
   const rain = W.rainK || 0, fog = W.fogK || 0, heat = W.heatK || 0;
   if (rain <= 0.01 && fog <= 0.01 && heat <= 0.01) return;
   const zoom = Math.max(0.35, Math.min(1.6, 120 / Math.max(20, camH)));
+  // fog and rain are lit by the city: grey by day, nearly black at night
+  const nl = 1 - 0.78 * (W.night || 0), fc = (c) => Math.round(c * nl);
   if (rain > 0.01) {
     cx.fillStyle = `rgba(30,40,55,${0.18 * rain})`; cx.fillRect(0, 0, w, h);
     const n = Math.floor(420 * rain);
     while (drops.length < n) drops.push({ x: Math.random() * w, y: Math.random() * h, s: 0.6 + Math.random() * 0.8 });
     drops.length = n;
-    cx.strokeStyle = `rgba(190,205,225,${0.28 + 0.2 * rain})`; cx.lineWidth = 1; cx.beginPath();
+    cx.strokeStyle = `rgba(${fc(190) + 20},${fc(205) + 20},${fc(225) + 25},${0.28 + 0.2 * rain})`; cx.lineWidth = 1; cx.beginPath();
     const vy = 900 * zoom, vx = 160 * zoom, len = 0.022;
     for (const d of drops) {
       d.y += vy * d.s * dt; d.x += vx * d.s * dt;
@@ -97,12 +99,12 @@ export function drawWeatherFx(dt, camH) {
     cx.stroke();
   }
   if (fog > 0.01) {
-    cx.fillStyle = `rgba(178,184,190,${0.2 * fog})`; cx.fillRect(0, 0, w, h);
+    cx.fillStyle = `rgba(${fc(178)},${fc(184)},${fc(190)},${0.2 * fog})`; cx.fillRect(0, 0, w, h);
     while (blobs.length < 14) blobs.push({ x: Math.random() * w, y: Math.random() * h, r: 160 + Math.random() * 260, v: 8 + Math.random() * 14 });
     for (const b of blobs) {
       b.x += b.v * dt * zoom; if (b.x - b.r > w) { b.x = -b.r; b.y = Math.random() * h; }
       const g = cx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r * zoom);
-      g.addColorStop(0, `rgba(200,205,210,${0.26 * fog})`); g.addColorStop(1, 'rgba(200,205,210,0)');
+      g.addColorStop(0, `rgba(${fc(200)},${fc(205)},${fc(210)},${0.26 * fog})`); g.addColorStop(1, `rgba(${fc(200)},${fc(205)},${fc(210)},0)`);
       cx.fillStyle = g; cx.beginPath(); cx.arc(b.x, b.y, b.r * zoom, 0, Math.PI * 2); cx.fill();
     }
   }

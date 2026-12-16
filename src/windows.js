@@ -7,7 +7,7 @@ import { C, insideBuilding } from './city.js';
 import { W, addNoise } from './state.js';
 import { sfx } from './audio.js';
 import { useOf } from './interiors.js';
-import { zombiesNear } from './sim.js';
+import { zombiesNear, A, ST, RO } from './sim.js';
 
 const hash = (a) => { a = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b); a ^= a >>> 13; a = Math.imul(a, 0xc2b2ae35); a ^= a >>> 16; return (a >>> 0) / 4294967296; };
 export const PLANK_HP = 26;
@@ -96,11 +96,21 @@ let acc = 0;
 export function updateWindows(dt) {
   acc += dt; if (acc < 0.5) return; const step = acc; acc = 0;
   const night = W.night > 0.5;
+  // weapon lights sweeping the dark: the infected see them from a long way off
+  if (night) for (let n = 0; n < 24; n++) {
+    const i = (Math.random() * A.n) | 0;
+    if (A.st[i] !== ST.ALIVE || A.role[i] === RO.CIV || Math.random() > 0.5) continue;
+    if (W.noises.length > 140) W.noises.shift();
+    W.noises.push({ x: A.x[i] + Math.sin(A.h[i]) * 6, z: A.z[i] + Math.cos(A.h[i]) * 6, r: 26, ttl: 1.2, scary: 0, light: 1, kind: 'light' });
+  }
   for (const b of C.buildings) {
     if (!b.win || !b.win.length) { if (b.draw && b.occ > 0 && W.phase >= 2 && !b.win) winsOf(b); if (!b.win) continue; }
     for (const w of b.win) if (w.bang > 0) w.bang -= step;
     // lights: occupied places glow after dark unless they've learned to sit in the dark
-    if (night && b.occ > 0 && !b.dark && b.dst === 0 && Math.random() < step * 0.12 && zombiesNear((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, 40) > 0) {
+    const hasPow = (C.lots[b.lot] ? C.lots[b.lot].power : 1) > 0 || b.strong || b.hospital;
+    // a generator running somewhere with the grid down: heard as well as seen
+    if (!((C.lots[b.lot] ? C.lots[b.lot].power : 1) > 0) && (b.strong || b.hospital) && b.dst === 0 && Math.random() < step * 0.2) addNoise((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, 35, 1.5, 0);
+    if (night && hasPow && b.occ > 0 && !b.dark && b.dst === 0 && Math.random() < step * 0.12 && zombiesNear((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, 40) > 0) {
       if (W.noises.length > 140) W.noises.shift();
       W.noises.push({ x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2, r: 30, ttl: 1.5, scary: 0, light: 1, kind: 'light' });
     }
@@ -175,7 +185,8 @@ export function drawWindows(vx0, vz0, vx1, vz1, cut) {
     if (!b.draw || b.collapsed || b.channel || !b.door) continue;
     if (b.x1 < vx0 - 2 || b.x0 > vx1 + 2 || b.z1 < vz0 - 2 || b.z0 > vz1 + 2) continue;
     const ws = winsOf(b); if (!ws.length) continue;
-    const lit = night > 0.3 && b.occ > 0 && !b.dark && b.dst === 0;
+    const pw = C.lots[b.lot] ? C.lots[b.lot].power : 1, gen = !!(b.strong || b.hospital);
+    const lit = night > 0.3 && b.occ > 0 && !b.dark && b.dst === 0 && (pw > 0 || gen);
     const xr = cut && cut.r > 0 && ((b.x0 + b.x1) / 2 - cut.x) ** 2 + ((b.z0 + b.z1) / 2 - cut.z) ** 2 < (cut.r + 6) ** 2;
     for (const w of ws) {
       const yaw = Math.atan2(w.nx, w.nz), ox = w.x + w.nx * 0.02, oz = w.z + w.nz * 0.02;

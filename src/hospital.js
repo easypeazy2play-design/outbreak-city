@@ -7,6 +7,7 @@ import { R, RI } from './util.js';
 import { radio } from './response.js';
 import { makeStronghold } from './strongholds.js';
 import { useOf, layout } from './interiors.js';
+import { musicSting } from './music.js';
 
 const SCRUBS = [[0.36, 0.62, 0.62], [0.3, 0.5, 0.72], [0.92, 0.92, 0.9], [0.42, 0.66, 0.5]];
 export const isMed = (b) => { const u = useOf(b); return u === 'hospital' || u === 'clinic'; };
@@ -46,7 +47,7 @@ export function updateHospital(dt) {
       deliverPatients(h, ox, oz, [R(40, 160)], RI(0, 2));
     }
   }
-  if (!warned && h.inf > 0 && h.occ > 0) { warned = true; radio('DISP', 'St. Vincent Medical: patients are turning in the beds. The ER is overrun. Staff are barricading the wards.'); }
+  if (!warned && h.inf > 0 && h.occ > 0) { warned = true; musicSting('fall'); radio('DISP', 'St. Vincent Medical: patients are turning in the beds. The ER is overrun. Staff are barricading the wards.'); }
   // the wards that are still holding become a stronghold, and the helipad gets used
   if (W.phase >= 4 && !h.strong && h.dst === 0 && h.inf === 0 && h.occ >= 10) {
     makeStronghold(h);

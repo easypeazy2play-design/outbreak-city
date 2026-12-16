@@ -11,6 +11,7 @@ export const CFG = {
   roe: 'auto',        // auto | hold | lethal
   tod: 'dynamic',
   weather: 'random',
+  darkness: 'real',   // real | dim | bright: how dark the night gets
   crowdFire: true,    // soldiers may open fire on a crowd that breaks a checkpoint  // random | clear | rain | fog | heat     // dynamic | midday | night
   gas: 0.35,          // chance a crash causes a gas leak
   airstrikes: true,

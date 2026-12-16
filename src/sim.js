@@ -168,6 +168,8 @@ export function say(i, t, dur = 2.2) { if (A.say[i] > 0) return; A.say[i] = dur;
 const COP_HOLD = ['Police! Stop right there!', 'Get on the ground!', 'Stay back!', 'Show me your hands!', 'Back up! Back up!', 'Sir, stop moving!'];
 const COP_LETHAL = ['Shots fired!', "He's not going down!", 'Drop him!', 'Keep firing!', 'Took three to the chest!'];
 const COP_HEAD = ['Aim for the head!', 'Headshots only!', 'Contact front!', 'Reloading!'];
+const DRIVER = ['Move!', 'Clear the road!', 'Get out of the way!', 'Come on, come on!', 'Drive! DRIVE!', 'What are you doing?!', 'Back up!', 'There\'s people in the road!'];
+const BULLHORN = ['SAPD! Disperse! Clear the area now!', 'Return to your homes!', 'Get back from the officers!', 'This is an unlawful assembly!', 'Stay inside your vehicles!'];
 const MIL = ['Contact!', 'Infected, twelve o\'clock!', 'Hold the line!', 'Target down!'];
 const CIV = ['Help!', 'Oh my god!', 'Run!', 'He bit me!', 'Get away from me!', 'Somebody help!'];
 
@@ -176,6 +178,8 @@ function scare(i, zx, zz) {
   if (A.role[i] !== RO.CIV || A.st[i] !== ST.ALIVE) return;
   A.terr[i] = R(45, 90); A.panic[i] = 1; A.fear[i] = 1; A.stam[i] = Math.max(A.stam[i], 0.6);
   startFlee(i, zx, zz); A.tm[i] = R(7, 12);
+  // some people just lock up: a few seconds where they can't make their legs work
+  if (Math.random() < 0.14 && A.stun[i] <= 0) { A.stun[i] = R(1.4, 3.2); say(i, pick(['Oh my God...', 'No no no no...', "I can't— I can't move—", 'What is that?']), 1.8); return; }
   if (Math.random() < 0.5) say(i, pick(['Oh God, oh God!', 'Run! RUN!', 'It tried to bite me!', 'Help!']), 1.5);
 }
 export function startFlee(i, tx, tz) {
@@ -831,7 +835,9 @@ function updateCiv(i, dt, perceive, sight) {
     }
     case MD.WATCH: {
       if (Math.random() < dt * 0.15) sfx('shutter', A.x[i], A.z[i], 0.6);
-      steer(i, A.x[i], A.z[i], 0, dt);
+      // the ones filming creep closer for a better shot
+      const wd = Math.hypot(A.gx[i] - A.x[i], A.gz[i] - A.z[i]);
+      if (wd > 13 && (i % 3) === 0) steer(i, A.gx[i], A.gz[i], 0.6, dt, 0.6); else steer(i, A.x[i], A.z[i], 0, dt);
       A.h[i] += angDiff(A.h[i], Math.atan2(A.gx[i] - A.x[i], A.gz[i] - A.z[i])) * Math.min(1, dt * 4);
       A.tm[i] -= dt; if (A.tm[i] <= 0) A.mode[i] = MD.WALK;
       break;
@@ -1164,6 +1170,32 @@ function updateResponder(i, dt, perceive) {
       }
     } else {
       if (d < 16 && Math.random() < dt * 0.5) say(i, pick(COP_HOLD));
+      // the less-lethal ladder: pepper spray, the taser, beanbag rounds, tear gas. None of it does anything to them.
+      if (facing && A.cd[i] <= 0 && !A.shield[i] && A.reloadT[i] <= 0 && W.phase >= 1) {
+        const tool = role === RO.SWAT ? (d > 12 && d < 30 ? 'gas' : d < 12 ? 'bean' : null)
+          : d < 2.6 ? 'spray' : d < 5.5 ? (i % 2 ? 'taser' : 'spray') : d < 18 && i % 4 === 0 ? 'bean' : null;
+        if (tool && Math.random() < dt * 2.5) {
+          A.h[i] = face; A.cd[i] = tool === 'gas' ? R(9, 15) : R(1.6, 2.6); A.fireT[i] = 0.24;
+          if (tool === 'spray') {
+            fx_smoke(A.x[i] + dx * 0.5, 1.4, A.z[i] + dz * 0.5, 0.25, 0.8); sfx('fire', A.x[i], A.z[i], 0.25);
+            if (Math.random() < 0.5) say(i, pick(['Spray! Spray!', "It's not doing anything!", 'Back up!']), 1.4);
+          } else if (tool === 'taser') {
+            fx_tracer(A.x[i], A.z[i], A.x[t], A.z[t], 0.6, 0.8, 1); sfx('static', A.x[t], A.z[t], 0.8);
+            A.stun[t] = Math.max(A.stun[t], 0.35); A.stagT[t] = 0.3;
+            if (Math.random() < 0.6) say(i, pick(['Taser! Taser!', "He's not going down!", "Five seconds and he's still coming!"]), 1.6);
+          } else if (tool === 'bean') {
+            fx_tracer(A.x[i], A.z[i], A.x[t], A.z[t], 1, 0.6, 0.3); sfx('shotgun', A.x[i], A.z[i], 0.75); addNoise(A.x[i], A.z[i], 90, 1.5, 1);
+            A.stagT[t] = 0.4; A.hitT[t] = 0.45; A.x[t] += (dx / (d || 1)) * 0.4; A.z[t] += (dz / (d || 1)) * 0.4;
+            if (Math.random() < 0.5) say(i, pick(['Beanbag out!', 'Less lethal! Less lethal!', "Hit him twice, he's still up!"]), 1.6);
+          } else {
+            // a canister lobbed into the crowd: the living choke and scatter, the dead walk through it
+            const gx = A.x[t] + R(-3, 3), gz = A.z[t] + R(-3, 3);
+            (W.gas || (W.gas = [])).push({ x: gx, z: gz, until: W.t + R(25, 40) });
+            fx_tracer(A.x[i], A.z[i], gx, gz, 0.8, 0.8, 0.8); sfx('shotgun', A.x[i], A.z[i], 0.6); addNoise(A.x[i], A.z[i], 70, 1.5, 1);
+            say(i, pick(['Gas! Gas! Gas!', 'Deploying CS!', 'Masks on!']), 1.8);
+          }
+        }
+      }
       if (form) { const sd = Math.hypot(A.x[i] - ax, A.z[i] - az); if (sd > 0.6) steer(i, ax, az, A.spd[i] * 0.8, dt, 0.3); else steer(i, A.x[i], A.z[i], 0, dt); }
       else steer(i, A.x[t], A.z[t], A.spd[i] * 0.85, dt, 1.0);
       // shield bearers shove back when the infected press on the shield
@@ -1394,8 +1426,20 @@ export function wreck(v, burn = false) {
   v.wreck = true; v.state = 'wreck'; v.siren = false; v.alarm = R(20, 60);
   // skid marks behind the wheels, then the hit
   if (v.sp > 3) { const bx = Math.sin(v.yaw), bz = Math.cos(v.yaw); for (const s of [-0.7, 0.7]) skid(v.x - bx * 4 + bz * s, v.z - bz * 4 - bx * s, v.yaw, Math.min(10, v.sp * 0.7)); }
+  const sp0 = v.sp;
   v.sp = 0; v.jolt = 1; v.tp = R(-0.04, 0.04); v.tr = R(-0.06, 0.06);
   v.yaw += R(-0.4, 0.4);
+  // a fast hit can roll a car: onto its side or all the way onto its roof, sliding as it goes
+  const vt = VT[v.type];
+  if (sp0 > 11 && !(vt && vt.heavy) && v.kind !== 'barrier' && Math.random() < 0.45) {
+    const side = Math.random() < 0.5 ? 1 : -1, ends = Math.random() < 0.55 ? Math.PI : Math.PI / 2;
+    v.flip = { t: 0, dur: 0.7 + ends * 0.18, roll: side * ends, vx: Math.cos(v.yaw) * side * R(3, 6), vz: -Math.sin(v.yaw) * side * R(3, 6), H: vt ? vt.b[2] + vt.c[2] : 1.4, Wd: v.W };
+    for (let k = 0; k < 3; k++) fx_dust(v.x + R(-2, 2), v.z + R(-2, 2), 0.6);
+  }
+  // fuel leaking from a ruptured tank: a slick that can light later
+  if (sp0 > 6 && Math.random() < 0.22) { (W.slicks || (W.slicks = [])).push({ x: v.x, z: v.z, t: W.t, v }); RD.scorch.add(v.x + R(-1, 1), v.z + R(-1, 1), R(2.5, 4), 0.05, 0.05, 0.06, 0.053); }
+  // a horn jammed on by the impact, blaring for a minute
+  if (Math.random() < 0.3) v.hornStuck = W.t + R(30, 70);
   if (burn || Math.random() < 0.12) { v.burn = R(15, 45); v.explodes = Math.random() < 0.3; }
   fx_glass(v.x, v.z);
   addNoise(v.x, v.z, 60, 2);
@@ -1407,8 +1451,14 @@ export function wreck(v, burn = false) {
   sfx('crash', v.x, v.z, 1); if (Math.random() < 0.5) sfx('glass', v.x, v.z, 0.6);
   // occupants climb out
   if (v.kind === 'civ' || v.kind === 'fw') {
-    if (v.kind === 'civ') for (let k = 0; k < v.occ; k++) { const i = spawnCiv(v.x + R(-2.5, 2.5), v.z + R(-2.5, 2.5), 1); if (i >= 0) { A.hp[i] = R(20, 90); if (Math.random() < 0.15) kill(i, 'crash', true); } }
-    v.occ = 0;
+    // some climb out; some can't - pinned behind the wheel, calling for help; some crawl out hurt
+    let trapped = 0;
+    if (v.kind === 'civ') for (let k = 0; k < v.occ; k++) {
+      if ((v.flip || sp0 > 9) && Math.random() < 0.35) { trapped++; continue; }
+      const i = spawnCiv(v.x + R(-2.5, 2.5), v.z + R(-2.5, 2.5), 1);
+      if (i >= 0) { A.hp[i] = R(20, 90); if (Math.random() < 0.15) kill(i, 'crash', true); else if (A.hp[i] < 45) { A.mode[i] = MD.INJ; A.tm[i] = R(15, 45); } }
+    }
+    v.trapped = trapped; v.occ = 0;
   }
 }
 function abandon(v) {
@@ -1593,7 +1643,15 @@ export function updateVehicles(dt) {
     }
     // stuck handling
     if (v.sp < 0.4) v.stuck += dt; else v.stuck = Math.max(0, v.stuck - dt * 2);
-    if (v.kind === 'civ' && panic && v.stuck > 1.5 && Math.random() < dt * 0.3) { sfx('horn', v.x, v.z, 0.7); addNoise(v.x, v.z, 75, 1.5, 0); }
+    if (v.kind === 'civ' && panic && v.stuck > 1.5 && Math.random() < dt * 0.3) {
+      sfx('horn', v.x, v.z, 0.7); addNoise(v.x, v.z, 75, 1.5, 0);
+      // a driver leaning out the window, screaming at the car in front
+      if (!(v.sayUntil > W.t) && Math.random() < 0.3) { v.sayUntil = W.t + 2.4; v.sayT = pick(DRIVER); }
+    }
+    // police on scene, still thinking it's a riot: orders over the loudspeaker
+    if (v.kind === 'unit' && v.siren && v.state === 'stop' && W.phase >= 1 && W.phase <= 2 && Math.random() < dt * 0.06 && !(v.sayUntil > W.t)) {
+      v.sayUntil = W.t + 3; v.sayT = pick(BULLHORN); sfx('bullhorn', v.x, v.z, 0.9); addNoise(v.x, v.z, 60, 1.5, 0);
+    }
     if (v.kind === 'civ' && v.stuck > (panic ? 5 : 60)) {
       if (panic && Math.random() < 0.1) goLoose(v); else if (panic || v.stuck > 90) abandon(v);
       v.stuck = 0;

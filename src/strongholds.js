@@ -2,6 +2,7 @@
 // back from the windows with whatever guns they have. Their gunfire draws the hordes. They call for
 // help on the CB; the military (or you) can send a helicopter to lift them off the roof.
 import { W, addNoise, addEvent } from './state.js';
+import { musicSting, musicHope } from './music.js';
 import { C, MAP, locName } from './city.js';
 import { A, ST, zgrid, kill, makeVehicle, V, missPoint } from './sim.js';
 import { radio } from './response.js';
@@ -82,7 +83,7 @@ function heliUpd(v, dt) {
   const leaving = v.phase === 'out' || !b || s.fallen || b.occ <= 0;
   if (leaving && v.phase !== 'out') {
     v.phase = 'out';
-    if (s) { s.heli = null; if (!s.fallen && b.occ > 0) radio('AIR', `Dustoff: full load from ${nameOf(s)}, ${v.load} aboard. ${b.occ} still on the roof. We'll be back.`); }
+    if (s) { s.heli = null; musicHope(); if (!s.fallen && b.occ > 0) radio('AIR', `Dustoff: full load from ${nameOf(s)}, ${v.load} aboard. ${b.occ} still on the roof. We'll be back.`); }
   }
   const tx = v.phase === 'out' ? MAP + 400 : cx(b), tz = v.phase === 'out' ? v.z : cz(b);
   const dx = tx - v.x, dz = tz - v.z, d = Math.hypot(dx, dz) || 1;
@@ -151,7 +152,7 @@ export function updateStrongholds(dt) {
   for (const s of W.strong) {
     if (s.fallen || s.done) continue;
     const b = s.b;
-    if (b.collapsed || b.burn > 0 && b.occ <= 0) { s.fallen = true; radio('CB', `${nameOf(s)}... fire... we can't...`); continue; }
+    if (b.collapsed || b.burn > 0 && b.occ <= 0) { s.fallen = true; musicSting('fall'); radio('CB', `${nameOf(s)}... fire... we can't...`); continue; }
     // keep the barricade up while there are hands to do it
     if (b.dst === 0 && b.occ > 3) { b.barr = Math.min(1, b.barr + step * 0.05); b.dhp = Math.min(b.dmax || 260, (b.dhp || 0) + step * 1.5); }
     defend(s, step);
@@ -165,7 +166,7 @@ export function updateStrongholds(dt) {
     }
     if (s.armed > b.occ) s.armed = b.occ;
     if (b.occ <= 0 || (b.inf > b.occ * 2 && b.inf > 4)) {
-      s.fallen = true; if (s.heli) s.heli.phase = 'out';
+      s.fallen = true; musicSting('fall'); if (s.heli) s.heli.phase = 'out';
       radio('CB', `${nameOf(s)}...`);
       radio('DISP', `Lost contact with the survivor group at ${nameOf(s)}.`);
       continue;

@@ -117,6 +117,15 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
     const col = v.col || defaultCol(v.type);
     const dark = v.burned ? 0.12 : v.wreck ? 0.55 : 1;
     let pitch = v.tp || 0, roll = v.tr || 0, yb = y0;
+    if (v.flip) {
+      // rolling over: up, over, and down onto its side or roof, sliding sideways while it goes
+      const F = v.flip;
+      if (F.t < F.dur) { F.t = Math.min(F.dur, F.t + dt); const sl = Math.max(0, 1 - F.t / F.dur); v.x += F.vx * dt * sl; v.z += F.vz * dt * sl; }
+      const k = F.t / F.dur, e = k < 1 ? 1 - (1 - k) * (1 - k) : 1;
+      const r = F.roll * e;
+      roll += r;
+      yb += Math.abs(Math.sin(r)) * F.Wd / 2 + (1 - Math.cos(r)) / 2 * F.H + Math.sin(k * Math.PI) * 0.9 * (k < 1 ? 1 : 0);
+    }
     if (v.jolt > 0) { v.jolt = Math.max(0, v.jolt - dt * 1.6); const j = v.jolt; yb += Math.abs(Math.sin(j * 9)) * 0.25 * j; pitch += Math.sin(j * 11) * 0.08 * j; roll += Math.sin(j * 13) * 0.1 * j; }
     if (v.state === 'loose') roll += Math.max(-0.12, Math.min(0.12, (v.lyaw - v.yaw) * 0.15)) * Math.min(1, v.sp / 8);
     if (v.state === 'road' || v.state === 'turn') { const a = (v.sp - (v.psp ?? v.sp)) / Math.max(dt, 1e-3); v.pitchS = (v.pitchS || 0) * 0.85 + Math.max(-0.04, Math.min(0.04, -a * 0.006)) * 0.15; pitch += v.pitchS; v.psp = v.sp; }
@@ -185,7 +194,26 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
   if (night > 0.15 && !dotMode) {
     for (const l of C.lamps) {
       if (l.x < vx0 - 20 || l.x > vx1 + 20 || l.z < vz0 - 20 || l.z > vz1 + 20) continue;
-      glow.add(l.x, 0.12, l.z, 18, 18, 0, 1, 0.8, 0.5, 0.33 * night * lampPower(l));
+      const p = lampPower(l); if (p <= 0) continue;
+      glow.add(l.x, 0.12, l.z, 20, 20, 0, 1, 0.8, 0.5, 0.42 * night * p);
+    }
+    // weapon lights on every officer and soldier; the odd phone torch among civilians
+    if (W.camH < 320) {
+      let nc = 0;
+      for (let i = 0; i < A.n && nc < 260; i++) {
+        if (A.st[i] !== ST.ALIVE) continue;
+        const x = A.x[i], z = A.z[i];
+        if (x < vx0 - 10 || x > vx1 + 10 || z < vz0 - 10 || z > vz1 + 10) continue;
+        const cop = A.role[i] !== RO.CIV;
+        if (!cop && !(A.mode[i] === MD.FLEE || A.mode[i] === MD.WATCH) || !cop && (i % 9) !== 0) continue;
+        if (A.bar[i] >= 0) continue;
+        // the beam sweeps a little as they move and look around
+        const h = A.h[i] + Math.sin(W.t * (cop ? 1.3 : 2.1) + i) * (cop ? 0.18 : 0.35);
+        const len = cop ? 10 : 5, wid = cop ? 4.2 : 2.6, fx = Math.sin(h), fz = Math.cos(h);
+        cones.add(x + fx * (len / 2 + 0.4), 0.14, z + fz * (len / 2 + 0.4), wid, len, h, 0.88, 0.93, 1, (cop ? 0.42 : 0.22) * night);
+        glow.add(x + fx * len * 0.9, 0.13, z + fz * len * 0.9, wid * 1.1, wid * 1.1, 0, 0.9, 0.94, 1, (cop ? 0.16 : 0.08) * night);
+        nc++;
+      }
     }
   }
   for (const b of C.buildings) {
@@ -214,8 +242,11 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
 
 const BAR = { police: [1.52, -0.2], swat: [2.62, -0.9], amb: [2.82, 1.05] };
 function lampPower(l) {
+  const lot = C.lots[l.lot];
+  // a district about to go: the lights stutter for a few seconds first
+  if (lot && lot.flickerT > W.t) return Math.sin(W.t * 37 + l.x) > 0.2 && Math.random() > 0.3 ? 1 : 0.05;
   if (W.power >= 1) return 1;
-  return C.lots[l.lot] ? C.lots[l.lot].power : 1;
+  return lot ? lot.power : 1;
 }
 function defaultCol(t) {
   switch (t) {

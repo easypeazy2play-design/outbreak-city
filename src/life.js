@@ -1,6 +1,7 @@
 // Click anyone in the city to see who they are, follow them, and watch their story.
 // Selection is screen-space (the characters are instanced, so this is cheaper and works for indoor actors too).
 import * as THREE from 'three';
+import { musicLoss } from './music.js';
 import { W } from './state.js';
 import { C, locName } from './city.js';
 import { A, ST, MD, RO, S } from './sim.js';
@@ -191,7 +192,11 @@ export function updateLife(rdt) {
   const p = P.get(L.sel); if (!p) { deselect(); return; }
   const loc = locate(p);
   const st = statusOf(p, loc);
-  if (st.code !== p.stCode) { p.stCode = st.code; p.stSince = W.t; }
+  if (st.code !== p.stCode) {
+    // the one you're watching just died or turned: the music stops
+    if (p.stCode && (st.code === 'DECEASED' || st.code === 'ZOMBIE') && p.stCode !== 'DECEASED' && p.stCode !== 'ZOMBIE') musicLoss();
+    p.stCode = st.code; p.stSince = W.t;
+  }
   p.st_ = st;
   // camera follows
   if (L.follow && loc) {

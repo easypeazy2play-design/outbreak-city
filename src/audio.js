@@ -1,13 +1,14 @@
 // Positional sound: recorded CC0/CC-BY samples mixed relative to the camera.
 // Sounds are only heard near the view; zooming in makes the street louder.
 import SND from './sound_data.js';
+import { initMusic } from './music.js';
 
 let ctx = null, master = null, comp = null, ready = false, muted = false, volume = 0.8;
 const buffers = {};
 const last = {}, active = {};
 const L = { x: 0, z: 0, half: 100, h: 300 };
-const LIMIT = { doorHit: [0.12, 4], doorOpen: [0.4, 2], doorClose: [0.4, 2], window: [0.3, 2], wood: [0.3, 2], woodHit: [0.15, 3], drag: [0.6, 2], carDoor: [0.25, 3], carDoorOpen: [0.25, 3], engStart: [1, 2], shotgun: [0.08, 5], mg: [0.15, 3], shell: [0.2, 2], biteMiss: [0.1, 3], claw: [0.08, 4], gib: [0.12, 3], breathM: [3, 1], breathF: [3, 1], bells: [30, 1], chain: [0.12, 3], concHit: [0.15, 3], tear: [0.15, 3], mumble: [6, 1], screech: [0.4, 3], whistle: [1, 3], jet: [2, 2], eas: [5, 1],  pistol: [0.03, 8], rifle: [0.03, 10], groan: [0.15, 5], screamF: [0.4, 3], screamM: [0.4, 3], hurtF: [0.2, 3], hurtM: [0.2, 3], bite: [0.08, 4], clang: [0.08, 4], bash: [0.06, 4], swing: [0.06, 3], radio: [1.5, 1], static: [1.5, 1], crash: [0.15, 3], glass: [0.2, 2], boomS: [0.05, 4], boomM: [0.05, 4], boomL: [0.1, 3], thud: [0.1, 3], reloadP: [0.15, 3], reloadR: [0.15, 3], horn: [0.6, 2], shutter: [0.8, 1], zdeath: [0.15, 3], door: [0.3, 2], concrete: [0.3, 2], fire: [0.5, 2], brass: [0.1, 2] };
-const BASEVOL = { doorHit: 0.75, doorOpen: 0.5, doorClose: 0.5, window: 0.6, wood: 0.65, woodHit: 0.6, drag: 0.45, carDoor: 0.5, carDoorOpen: 0.45, engStart: 0.45, shotgun: 0.85, mg: 0.8, shell: 0.4, biteMiss: 0.45, claw: 0.55, gib: 0.6, breathM: 0.35, breathF: 0.35, bells: 0.5, chain: 0.6, concHit: 0.6, tear: 0.55, mumble: 0.3, screech: 0.55, whistle: 0.7, jet: 0.9, eas: 0.5,  pistol: 0.75, rifle: 0.7, groan: 0.55, screamF: 0.6, screamM: 0.6, hurtF: 0.5, hurtM: 0.5, bite: 0.6, clang: 0.7, bash: 0.6, swing: 0.4, radio: 0.22, static: 0.15, crash: 0.8, glass: 0.6, boomS: 0.9, boomM: 1, boomL: 1, thud: 0.6, reloadP: 0.5, reloadR: 0.5, horn: 0.5, shutter: 0.35, zdeath: 0.6, door: 0.7, concrete: 0.8, fire: 0.6, brass: 0.3 };
+const LIMIT = { doorHit: [0.12, 4], doorOpen: [0.4, 2], doorClose: [0.4, 2], window: [0.3, 2], wood: [0.3, 2], woodHit: [0.15, 3], drag: [0.6, 2], carDoor: [0.25, 3], carDoorOpen: [0.25, 3], engStart: [1, 2], shotgun: [0.08, 5], mg: [0.15, 3], shell: [0.2, 2], biteMiss: [0.1, 3], claw: [0.08, 4], gib: [0.12, 3], breathM: [3, 1], breathF: [3, 1], bells: [30, 1], chain: [0.12, 3], concHit: [0.15, 3], tear: [0.15, 3], mumble: [6, 1], screech: [0.4, 3], whistle: [1, 3], jet: [2, 2], eas: [5, 1], bullhorn: [2.5, 2],  pistol: [0.03, 8], rifle: [0.03, 10], groan: [0.15, 5], screamF: [0.4, 3], screamM: [0.4, 3], hurtF: [0.2, 3], hurtM: [0.2, 3], bite: [0.08, 4], clang: [0.08, 4], bash: [0.06, 4], swing: [0.06, 3], radio: [1.5, 1], static: [1.5, 1], crash: [0.15, 3], glass: [0.2, 2], boomS: [0.05, 4], boomM: [0.05, 4], boomL: [0.1, 3], thud: [0.1, 3], reloadP: [0.15, 3], reloadR: [0.15, 3], horn: [0.6, 2], shutter: [0.8, 1], zdeath: [0.15, 3], door: [0.3, 2], concrete: [0.3, 2], fire: [0.5, 2], brass: [0.1, 2] };
+const BASEVOL = { doorHit: 0.75, doorOpen: 0.5, doorClose: 0.5, window: 0.6, wood: 0.65, woodHit: 0.6, drag: 0.45, carDoor: 0.5, carDoorOpen: 0.45, engStart: 0.45, shotgun: 0.85, mg: 0.8, shell: 0.4, biteMiss: 0.45, claw: 0.55, gib: 0.6, breathM: 0.35, breathF: 0.35, bells: 0.5, chain: 0.6, concHit: 0.6, tear: 0.55, mumble: 0.3, screech: 0.55, whistle: 0.7, jet: 0.9, eas: 0.5, bullhorn: 0.6,  pistol: 0.75, rifle: 0.7, groan: 0.55, screamF: 0.6, screamM: 0.6, hurtF: 0.5, hurtM: 0.5, bite: 0.6, clang: 0.7, bash: 0.6, swing: 0.4, radio: 0.22, static: 0.15, crash: 0.8, glass: 0.6, boomS: 0.9, boomM: 1, boomL: 1, thud: 0.6, reloadP: 0.5, reloadR: 0.5, horn: 0.5, shutter: 0.35, zdeath: 0.6, door: 0.7, concrete: 0.8, fire: 0.6, brass: 0.3 };
 
 export function audioState() { return { ready, muted, volume }; }
 export function setVolume(v) { volume = v; if (master) master.gain.value = muted ? 0 : volume; }
@@ -28,9 +29,10 @@ export async function initAudio() {
   }
   await Promise.all(jobs);
   buffers.heli = [makeHeli()]; buffers.crackle = [makeCrackle()];
-  buffers.airRaid = [makeAirRaid()]; buffers.jet = [makeJet()]; buffers.whistle = [makeWhistle()]; buffers.eas = [makeEAS()]; buffers.screech = [makeScreech(), makeScreech()];
+  buffers.airRaid = [makeAirRaid()]; buffers.jet = [makeJet()]; buffers.whistle = [makeWhistle()]; buffers.eas = [makeEAS()]; buffers.screech = [makeScreech(), makeScreech()]; buffers.bullhorn = [makeBullhorn(), makeBullhorn()];
   ready = true;
   startLoops();
+  initMusic(ctx, master);
 }
 
 export function setListener(x, z, half, h) { L.x = x; L.z = z; L.half = half; L.h = h; }
@@ -65,7 +67,18 @@ export function sfx(name, x, z, vol = 1) {
   src.connect(lp); lp.connect(gain); gain.connect(pan); pan.connect(master);
   src.onended = () => { active[name]--; };
   src.start();
+  // gunfire and explosions ring off the buildings: a darker copy a moment later, louder the further away it is
+  if (ECHO[name]) {
+    const far = x == null ? 0 : Math.min(1, Math.hypot(x - L.x, z - L.z) / Math.max(70, L.half * 1.5));
+    const e = ctx.createBufferSource(); e.buffer = src.buffer; e.playbackRate.value = src.playbackRate.value * 0.97;
+    const eg = ctx.createGain(); eg.gain.value = g * (0.28 + 0.5 * far) * ECHO[name];
+    const ef = ctx.createBiquadFilter(); ef.type = 'lowpass'; ef.frequency.value = 1400 - 700 * far;
+    const ep = ctx.createStereoPanner(); ep.pan.value = -s.pan * 0.6;
+    e.connect(ef); ef.connect(eg); eg.connect(ep); ep.connect(master);
+    e.start(ctx.currentTime + 0.14 + 0.32 * far + Math.random() * 0.06);
+  }
 }
+const ECHO = { pistol: 1, rifle: 1, shotgun: 1, mg: 0.8, boomS: 0.7, boomM: 0.8, boomL: 1 };
 
 // ---------- loops ----------
 const loops = {};
@@ -82,7 +95,9 @@ function loopVoice(name, base = 1) {
 function startLoops() {
   loops.ambDay = loopVoice('ambDay', 0.35); loops.ambNight = loopVoice('ambNight', 0.35);
   loops.engine = loopVoice('engine', 0.12);
-  loops.siren = [loopVoice('siren', 0.38), loopVoice('siren', 0.38), loopVoice('siren', 0.38)];
+  loops.siren = [0, 1, 2, 3, 4, 5].map((k) => { const v = loopVoice('siren', 0.34); v.src.playbackRate.value = 0.9 + k * 0.035; return v; });
+  loops.sirenFar = [0, 1].map((k) => { const v = loopVoice('siren', 0.2); v.src.playbackRate.value = 0.86 + k * 0.09; v.lp.frequency.value = 1400; return v; });
+  loops.roar = loopVoice('crowd', 0.3); loops.roar.lp.frequency.value = 650; loops.roar.src.playbackRate.value = 0.8;
   loops.alarm = [loopVoice('alarm', 0.3), loopVoice('alarm', 0.3)];
   loops.bldalarm = loopVoice('bldalarm', 0.22);
   loops.heli = [loopVoice('heli', 0.35), loopVoice('heli', 0.35)];
@@ -125,7 +140,12 @@ export function updateAudio(dt, world) {
   }
   for (const l of world.lures || []) { const s = spatial(l.x, l.z); if (s) alm.push({ s, d: -s.g }); }
   for (const s of sir) s.d = -s.s.g;
-  assign(loops.siren, sir); assign(loops.alarm, alm); assign(loops.heli, hel);
+  assign(loops.siren, sir);
+  // the rest of the city's sirens, out of sync, far off
+  const farS = Math.max(0, world.sirensAll - sir.length);
+  loops.sirenFar.forEach((v, k) => v.gain.gain.setTargetAtTime(v.base * Math.min(1, farS / (4 + k * 4)), t, 1.2));
+  // and under everything, the city itself: crowds, engines, fires, never quite silent once it starts
+  loops.roar.gain.gain.setTargetAtTime(loops.roar.base * Math.min(1, (world.phase || 0) / 3) * (world.dots ? 1 : 0.6), t, 2); assign(loops.alarm, alm); assign(loops.heli, hel);
   for (const b of world.burning) { const s = spatial(b.x, b.z); if (s) fir.push({ s, d: -s.g, m: b.m }); }
   assign(loops.fire, fir);
   setVoice(loops.bldalarm, world.alarmAt ? spatial(world.alarmAt.x, world.alarmAt.z) : null);
@@ -226,6 +246,26 @@ function makeEAS() {
   return buf;
 }
 // tire screech: resonant band of noise with a wobbling pitch
+// a voice through a cheap loudspeaker: a buzzy, band-limited babble with syllable rhythm (words aren't needed from that far up)
+function makeBullhorn() {
+  const sr = ctx.sampleRate, n = Math.floor(sr * 2.2), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0);
+  let ph = 0, f0 = 150 + Math.random() * 40;
+  const syl = 3 + Math.random() * 1.5;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    const env = Math.max(0, Math.sin(Math.PI * ((t * syl) % 1))) ** 0.6 * Math.min(1, t * 8, (2.2 - t) * 6) * (t % 0.9 < 0.75 ? 1 : 0.15);
+    const f = f0 * (1 + 0.12 * Math.sin(t * 2.1) + 0.06 * Math.sin(t * syl * 6.28));
+    ph += f / sr; const saw = 2 * (ph % 1) - 1;
+    // formant-ish colour: two resonances, hard clipped like a megaphone
+    const v = saw * (0.6 + 0.4 * Math.sin(t * syl * 12.6)) + 0.2 * (Math.random() * 2 - 1);
+    d[i] = Math.tanh(v * 3) * env * 0.5;
+  }
+  // band-limit to a tinny 500-3500 Hz with a simple two-pole filter pass
+  let y1 = 0, y2 = 0, x1 = 0, x2 = 0; const w0 = 2 * Math.PI * 1500 / sr, q = 0.9, al = Math.sin(w0) / (2 * q), cs = Math.cos(w0);
+  const b0 = al, b2 = -al, a0 = 1 + al, a1 = -2 * cs, a2 = 1 - al;
+  for (let i = 0; i < n; i++) { const x = d[i], y = (b0 * x + b2 * x2 - a1 * y1 - a2 * y2) / a0; x2 = x1; x1 = x; y2 = y1; y1 = y; d[i] = y * 2.2; }
+  return b;
+}
 function makeScreech() {
   const sr = ctx.sampleRate, len = sr * 1.4, buf = ctx.createBuffer(1, len, sr), d = buf.getChannelData(0);
   let y1 = 0, y2 = 0;

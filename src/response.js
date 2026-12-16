@@ -526,15 +526,33 @@ export function updateResponse(dt) {
     const act = W.pickups.filter((p) => p.active && p.bus < 2);
     if (act.length && V.filter((v) => v.kind === 'bus' && v.state !== 'gone' && v.state !== 'aband').length < 8) sendBus(pick(act));
   }
+  // 911 is drowning: calls stack up faster than anyone can take them
+  if (W.phase >= 1 && W.phase <= 4 && W.t > (W.nextQueue || 0)) {
+    const recent = W.events.filter((e) => W.t - e.t < 30).length;
+    if (recent > 14) {
+      W.nextQueue = W.t + R(45, 80);
+      const q = Math.round(recent * R(3, 6));
+      radio('DISP', pick([`All units are committed. ${q} calls holding. Callers are being told to shelter in place.`, `911 lines are jammed. ${q} calls in queue, average wait over ${Math.round(R(8, 25))} minutes.`, `We have no units to send. Priority one calls only. ${q} holding.`]), true);
+      W.news = pick(['911 overwhelmed: callers report waiting on hold as attacks spread.', 'City urges residents not to call 911 unless life is in danger.']);
+    }
+  }
   // EMS (before infection is understood)
   if (W.phase >= 1 && W.phase <= 3 && W.t > W.nextEms && W.emsCount < 16) { W.nextEms = W.t + R(15, 30); sendEms(); }
   // power failures
-  if (W.phase >= 4 && W.t > W.nextPower) {
-    W.nextPower = W.t + R(35, 70);
+  // the grid goes district by district: first a few substations hit by fires and crashes, then everything as crews stop showing up
+  if (W.phase >= 3 && W.t > W.nextPower) {
+    W.nextPower = W.t + (W.phase >= 4 ? R(35, 70) : R(110, 200));
     const lot = pick(C.lots);
     const d = lot.district;
-    let n = 0; for (const l of C.lots) if (l.district === d && l.power > 0) { l.power = 0; n++; }
-    if (n) { W.power = 0.5; refreshPower(); radio('DISP', `Power grid failure. ${n} blocks dark around ${locName(lot.cx, lot.cz)}.`, true); }
+    const lots = C.lots.filter((l) => l.district === d && l.power > 0 && !(l.flickerT > W.t));
+    if (lots.length) {
+      // the lights stutter for a few seconds, then the whole district goes black
+      for (const l of lots) l.flickerT = W.t + R(4, 7);
+      setTimeoutSim(() => {
+        let n = 0; for (const l of lots) if (l.power > 0) { l.power = 0; n++; }
+        if (n) { W.power = 0.5; refreshPower(); radio('DISP', `Power grid failure. ${n} blocks dark around ${locName(lot.cx, lot.cz)}.`, true); }
+      }, 7);
+    }
   }
   // phase 5: strikes + bridges
   if (W.phase >= 5 && !W.ended) {
@@ -863,6 +881,16 @@ function tactics(u, step) {
     for (const i of u.members) if (A.task[i] >= 0) dropTask(i);
     say(u.members[0], pick(['Fall back! Fall back!', 'Back up, reform the line!', 'Move back, move back!']), 1.6);
     if (Math.random() < 0.5) radio('UNIT', `${u.call}: Line's breaking at ${locName(cx, cz)}, falling back!`, true);
+    return;
+  }
+  // riot control: while they still think these are rioters, the shield line pushes forward a step at a time,
+  // beating on the shields, until it's right on top of them
+  if (!lethal && !u.fixed && !u.post && dz > 5 && dz < 35 && close === 0 && behind === 0 && n >= 3 && W.t - (u.stepT || 0) > 3.2 && !busy(u)) {
+    u.stepT = W.t;
+    planForm(u, f.x + f.fx * 2.4, f.z + f.fz * 2.4, f.fx, f.fz);
+    for (const i of u.members) if (A.shield[i] && Math.random() < 0.7) { sfx('clang', A.x[i], A.z[i], 0.45); A.bashT[i] = 0.3; }
+    if (Math.random() < 0.5) say(u.members[0], pick(['Step!', 'Line, forward!', 'Move back! Move back!', 'Push! Push!', 'Hold the line... step!']), 1.2);
+    addNoise(cx, cz, 50, 1.2, 1);
     return;
   }
   // every few seconds: is there a clearly better spot to hold? (advance, shift streets, re-aim)

@@ -21,6 +21,13 @@ Three.js, the character animations and all sound effects are built in — no dow
 - **Looters and raiders**: looters smash shop windows early on. Later, armed crews show up at shelters, and the people inside hand over supplies, refuse (a loud gunfight) or let them in.
 - **Checkpoint breaks**: crowds at the bridges and quarantine gates push until the barriers go over. The soldiers then hold, fire warning shots, fire into the crowd (this can be turned off in Settings) or desert.
 
+- **Adaptive soundtrack**: CC0 music from OpenGameArt that follows the outbreak. Quiet piano while the city is normal, unease at the first attacks, dread once it's confirmed, a relentless pulse as it falls apart, grief at the end. A stronghold falling gets a hit; when the person you're following dies, the music cuts to one held note. Music toggle and volume are in the toolbar and Settings.
+- **Real night**: moonlight only (Settings → Night darkness). Officers and soldiers carry weapon lights, and the infected see them. Districts lose power one by one, flickering first. Strongholds and the hospital run on generators, which are loud and lit.
+- **Street sound**: a chorus of sirens out of sync, gunfire echoing off the buildings, a constant city roar, drivers yelling in gridlock, police loudspeakers.
+- **Police escalation**: shield lines push forward a step at a time, beating on their shields. Before live fire they try pepper spray, tasers, beanbag rounds and tear gas, none of which stops the infected. The gas only hurts the living.
+- **Crashes**: fast hits roll cars onto their side or roof. People get trapped inside calling for help, or crawl out hurt. Horns jam on, and fuel slicks can catch fire later.
+- **People**: some freeze in fear, people filming creep closer, 911 gets overwhelmed.
+
 ## Controls
 | Key | Action |
 |---|---|
@@ -64,3 +71,7 @@ Full walkthrough, code map and troubleshooting: [INSTALL.md](INSTALL.md).
 - monotraum, j1987 (car doors, CC0) · Breviceps (chain link, CC0) · oscaraudiogeek (concrete, CC0) · EminYILDIRIM, Aris621 (flesh, CC-BY 3.0) · Nox_Sound (bells, breathing, CC0) · dmoran87 (breathing, CC0) · SilentStrikeZ (mumbling, CC0)
 - Air-raid siren, jets, bomb whistles, tire screeches and the emergency alert tone are synthesized in the browser.
 - Character: "Xbot" from the three.js examples (Mixamo rig), animations partly from Mixamo via three.js examples.
+
+
+## Music credits (all CC0, OpenGameArt.org)
+"Emotional Piano" by Centurion_of_war; "Doubts" by Tsorthan Grove; "Post Apocalyptic Wastelands" by Juhani Junkala (SubspaceAudio); "Cold Silence" by Eponasoft; "The Plague" by Indieteur; "I Want to Go Home" by Eldritch Grim; "EmptyCity" by yd; "Bleeding Out" by Brandon Morris.

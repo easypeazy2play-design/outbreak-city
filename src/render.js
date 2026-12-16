@@ -788,13 +788,16 @@ export function updateLighting(tx, tz, viewHalf) {
   sun.target.position.set(tx, 0, tz);
   const sc = sun.shadow.camera;
   sc.left = -span; sc.right = span; sc.top = span; sc.bottom = -span; sc.near = 10; sc.far = 2400; sc.updateProjectionMatrix();
-  sun.intensity = 0.62 + 1.25 * day;
+  // how dark night really gets: 'real' is moonlight only - you see what the lamps, headlights and flashlights show you
+  const dk = CFG.darkness === 'bright' ? 0 : CFG.darkness === 'dim' ? 0.5 : 1;
+  const nk = W.night * dk;
+  sun.intensity = (0.62 + 1.25 * day) * (1 - 0.8 * nk);
   sun.color.setRGB(1, 0.97 - dusk * 0.25, 0.92 - dusk * 0.45);
-  hemi.intensity = 1.3 - 0.15 * day;
+  hemi.intensity = (1.3 - 0.15 * day) * (1 - 0.68 * nk);
   hemi.color.setRGB(0.82 + 0.1 * day, 0.86 + 0.06 * day, 0.95);
   hemi.groundColor.setRGB(0.35 + 0.15 * day, 0.33 + 0.13 * day, 0.35 + 0.08 * day);
   if (W.night > 0.5) { hemi.color.setRGB(0.6, 0.66, 0.82); hemi.groundColor.setRGB(0.36, 0.36, 0.42); sun.color.setRGB(0.66, 0.74, 0.95); }
-  scene.background.setRGB(0.06 + 0.05 * day, 0.065 + 0.05 * day, 0.08 + 0.05 * day);
+  scene.background.setRGB((0.06 + 0.05 * day) * (1 - 0.6 * nk), (0.065 + 0.05 * day) * (1 - 0.6 * nk), (0.08 + 0.05 * day) * (1 - 0.5 * nk));
   U.uNight.value = clamp(W.night * 1.4 - 0.1, 0, 1);
   sun.castShadow = viewHalf < (W.quality === 0 ? 450 : 900);
 }

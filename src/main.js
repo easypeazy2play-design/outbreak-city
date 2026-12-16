@@ -11,10 +11,12 @@ import { buildCity, C, MAP, RP, locName } from './city.js';
 import { W, CFG, PHASES } from './state.js';
 import { clamp, fmtClock, R } from './util.js';
 import { initRender, buildStatic, buildDynamic, setCamera, updateLighting, updateFlashes, RD, U } from './render.js';
-import { kill, startEnter, knockDown, spawnResponder, spawnZombie, spawnCiv, resetSim, updateAgents, updateVehicles, updateWorldTick, updateBuildingsTick, updateFireFx, updateBarriers, A, ST, RO, S, V, MAXA, MAXV, explode } from './sim.js';
+import { wreck as wreckV, kill, startEnter, knockDown, spawnResponder, spawnZombie, spawnCiv, resetSim, updateAgents, updateVehicles, updateWorldTick, updateBuildingsTick, updateFireFx, updateBarriers, A, ST, RO, S, V, MAXA, MAXV, explode } from './sim.js';
 import { resetResponse, resetTimers, updateResponse, sendUnit, airstrike, infectAt, hordeAt, gasAt, skipTo, UNITS, barrierLineAt } from './response.js';
 import { draw } from './draw.js';
 import { initAudio, setListener, updateAudio, toggleMute, setVolume, audioState, SOUND_CREDITS } from './audio.js';
+import { updateMusic, setMusicOn, setMusicVolume, musicState, MUSIC_CREDITS } from './music.js';
+CFG.music = musicState().on; CFG.musicVol = musicState().vol;
 import { BARS, addBarrier } from './barriers.js';
 import { updateHordes, resetHordes, addLure } from './hordes.js';
 import { updateStrongholds, resetStrongholds, rescueAt } from './strongholds.js';
@@ -68,8 +70,11 @@ function startAudio() { initAudio().then(() => updSnd()); }
 $('startBtn').onclick = () => { $('start').style.display = 'none'; startAudio(); };
 window.addEventListener('pointerdown', () => { if (!audioState().ready) startAudio(); }, { once: true });
 function updSnd() { const s = audioState(); $('sndBtn').textContent = s.muted || !s.ready ? '🔇 Sound' : '🔊 Sound'; $('sndBtn').classList.toggle('on', s.ready && !s.muted); }
+function updMus() { const m = musicState(); $('musBtn').textContent = m.on ? '🎵 Music' : '🎵 Off'; $('musBtn').classList.toggle('on', m.on); }
+$('musBtn').onclick = (e) => { e.stopPropagation(); if (!audioState().ready) startAudio(); setMusicOn(!musicState().on); CFG.music = musicState().on; updMus(); };
+updMus();
 $('sndBtn').onclick = (e) => { e.stopPropagation(); if (!audioState().ready) { startAudio(); return; } toggleMute(); updSnd(); };
-$('credits').innerHTML = ['Character animations: Universal Animation Library 1 & 2 by Quaternius (CC0), retargeted', 'Character mesh: three.js examples X Bot (Mixamo rig)', ...SOUND_CREDITS].map((c) => `<div>${c}</div>`).join('');
+$('credits').innerHTML = ['Character animations: Universal Animation Library 1 & 2 by Quaternius (CC0), retargeted', 'Character mesh: three.js examples X Bot (Mixamo rig)', ...SOUND_CREDITS, ...MUSIC_CREDITS].map((c) => `<div>${c}</div>`).join('');
 let shotDecayT = performance.now();
 function audioWorld(vx0, vz0, vx1, vz1) {
   let carsNear = 0, zn = null, zc = 0, fn = null, pc = 0, rc = 0, px = 0, pz = 0, rx = 0, rz = 0, ba = null, shotsIn = 0;
@@ -99,6 +104,7 @@ function audioWorld(vx0, vz0, vx1, vz1) {
     vehicles: V, lures: W.lures, night: W.night, carsNear, zombieNear: zn, zombieCount: zc * scale, fleeNear: fn, burning, alarmAt, dots: cam.h > 430,
     panicCount: pc * scale, panicAt: pc ? { x: px / pc, z: pz / pc } : null, runCount: rc * scale, runAt: rc ? { x: rx / rc, z: rz / rc } : null,
     breathAt: ba, shotRate: W.shotRate, shotsInView: shotsIn, airRaid: W.phase >= 4 && !W.ended,
+    sirensAll: V.reduce((n, v) => n + (v.siren && !v.wreck && v.state !== 'gone' ? 1 : 0), 0), phase: W.phase,
   };
 }
 
@@ -253,6 +259,7 @@ const SETTINGS = [
   ['roe', 'Rules of engagement', 'select', ['auto', 'hold', 'lethal']],
   ['tod', 'Time of day', 'select', ['dynamic', 'midday', 'night']],
   ['weather', 'Weather', 'select', ['random', 'clear', 'rain', 'fog', 'heat']],
+  ['darkness', 'Night darkness', 'select', ['real', 'dim', 'bright']],
   ['gas', 'Crash → gas leak chance', 'range', 0, 1, 0.05],
   ['hordeMax', 'Most hordes at once (0 = none)', 'range', 0, 12, 1],
   ['hordeSize', 'Biggest a horde can get', 'range', 30, 500, 10],
@@ -264,6 +271,8 @@ const SETTINGS = [
   ['seed', 'City seed', 'range', 1, 99, 1, true],
   ['quality', 'Graphics quality', 'select', ['auto', 'high', 'medium', 'low']],
   ['volume', 'Sound volume', 'range', 0, 1, 0.05],
+  ['musicVol', 'Music volume', 'range', 0, 1, 0.05],
+  ['music', 'Music', 'check'],
 ];
 function fillSettings() {
   const box = $('setBody'); box.innerHTML = '';
@@ -274,14 +283,14 @@ function fillSettings() {
     if (type === 'range') {
       inp = document.createElement('input'); inp.type = 'range'; inp.min = a; inp.max = b; inp.step = step; inp.value = CFG[k];
       const val = document.createElement('em'); val.textContent = CFG[k];
-      inp.oninput = () => { CFG[k] = +inp.value; val.textContent = inp.value; if (k === 'volume') setVolume(CFG.volume); };
+      inp.oninput = () => { CFG[k] = +inp.value; val.textContent = inp.value; if (k === 'volume') setVolume(CFG.volume); if (k === 'musicVol') setMusicVolume(CFG.musicVol); };
       row.appendChild(inp); row.appendChild(val);
     } else if (type === 'select') {
       inp = document.createElement('select'); for (const o of a) { const op = document.createElement('option'); op.value = o; op.textContent = o; inp.appendChild(op); }
       inp.value = CFG[k]; inp.onchange = () => { CFG[k] = inp.value; if (k === 'quality') { if (inp.value === 'auto') W.quality = 2; applyQuality(); } };
       row.appendChild(inp);
     } else {
-      inp = document.createElement('input'); inp.type = 'checkbox'; inp.checked = !!CFG[k]; inp.onchange = () => { CFG[k] = inp.checked; };
+      inp = document.createElement('input'); inp.type = 'checkbox'; inp.checked = !!CFG[k]; inp.onchange = () => { CFG[k] = inp.checked; if (k === 'music') { setMusicOn(inp.checked); updMus(); } };
       row.appendChild(inp);
     }
     box.appendChild(row);
@@ -380,6 +389,16 @@ function updateBubbles(vx0, vz0, vx1, vz1) {
       d.style.left = ((pv.x + 1) / 2) * canvas.clientWidth + 'px'; d.style.top = ((1 - pv.y) / 2) * canvas.clientHeight + 'px';
       d.className = 'bub ' + (A.role[i] === RO.CIV ? 'civ' : 'cop');
     }
+  }
+  // drivers and loudspeakers
+  if (cam.h < 190) for (const v of V) {
+    if (k >= bubbles.length) break;
+    if (!(v.sayUntil > W.t) || v.state === 'gone' || v.x < vx0 || v.x > vx1 || v.z < vz0 || v.z > vz1) continue;
+    pv.set(v.x, 2.2, v.z).project(RD.camera);
+    const d = bubbles[k++];
+    d.style.display = 'block'; d.textContent = v.sayT;
+    d.style.left = ((pv.x + 1) / 2) * canvas.clientWidth + 'px'; d.style.top = ((1 - pv.y) / 2) * canvas.clientHeight + 'px';
+    d.className = 'bub ' + (v.kind === 'unit' ? 'cop' : 'civ');
   }
   for (; k < bubbles.length; k++) bubbles[k].style.display = 'none';
 }
@@ -577,8 +596,15 @@ function frameBody(now) {
   updateStrongLabels(vx0, vz0, vx1, vz1);
   setListener(cam.x, cam.z, Math.max(halfW, halfH), cam.h);
   if (!W.paused) updateAudio(rdt, audioWorld(vx0, vz0, vx1, vz1));
+  {
+    const S2 = S, living = S2.street + S2.indoor + S2.responders;
+    if (W.phase === 0 && living > (W.pop0 || 0)) W.pop0 = living;
+    const lr = W.radio.length ? W.radio[W.radio.length - 1] : null;
+    if (lr && lr !== W._lastRadio) { W._lastRadio = lr; W._radioT = performance.now(); }
+    updateMusic(rdt, { phase: W.phase, ended: !!W.ended, living, zombies: S2.zombies || 0, start: W.pop0 || 0, night: W.night, rain: W.rainK || 0, radioTalk: performance.now() - (W._radioT || 0) < 3500 });
+  }
 }
 updSpeed();
 requestAnimationFrame(frame);
 window.__sendUnit = sendUnit; window.__BARS = BARS; window.__barLine = barrierLineAt; window.__setHide = (i, b) => { A.mode[i] = 3; A.tgt[i] = b; A.panic[i] = 0.5; }; window.__setZD = (i, b) => { A.mode[i] = 14; A.nd[i] = b; A.tm[i] = 60; }; window.__W = W; window.__S = S; window.__cam = cam; window.__A = A; window.__V = V; window.__C = C; window.__U = UNITS;
-window.__dbg = { spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__useOf = useOf; window.__formCrew = formCrew; window.__LOOT = LOOT; window.__winsOf = winsOf; window.__hitWindow = hitWindow; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__RD = RD;
+window.__dbg = { spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__useOf = useOf; window.__wreck = wreckV; window.__music = musicState; window.__formCrew = formCrew; window.__LOOT = LOOT; window.__winsOf = winsOf; window.__hitWindow = hitWindow; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__RD = RD;

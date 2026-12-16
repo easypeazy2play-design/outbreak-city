@@ -7,11 +7,13 @@
 //    with them, and the soldiers roll their own dice: hold, warning shots, fire into the crowd, or desert.
 import { C } from './city.js';
 import { W, CFG, addNoise, addEvent } from './state.js';
-import { A, ST, RO, MD, grid, kill, startFlee, say, zombiesNear, startEnter, civOut, breakDoor, customField, FIELD, V } from './sim.js';
+import { A, ST, RO, MD, grid, kill, startFlee, say, zombiesNear, startEnter, civOut, breakDoor, customField, FIELD, V, spawnCiv } from './sim.js';
+const spawnCivAt = (x, z) => spawnCiv(x, z, 0.8);
 import { pedField, nearestPed, locName } from './city.js';
 import { radio } from './response.js';
 import { sfx } from './audio.js';
-import { fx_tracer, fx_blood } from './render.js';
+import { musicSting } from './music.js';
+import { fx_tracer, fx_blood, fx_smoke, fx_fire } from './render.js';
 import { winsOf, hitWindow } from './windows.js';
 import { useOf } from './interiors.js';
 import { ident, P, insideOf } from './persons.js';
@@ -20,8 +22,8 @@ import { R, RI, pick } from './util.js';
 
 export const RAID = new Map();   // agent -> crew
 export const LOOT = new Map();   // agent -> what they're carrying out, until when
-let crews = [], formT = 40, cid = 0;
-export function resetUnrest() { RAID.clear(); LOOT.clear(); crews = []; formT = 40; cid = 0; sites.clear(); W.stats.crowdShot = 0; W.stats.raids = 0; }
+let crews = [], formT = 40, cid = 0, crashT = 0;
+export function resetUnrest() { W.gas = []; W.slicks = []; RAID.clear(); LOOT.clear(); crews = []; formT = 40; cid = 0; sites.clear(); W.stats.crowdShot = 0; W.stats.raids = 0; }
 
 const alive = (i) => i >= 0 && A.st[i] === ST.ALIVE && A.role[i] === RO.CIV;
 function traitsOf(i) { return A.pid[i] >= 0 ? ident(A.pid[i]).traits || [] : []; }
@@ -307,7 +309,7 @@ function warningShots(s) {
   grid.query(s.x, s.z, 18, (j) => { if (alive(j) && Math.random() < 0.3) { A.panic[j] = Math.min(1, A.panic[j] + 0.3); if (Math.random() < 0.2) say(j, pick(['Let us through!', 'We\'re not sick!', 'They\'re shooting!', 'My kids are over there!']), 1.6); } });
 }
 function breakSite(s) {
-  s.brokeT = W.t; s.p = 0; s.said = 0;
+  s.brokeT = W.t; s.p = 0; s.said = 0; musicSting('break');
   W.stats.breaks = (W.stats.breaks || 0) + 1;
   if (s.o) {
     // the barrier goes over: everyone goes through
@@ -364,4 +366,49 @@ export function updateUnrest(dt) {
   if (crews.length > 20) crews = crews.filter((c) => c.st !== 'gone');
   for (const [j, l] of LOOT) if (l.until < W.t || !alive(j)) LOOT.delete(j);
   updateCheckpoints(dt);
+  // wrecks: people trapped inside calling out, horns jammed on, fuel waiting for a spark
+  crashT += dt;
+  if (crashT > 0.5) {
+    const st = crashT; crashT = 0;
+    for (const v of V) {
+      if (v.state === 'gone') continue;
+      if (v.hornStuck > W.t && Math.random() < st * 0.8) { sfx('horn', v.x, v.z, 0.6); addNoise(v.x, v.z, 70, 1.2, 0); }
+      if (v.trapped > 0) {
+        if (!(v.sayUntil > W.t) && Math.random() < st * 0.25) { v.sayUntil = W.t + 2.5; v.sayT = pick(["Help! I'm stuck!", "I can't get my leg out!", 'Somebody help me!', "Please! Don't leave me!", "The door won't open!"]); }
+        if (zombiesNear(v.x, v.z, 2.6) > 0 && Math.random() < st * 0.35) {
+          v.trapped--; W.stats.killed++; fx_blood(v.x, v.z, 1.2); sfx(Math.random() < 0.5 ? 'screamF' : 'screamM', v.x, v.z, 0.9);
+          if (v.trapped === 0) v.sayUntil = 0;
+        } else if (Math.random() < st * 0.03) {
+          // someone gets the door open (or they finally kick free) and crawls out
+          const j = spawnCivAt(v.x + R(-2, 2), v.z + R(-2, 2));
+          if (j >= 0) { A.hp[j] = R(15, 45); A.mode[j] = MD.INJ; A.tm[j] = R(10, 30); }
+          v.trapped--;
+        }
+      }
+    }
+    if (W.slicks && W.slicks.length) {
+      W.slicks = W.slicks.filter((s) => W.t - s.t < 400);
+      for (const s of W.slicks) {
+        if (s.lit) continue;
+        // a burning car, a fire nearby, or gunfire close by lights it
+        let spark = false;
+        for (const v of V) if (v.burn > 0 && Math.hypot(v.x - s.x, v.z - s.z) < 9) { spark = true; break; }
+        if (!spark) for (const n of W.noises) if (n.scary && n.r > 100 && Math.hypot(n.x - s.x, n.z - s.z) < 7 && Math.random() < 0.08) { spark = true; break; }
+        if (spark) { s.lit = true; if (s.v && !s.v.burn) { s.v.burn = R(20, 45); s.v.explodes = Math.random() < 0.4; } sfx('fire', s.x, s.z, 0.9); for (let k = 0; k < 6; k++) fx_fire(s.x + R(-2, 2), 0.2, s.z + R(-2, 2), 1); }
+      }
+    }
+  }
+  // tear gas clouds drifting over the street
+  if (W.gas && W.gas.length) {
+    W.gas = W.gas.filter((g) => g.until > W.t);
+    for (const g of W.gas) {
+      if (Math.random() < dt * 6) fx_smoke(g.x + R(-4, 4), 0.6, g.z + R(-4, 4), 0.7, 0.82);
+      if (Math.random() < dt * 2) grid.query(g.x, g.z, 9, (j) => {
+        if (!alive(j)) return;
+        if (A.mode[j] !== MD.FLEE) startFlee(j, g.x, g.z);
+        A.panic[j] = Math.min(1, A.panic[j] + 0.3);
+        if (Math.random() < 0.15) say(j, pick(["I can't breathe!", "My eyes!", '*coughing*', "We're not the ones attacking!"]), 1.6);
+      });
+    }
+  }
 }
