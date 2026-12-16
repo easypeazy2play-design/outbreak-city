@@ -1,6 +1,7 @@
 // Click anyone in the city to see who they are, follow them, and watch their story.
 // Selection is screen-space (the characters are instanced, so this is cheaper and works for indoor actors too).
 import * as THREE from 'three';
+import { CAR } from './cars.js';
 import { musicLoss } from './music.js';
 import { W } from './state.js';
 import { C, locName } from './city.js';
@@ -171,6 +172,7 @@ export function statusOf(p, loc) {
     if (A.role[i] !== RO.CIV) return { code: 'ON DUTY' };
     const m = A.mode[i];
     if (m === MD.INJ) return { code: 'INJURED' };
+    if (CAR.has(i)) return { code: 'HIDING', detail: 'locked in a car' };
     if (m === MD.HIDE) return { code: 'HIDING' };
     if (m === MD.EVAC || m === MD.BOARD) return { code: 'EVACUATING' };
     if (m === MD.FLEE || A.panic[i] > 0.6) return { code: 'PANICKING' };

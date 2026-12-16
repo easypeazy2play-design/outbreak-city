@@ -1,10 +1,11 @@
 // The city's own response: belief phases, 911 dispatch, police/SWAT/Guard/military,
 // EMS, evacuation buses, checkpoints, power failures, bridge demolition, airstrikes, endings.
 import { C, MAP, RP, N, hwV, hwH, RIVER, BRIDGES, SIDEWALK, roadPath, nearestNode, locName, edgeBox, unlinkPed, lotAt, insideBuilding, nearestPed, pedField } from './city.js';
+import { placeHumvee, setupHumvee, mount } from './humvee.js';
 import { W, CFG, PHASES, addEvent, addNoise } from './state.js';
 import { R, RI, pick, clamp, fmtClock } from './util.js';
 const say = (i, t, d) => { if (i >= 0) { A.say[i] = d || 1.5; A.sayT[i] = t; } };
-import { A, ST, RO, MD, V, S, zlist, grid, makeVehicle, placeOnEdge, edgeTo, spawnResponder, spawnZombie, spawnCiv, kill, explode, release, leave, pushVehicleOut, pending, recomputeFields, goLoose, wreck, despawnVehicle, snapToRoad, steerTo, zgrid } from './sim.js';
+import { A, ST, RO, MD, V, S, zlist, grid, makeVehicle, placeOnEdge, edgeTo, spawnResponder, spawnZombie, spawnCiv, kill, explode, release, leave, pushVehicleOut, pending, recomputeFields, goLoose, wreck, despawnVehicle, snapToRoad, steerTo, zgrid, zombiesNear } from './sim.js';
 import { RD, fx_explosion, fx_tracer, refreshPower, fx_smoke } from './render.js';
 import { sfx } from './audio.js';
 import { deliverPatients } from './hospital.js';
@@ -164,13 +165,13 @@ function hottest() {
 }
 
 // ---------------- units ----------------
-const CALLS = { patrol: () => `${RI(1, 13)}-Adam-${RI(10, 99)}`, swat: () => `SWAT ${RI(1, 6)}`, heavy: () => `SWAT Heavy ${RI(1, 3)}`, guard: () => `Guard ${RI(1, 4)}-${RI(140, 185)}` };
+const CALLS = { mech: () => `Gunner ${RI(1, 4)}-${RI(10, 40)}`, patrol: () => `${RI(1, 13)}-Adam-${RI(10, 99)}`, swat: () => `SWAT ${RI(1, 6)}`, heavy: () => `SWAT Heavy ${RI(1, 3)}`, guard: () => `Guard ${RI(1, 4)}-${RI(140, 185)}` };
 
 function spawnNodeFor(type, tx, tz) {
   const S_ = C.special;
   const exits = C.nodes.filter((n) => n.exit);
   let cand;
-  if (type === 'guard' || type === 'tank' || type === 'bus') cand = exits.filter((n) => n.x >= MAP - 1 || (n.x > RP(RIVER + 1) && (n.z <= 1 || n.z >= MAP - 1)));
+  if (type === 'guard' || type === 'mech' || type === 'bus') cand = exits.filter((n) => n.x >= MAP - 1 || (n.x > RP(RIVER + 1) && (n.z <= 1 || n.z >= MAP - 1)));
   else if (W.sealed) cand = exits.filter((n) => n.x > RP(RIVER + 1));
   else cand = exits.concat(type === 'patrol' || type === 'swat' || type === 'heavy' ? [C.nodes[S_.hqNode]] : []);
   let best = null, bd = 1e18;
@@ -192,14 +193,16 @@ export function sendUnit(type, tx, tz, delay = 0, opts = {}) {
   const S0 = opts.nearEdge ? C.nodes.filter((n) => n.exit).reduce((b, n) => (!b || (n.x - tx) ** 2 + (n.z - tz) ** 2 < (b.x - tx) ** 2 + (b.z - tz) ** 2 ? n : b), null) : spawnNodeFor(type, tx, tz);
   const target = nearestNode(tx, tz);
   const vcount = type === 'heavy' ? 2 : type === 'swat' ? 1 : 1;
-  const vtype = type === 'patrol' ? 'police' : type === 'swat' || type === 'heavy' ? 'swat' : type === 'guard' ? 'truck' : 'police';
+  const vtype = type === 'patrol' ? 'police' : type === 'swat' || type === 'heavy' ? 'swat' : type === 'guard' ? 'truck' : type === 'mech' ? 'humvee' : 'police';
   const go = () => {
-    for (let k = 0; k < vcount + (type === 'swat' ? 1 : 0); k++) {
-      const vt = type === 'swat' && k === 1 ? 'police' : vtype;
+    // the Guard rolls with a gun truck behind the troop truck
+    for (let k = 0; k < vcount + (type === 'swat' || type === 'guard' ? 1 : 0); k++) {
+      const vt = type === 'swat' && k === 1 ? 'police' : type === 'guard' && k === 1 ? 'humvee' : vtype;
       setTimeoutSim(() => {
         const path = !opts.here && S0 && target >= 0 ? roadPath(S0.id, target) : null;
         const v = makeVehicle(vt, 'unit', S0 ? S0.x : tx, S0 ? S0.z : tz, 0);
-        v.unit = u.id; v.siren = true; v.armored = vt === 'swat' || vt === 'tank';
+        v.unit = u.id; v.siren = vt !== 'humvee'; v.armored = vt === 'swat' || vt === 'humvee';
+        if (vt === 'humvee') setupHumvee(v);
         v.crewRole = k; if (opts.ghost) v.ghostT = 1e6;
         u.veh.push(v);
         if (path && path.length) startVehicleOnPath(v, S0, path);
@@ -218,6 +221,15 @@ export function resetTimers() { timers.length = 0; }
 
 function deploy(v, stuck) {
   const u = UNITS.find((q) => q.id === v.unit);
+  if (v.type === 'swat' && !v.parked && W.phase >= 1) {
+    // the armoured truck swings across the street, side-on to the threat, to make a wall to fight from
+    const u0 = UNITS.find((q) => q.id === v.unit);
+    const tx = u0 ? u0.ax - v.x : Math.sin(v.yaw), tz = u0 ? u0.az - v.z : Math.cos(v.yaw);
+    v.yaw += (tx * Math.cos(v.yaw) - tz * Math.sin(v.yaw)) >= 0 ? Math.PI / 2 : -Math.PI / 2;
+    v.yaw += R(-0.25, 0.25); v.parked = true; v.cover = true; pushVehicleOut(v);
+    sfx('screech', v.x, v.z, 0.5);
+    if (u0) u0.cover = v;
+  }
   if (v.state !== 'stop' || !v.parked) {
     // pull over onto the curb so the lane stays open
     const rx = -Math.cos(v.yaw), rz = Math.sin(v.yaw);
@@ -232,6 +244,7 @@ function deploy(v, stuck) {
   if (u.type === 'patrol') crew.push([RO.COP, {}], [RO.COP, {}]);
   else if (u.type === 'swat') { if (v.type === 'police') crew.push([RO.COP, {}], [RO.COP, {}]); else { crew.push([RO.SWAT, { shield: Math.random() < 0.5, weap: 1 }]); for (let k = 0; k < 5; k++) crew.push([RO.SWAT, { weap: 2 }]); } }
   else if (u.type === 'heavy') { for (let k = 0; k < 2; k++) crew.push([RO.SWAT, { shield: true, weap: 1 }]); for (let k = 0; k < 5; k++) crew.push([RO.SWAT, { weap: 2 }]); }
+  else if (v.type === 'humvee') { for (let k = 0; k < 4; k++) crew.push([RO.SOLDIER, { weap: 2 }]); }
   else if (u.type === 'guard') { for (let k = 0; k < 10; k++) crew.push([RO.SOLDIER, { weap: 2 }]); }
   setAnchor(u, u.ax, u.az);
   crew.forEach(([role, o], k) => {
@@ -240,6 +253,8 @@ function deploy(v, stuck) {
     const i = spawnResponder(x, z, role, u.id, o);
     if (i < 0) return;
     u.members.push(i);
+    // first one out of a Humvee climbs straight back up into the hatch
+    if (v.type === 'humvee' && k === 0) { mount(v, i); return; }
     spreadTo(i, u);
   });
   if (u.type === 'heavy') v.ram = true;
@@ -273,10 +288,11 @@ function setupCheckpoint(br) {
 }
 
 function placeTank(br) {
-  const z = RP(br.j), x = RP(RIVER + 1) + hwV[RIVER + 1] + 24;
-  const v = makeVehicle('tank', 'tank', x, z - (C.edges[br.e].hw + 4), -Math.PI / 2);
-  v.state = 'stop'; v.armored = true; v.col = [0.33, 0.36, 0.22]; v.gun = R(3, 6); v.bridge = br;
-  radio('CMD', `Armor in position at the ${br.j + 1}${['st', 'nd', 'rd'][br.j] || 'th'} Street bridge.`, true);
+  // a Humvee with a gunner on the roof covering the bridge
+  const z = RP(br.j), x = RP(RIVER + 1) + hwV[RIVER + 1] + 22;
+  const v = placeHumvee(x, z - (C.edges[br.e].hw + 3), -Math.PI / 2);
+  v.bridge = br;
+  radio('CMD', `Gun truck in position at the ${br.j + 1}${['st', 'nd', 'rd'][br.j] || 'th'} Street bridge.`, true);
 }
 
 // ---------------- buses / EMS ----------------
@@ -491,9 +507,14 @@ export function updateResponse(dt) {
       A.x[best] = o.x1 + 1.2; A.vx[best] = 2; A.vz[best] = 0; A.panic[best] = Math.min(A.panic[best], 0.4);
     }
   }
-  // units per frame: ram + tanks
+  // units per frame: armoured trucks backing up with their line
   for (const v of V) {
-    if (v.type === 'tank' && v.state === 'stop') tankFire(v, dt);
+    if (!v.revTo || v.state === 'gone' || v.wreck) { if (v.revTo) v.revTo = null; continue; }
+    const dx = v.revTo.x - v.x, dz = v.revTo.z - v.z, d = Math.hypot(dx, dz);
+    // surrounded: they leave it, doors open
+    if (zombiesNear(v.x, v.z, v.L / 2 + 1) >= 4) { v.revTo = null; v.state = 'aband'; v.lights = true; continue; }
+    if (d < 0.5) { v.revTo = null; continue; }
+    const st = Math.min(d, 3.2 * dt); v.x += (dx / d) * st; v.z += (dz / d) * st;
   }
   tick += dt;
   if (tick < 1) return;
@@ -863,6 +884,13 @@ function tactics(u, step) {
   if (W.sealed && !u.fixed && A.x[best] < RP(RIVER + 1) && u.ax > RP(RIVER + 1)) return;
   let tx = A.x[best] - cx, tz = A.z[best] - cz; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
   const lethal0 = CFG.roe === 'lethal' ? true : CFG.roe === 'hold' ? false : W.lethal;
+  if (!f && u.cover && !u.cover.wreck && u.cover.state !== 'gone' && Math.hypot(u.cover.x - u.ax, u.cover.z - u.az) < 120) {
+    // line up behind the truck, facing past it at the threat
+    const c = u.cover; let fx = A.x[best] - c.x, fz = A.z[best] - c.z; const fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;
+    planForm(u, c.x - fx * 2.8, c.z - fz * 2.8, fx, fz); u.evalT = W.t + 20; u.coverT = W.t;
+    say(u.members[0], pick(['Behind the truck!', 'Use the vehicle! Get behind it!', 'Stack up on the truck!']), 1.6);
+    return;
+  }
   if (!f) {
     const sp = u.post ? null : chooseSpot(u, A.x[best], A.z[best], lethal0 ? 34 : 10);
     if (sp && sp.sc < 1e8) planForm(u, sp.x, sp.z, sp.fx, sp.fz);
@@ -878,6 +906,7 @@ function tactics(u, step) {
     u.fallT = W.t; u.falls = (u.falls || 0) + 1;
     const back = 16;
     planForm(u, cx - f.fx * back, cz - f.fz * back, f.fx, f.fz);
+    if (u.cover && !u.cover.wreck && u.cover.state !== 'gone') { const c = u.cover; c.revTo = { x: c.x - f.fx * back, z: c.z - f.fz * back }; sfx('engStart', c.x, c.z, 0.6); }
     for (const i of u.members) if (A.task[i] >= 0) dropTask(i);
     say(u.members[0], pick(['Fall back! Fall back!', 'Back up, reform the line!', 'Move back, move back!']), 1.6);
     if (Math.random() < 0.5) radio('UNIT', `${u.call}: Line's breaking at ${locName(cx, cz)}, falling back!`, true);

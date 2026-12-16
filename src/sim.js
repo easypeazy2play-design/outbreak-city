@@ -7,6 +7,9 @@ import { RD, fx_blood, fx_bloodPool, fx_spurt, fx_tracer, fx_explosion, fx_fire,
 import { radio, call911, onCopDown, onRise, onBuildingOverrun, unitOf, UNITS, updateTask } from './response.js';
 import { sfx } from './audio.js';
 import { winsOf, hitWindow } from './windows.js';
+import { fatigueOf, tire, shakeAround, resetFatigueAt } from './fatigue.js';
+import { GUNNER } from './humvee.js';
+import { CAR } from './cars.js';
 const WIN = new Int16Array(65536).fill(-1), WINB = new Int32Array(65536).fill(-1);
 import { BARS, BTYPE, barsAt, barsNear, local, knockOver, markDirty } from './barriers.js';
 
@@ -35,6 +38,7 @@ export const grid = new Grid(MAP, 6, MAXA);
 export const hgrid = new Grid(MAP, 8, MAXA); // living
 export const zgrid = new Grid(MAP, 8, MAXA); // infected
 export const vgrid = new Grid(MAP, 12, MAXV);
+const SOLID = new Map();
 let pedHash = null;
 const free = [];
 const permDead = [];
@@ -128,7 +132,7 @@ export function spawnCiv(x, z, panic = 0, pid = -1) {
 }
 export function spawnResponder(x, z, role, unit, opts = {}) {
   const i = alloc(); if (i < 0) return -1;
-  A.st[i] = ST.ALIVE; A.role[i] = role; A.mode[i] = MD.RM; A.unit[i] = unit;
+  A.st[i] = ST.ALIVE; A.role[i] = role; A.mode[i] = MD.RM; A.unit[i] = unit; resetFatigueAt(i);
   assignPid(i, pidForResponder(), role);
   A.x[i] = x; A.z[i] = z; A.h[i] = Math.random() * 6.28; A.gx[i] = x; A.gz[i] = z;
   A.spd[i] = role === RO.SOLDIER ? 2.6 : 2.4; A.hp[i] = 100;
@@ -211,6 +215,20 @@ function pushOut(i) {
         x += b.nx * (side * ht - ac); z += b.nz * (side * ht - ac);
         A.bar[i] = b.id;
       }
+    }
+  }
+  // stopped, parked and wrecked vehicles are solid: people and the infected have to go around them
+  // (this is what makes an armoured truck turned across the street worth hiding behind)
+  const sp2 = A.vx[i] * A.vx[i] + A.vz[i] * A.vz[i];
+  const cell = SOLID.get(((x / 16) | 0) * 4096 + ((z / 16) | 0));
+  if (cell && !W.noSolid && (sp2 > 6 || (i + frameNo) % 4 === 0) && !GUNNER.has(i) && !CAR.has(i)) for (const v of cell) {
+    if (v.flip && v.flip.t < v.flip.dur) continue;
+    const sn = Math.sin(v.yaw), cs = Math.cos(v.yaw), dx = x - v.x, dz = z - v.z;
+    const f = dx * sn + dz * cs, r = dx * cs - dz * sn, hf = v.L / 2 + 0.28, hr = v.W / 2 + 0.28;
+    if (f > -hf && f < hf && r > -hr && r < hr) {
+      const pf = hf - Math.abs(f), pr = hr - Math.abs(r);
+      if (pf < pr) { const nf = f >= 0 ? hf : -hf; x = v.x + nf * sn + r * cs; z = v.z + nf * cs - r * sn; }
+      else { const nr = r >= 0 ? hr : -hr; x = v.x + f * sn + nr * cs; z = v.z + f * cs - nr * sn; }
     }
   }
   if (A.role[i] === RO.CIV || A.st[i] === ST.ZOMBIE) for (const o of W.barriers || []) {
@@ -365,7 +383,7 @@ export function kill(i, cause, perm = false) {
   else { A.rise[i] = -1; permDead.push(i); }
   if (wasSt === ST.ALIVE) {
     W.stats.killed++;
-    if (wasRole === RO.COP || wasRole === RO.SWAT) { W.stats.copsDown++; onCopDown(i, cause); W.dbgCause = W.dbgCause || {}; W.dbgCause[cause] = (W.dbgCause[cause] || 0) + 1; }
+    if (wasRole === RO.COP || wasRole === RO.SWAT) { W.stats.copsDown++; shakeAround(A.x[i], A.z[i]); onCopDown(i, cause); W.dbgCause = W.dbgCause || {}; W.dbgCause[cause] = (W.dbgCause[cause] || 0) + 1; }
     if (wasRole === RO.SOLDIER) W.stats.soldiersDown++;
     if (cause === 'collateral' && wasRole === RO.CIV) W.stats.collateral++;
   }
@@ -430,6 +448,7 @@ function shoot(i, t) {
   // most rounds hit the body; only some find the head; a clean miss still goes right past them
   let acc = (role === RO.COP ? 0.8 : role === RO.SWAT ? 0.88 : 0.92) - d * 0.006 - W.night * 0.1 - (W.fogK || 0) * 0.15 - (W.rainK || 0) * 0.05 - Math.min(0.15, A.seen[i] * 0.04);
   if (A.weap[i] === 1) acc -= 0.04;
+  acc -= fatigueOf(i) * 0.22; tire(i, 0.008);
   const hs = W.headDoc ? (role === RO.COP ? 0.17 : role === RO.SWAT ? 0.28 : 0.42) : (role === RO.COP ? 0.03 : role === RO.SWAT ? 0.05 : 0.08);
   addNoise(A.x[i], A.z[i], 130, 1.2);
   addEvent(A.x[i], A.z[i], 1);
@@ -443,7 +462,7 @@ function shoot(i, t) {
   W.shotRate = (W.shotRate || 0) + 1;
   sfx(rifle ? 'rifle' : (role === RO.COP && i % 4 === 0) ? 'shotgun' : 'pistol', A.x[i], A.z[i], 1);
   if (A.ammo[i] > 0) A.ammo[i]--;
-  if (A.ammo[i] === 0) { A.reloadT[i] = rifle ? 2.2 : 1.6; A.ammo[i] = rifle ? 30 : 15; sfx(rifle ? 'reloadR' : (role === RO.COP && i % 4 === 0) ? 'shell' : 'reloadP', A.x[i], A.z[i], 0.7); if (Math.random() < 0.35) say(i, 'Reloading!', 1.4); }
+  if (A.ammo[i] === 0) { A.reloadT[i] = (rifle ? 2.2 : 1.6) * (1 + fatigueOf(i) * 0.5); A.ammo[i] = rifle ? 30 : 15; sfx(rifle ? 'reloadR' : (role === RO.COP && i % 4 === 0) ? 'shell' : 'reloadP', A.x[i], A.z[i], 0.7); if (Math.random() < 0.35) say(i, 'Reloading!', 1.4); }
   if (hit) {
     fx_spurt(A.x[t], A.z[t]); fx_blood(A.x[t], A.z[t], 0.6);
     if (A.st[t] === ST.ZOMBIE) {
@@ -467,7 +486,7 @@ function rebuildGrid() {
     const s = A.st[i];
     if (s === ST.FREE) continue;
     grid.add(i, A.x[i], A.z[i]);
-    if (s === ST.ALIVE) hgrid.add(i, A.x[i], A.z[i]); else if (s === ST.ZOMBIE) zgrid.add(i, A.x[i], A.z[i]);
+    if (s === ST.ALIVE) { if (!CAR.has(i)) hgrid.add(i, A.x[i], A.z[i]); } else if (s === ST.ZOMBIE) zgrid.add(i, A.x[i], A.z[i]);
     if (s === ST.ALIVE) { if (A.role[i] === RO.CIV) { street++; if (A.x[i] < RP(RIVER + 1)) wl++; } else resp++; if (A.bite[i] > 0) bit++; }
     else if (s === ST.ZOMBIE) { zs++; zlist.push(i); if (A.x[i] > RP(RIVER + 1)) ez++; }
     else cor++;
@@ -733,6 +752,7 @@ function perceiveSep(i, r, fn) {
 }
 
 function updateCiv(i, dt, perceive, sight) {
+  if (CAR.has(i)) { A.vx[i] = A.vz[i] = 0; return true; } // locked in a car (cars.js)
   let mode = A.mode[i];
   if (perceive) {
     let nz = -1, nzd = 1e9, attackSeen = false, corpse = false, panN = 0;
@@ -1093,6 +1113,8 @@ function lethalNow() { return CFG.roe === 'lethal' ? true : CFG.roe === 'hold' ?
 
 function updateResponder(i, dt, perceive) {
   const role = A.role[i];
+  // up in a Humvee's hatch: the gun is the job (humvee.js moves and aims them)
+  if (GUNNER.has(i)) { A.vx[i] = A.vz[i] = 0; return; }
   // a personal decision overriding orders for a moment (falling back, going to help someone)
   if (A.ovr[i] > 0) {
     A.ovr[i] -= dt;
@@ -1165,7 +1187,7 @@ function updateResponder(i, dt, perceive) {
       if (A.cd[i] <= 0 && d < range && A.reloadT[i] <= 0 && facing) {
         A.h[i] = face; shoot(i, t);
         const rate = role === RO.COP ? 1.0 : A.shield[i] ? 1.1 : role === RO.SWAT ? 0.45 : 0.3;
-        A.cd[i] = rate * R(0.8, 1.3);
+        A.cd[i] = rate * R(0.8, 1.3) * (1 + fatigueOf(i) * 0.6);
         if (Math.random() < 0.06) say(i, role === RO.SOLDIER ? pick(MIL) : W.headDoc ? pick(COP_HEAD) : pick(COP_LETHAL), 1.6);
       }
     } else {
@@ -1200,7 +1222,7 @@ function updateResponder(i, dt, perceive) {
       else steer(i, A.x[t], A.z[t], A.spd[i] * 0.85, dt, 1.0);
       // shield bearers shove back when the infected press on the shield
       if (A.shield[i] && d < 1.8 && A.cd[i] <= 0 && A.bashT[i] <= 0 && facing && Math.random() < 0.5) {
-        A.h[i] = face; A.cd[i] = R(0.9, 1.4); A.bashT[i] = 0.6;
+        A.h[i] = face; A.cd[i] = R(0.9, 1.4); A.bashT[i] = 0.6; tire(i, 0.03);
         A.stun[t] = R(1.2, 2.2); A.hitT[t] = 0.45;
         A.x[t] += (dx / (d || 1)) * 2.0; A.z[t] += (dz / (d || 1)) * 2.0;
         sfx('bash', A.x[t], A.z[t], 0.8); addNoise(A.x[i], A.z[i], 25, 0.5, 1);
@@ -1238,6 +1260,7 @@ export const VT = {
   bus: { L: 12, W: 2.55, vmax: 10, b: [12, 2.55, 1.9, 1.35, 0], c: [11.6, 2.45, 0.85, 2.6, 0], r: [11.4, 2.3, 0.12, 3.06, 0] },
   truck: { L: 7.6, W: 2.5, vmax: 12, b: [7.6, 2.5, 1.2, 1.0, 0], c: [2.0, 2.3, 0.9, 2.0, 2.6], r: [5.0, 2.5, 1.9, 2.6, -1.2] },
   tank: { L: 8.0, W: 3.7, vmax: 7, b: [8.0, 3.7, 1.3, 0.95, 0], c: [3.6, 2.9, 0.9, 2.05, -0.6], r: [5.5, 0.34, 0.34, 2.1, 3.2], heavy: true },
+  humvee: { L: 4.9, W: 2.3, vmax: 15, b: [4.9, 2.3, 1.15, 0.9, 0], c: [2.0, 2.15, 0.75, 1.9, -0.4], r: [1.8, 2.1, 0.06, 1.9, -0.4], heavy: true },
   heli: { L: 12, W: 3, vmax: 30, b: [9, 2.3, 2.0, 0, 0], c: [3, 2, 1.0, 0.7, 2.5], r: [12, 0.4, 0.08, 1.3, 0], air: true },
   jet: { L: 15, W: 10, vmax: 140, b: [15, 1.6, 1.4, 0, 0], c: [3, 1.2, 0.6, 0.7, 3], r: [6, 11, 0.15, 0, -2], air: true },
   barrier: { L: 1, W: 1, vmax: 0, b: [1, 1, 0.9, 0.45, 0] },
@@ -1455,7 +1478,7 @@ export function wreck(v, burn = false) {
     let trapped = 0;
     if (v.kind === 'civ') for (let k = 0; k < v.occ; k++) {
       if ((v.flip || sp0 > 9) && Math.random() < 0.35) { trapped++; continue; }
-      const i = spawnCiv(v.x + R(-2.5, 2.5), v.z + R(-2.5, 2.5), 1);
+      const i = spawnCiv(v.x + R(-2.5, 2.5), v.z + R(-2.5, 2.5), 1, v.pids && v.pids.length ? v.pids.pop() : -1);
       if (i >= 0) { A.hp[i] = R(20, 90); if (Math.random() < 0.15) kill(i, 'crash', true); else if (A.hp[i] < 45) { A.mode[i] = MD.INJ; A.tm[i] = R(15, 45); } }
     }
     v.trapped = trapped; v.occ = 0;
@@ -1464,7 +1487,7 @@ export function wreck(v, burn = false) {
 function abandon(v) {
   v.state = 'aband'; v.sp = 0; v.siren = false;
   if (v.kind === 'civ' || v.kind === 'fw') sfx('carDoorOpen', v.x, v.z, 0.6);
-  if (v.kind === 'civ') for (let k = 0; k < v.occ; k++) spawnCiv(v.x + R(-2.5, 2.5), v.z + R(-2.5, 2.5), 0.9);
+  if (v.kind === 'civ') for (let k = 0; k < v.occ; k++) spawnCiv(v.x + R(-2.5, 2.5), v.z + R(-2.5, 2.5), 0.9, v.pids && v.pids.length ? v.pids.pop() : -1);
   v.occ = 0; v.alarm = Math.random() < 0.3 ? R(20, 60) : 0;
 }
 
@@ -1562,6 +1585,15 @@ export function snapToRoad(v) {
 export function updateVehicles(dt) {
   vgrid.clear();
   V.forEach((v, k) => { if (v.state !== 'gone' && v.state !== 'air') vgrid.add(k, v.x, v.z); });
+  // stopped / parked / wrecked vehicles, filed by 16 m cell (and every neighbouring cell they reach into) for people to bump against
+  SOLID.clear();
+  for (const v of V) {
+    if (v.state === 'gone' || v.state === 'air' || v.kind === 'barrier' || v.sp > 1.5) continue;
+    const r = Math.max(v.L, v.W) / 2 + 0.5;
+    for (let cx = ((v.x - r) / 16) | 0; cx <= ((v.x + r) / 16) | 0; cx++) for (let cz = ((v.z - r) / 16) | 0; cz <= ((v.z + r) / 16) | 0; cz++) {
+      const key = cx * 4096 + cz; let a = SOLID.get(key); if (!a) SOLID.set(key, a = []); a.push(v);
+    }
+  }
   let civCars = 0, fwCars = 0;
   for (let k = 0; k < V.length; k++) {
     const v = V[k];
@@ -1659,6 +1691,7 @@ export function updateVehicles(dt) {
     if ((v.kind === 'bus' || v.kind === 'amb' || v.kind === 'unit') && v.stuck > 4 && v.stuck % 3 < dt * 1.5) nudge(v);
     if (v.kind === 'unit' && v.stuck > 14 && v.onArrive) { v.state = 'stop'; v.onArrive(v, true); }
     if (v.ghostT > 0) v.ghostT -= dt;
+    if (v.kind === 'unit' && v.armored && v.stuck > 2.5 && !(v.ghostT > 0)) { v.ghostT = 4; v.stuck = 0; v.sp = Math.max(v.sp, 2); }
     if ((v.kind === 'bus' || v.kind === 'amb' || v.kind === 'unit') && v.stuck > 9 && !(v.ghostT > 0)) { v.ghostT = 7; v.stuck = 0; if (v.kind === 'bus' && v.onStuck && Math.random() < 0.3) v.onStuck(v); }
     if ((v.kind === 'bus' || v.kind === 'amb') && v.ghostT > 0 && v.sp < 3) { v.sp = Math.max(v.sp, 2.2); shovePeople(v); }
     // collisions
@@ -1707,6 +1740,7 @@ function collideVehicles(v) {
     if (v.ghostT > 0 && !w.armored && w.kind !== 'barrier') {
       const dx = w.x - v.x, dz = w.z - v.z, fx = Math.cos(v.yaw), fz = -Math.sin(v.yaw), side = dx * fx + dz * fz >= 0 ? 1 : -1;
       w.x += fx * side * 1.6; w.z += fz * side * 1.6; w.yaw += R(-0.3, 0.3); pushVehicleOut(w);
+      if (v.armored) { sfx('crash', w.x, w.z, 0.55); if (Math.random() < 0.5) fx_glass(w.x, w.z); w.tr = R(-0.05, 0.05); w.jolt = 0.6; addNoise(w.x, w.z, 70, 1.5, 0); }
       if (w.state === 'road' || w.state === 'turn') abandon(w);
       return;
     }

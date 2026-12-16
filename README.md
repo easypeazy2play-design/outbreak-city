@@ -27,6 +27,10 @@ Three.js, the character animations and all sound effects are built in — no dow
 - **Police escalation**: shield lines push forward a step at a time, beating on their shields. Before live fire they try pepper spray, tasers, beanbag rounds and tear gas, none of which stops the infected. The gas only hurts the living.
 - **Crashes**: fast hits roll cars onto their side or roof. People get trapped inside calling for help, or crawl out hurt. Horns jam on, and fuel slicks can catch fire later.
 - **People**: some freeze in fear, people filming creep closer, 911 gets overwhelmed.
+- **Military Humvee**: a roof machine gun with a soldier in the hatch. The turret turns on its own to follow the gunner's aim, and fires in bursts with belt changes. The infected can drag the gunner off the roof, and another soldier then has to climb up. The National Guard rolls with one, they replace the tanks at the bridges, and there's one in the Spawn menu.
+- **Armoured trucks as cover**: SWAT trucks swing across the street, the team stacks up behind them, and the truck backs up when the line falls back. Stopped and wrecked vehicles are now solid, so the infected have to go around them. Armoured trucks deliberately shove cars out of the way.
+- **Fatigue**: shooting, running, shield work and taking hits wear officers out. Tired officers aim worse, fire and reload slower, and move slower. Seeing a partner go down shakes them. They recover when nothing is close.
+- **Hiding in cars**: people running for their lives jump into empty cars and lock the doors. The infected surround the car, smash the windows and drag people out. People inside wait, drive off if the car still runs, or run for it, and climb out once it's quiet or help arrives.
 
 ## Controls
 | Key | Action |

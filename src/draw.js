@@ -100,7 +100,7 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
   for (const k in RD.vm) RD.vm[k].n = 0;
   const vl = RD.vl.instanceMatrix.array, cl = RD.vl.instanceColor.array;
   const dm = RD.doors.instanceMatrix.array, dcol = RD.doors.instanceColor.array;
-  let nl = 0, ndoor = 0, nrot = 0;
+  let nl = 0, ndoor = 0, nrot = 0, nturret = 0;
   const glow = RD.glow, cones = RD.cones;
   glow.begin(); cones.begin();
   const night = W.night;
@@ -139,9 +139,15 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
     setC(M.paint.instanceColor.array, k, col[0] * dark, col[1] * dark, col[2] * dark);
     const dd = v.burned ? 0.15 : v.wreck ? 0.6 : 1;
     setC(M.detail.instanceColor.array, k, dd, dd, dd);
+    if (v.type === 'humvee' && nturret < 40 && !v.flip) {
+      // the gun on the roof turns on its own, wherever the gunner is aiming
+      const ty = v.ty ?? yaw, bx = -Math.sin(yaw) * 0.35, bz = -Math.cos(yaw) * 0.35;
+      tr(RD.turret.instanceMatrix.array, nturret * 16, v.x + bx, (yb || y0) + 2.02, v.z + bz, ty);
+      const dc = v.burned ? 0.15 : v.wreck ? 0.6 : 1; setC(RD.turret.instanceColor.array, nturret, dc, dc, dc); nturret++;
+    }
     if (v.type === 'heli' && nrot < 12) { tr(RD.rotor.instanceMatrix.array, nrot * 16, v.x, y0 + 1.35, v.z, v.ry); setC(RD.rotor.instanceColor.array, nrot, 0.15, 0.15, 0.15); nrot++; }
     // open doors on abandoned cars and parked units
-    const doorsOpen = (v.state === 'aband' && (v.kind === 'civ' || v.kind === 'unit')) || (v.kind === 'unit' && v.state === 'stop' && v.parked);
+    const doorsOpen = (v.state === 'aband' && !v.closed && (v.kind === 'civ' || v.kind === 'unit')) || (v.kind === 'unit' && v.state === 'stop' && v.parked);
     v.doorA = Math.max(0, Math.min(1, (v.doorA || 0) + (doorsOpen ? dt * 1.8 : -dt * 2.5)));
     if (v.doorA > 0.01 && ndoor < 598 && (v.type === 'sedan' || v.type === 'suv' || v.type === 'pickup' || v.type === 'police')) {
       const c = Math.cos(yaw), s = Math.sin(yaw), hz = v.L * 0.18;
@@ -183,6 +189,7 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
     for (const mm of [M.paint, M.detail]) { mm.count = M.n; mm.instanceMatrix.needsUpdate = true; mm.instanceColor.needsUpdate = true; mm.castShadow = W.vehShadows; }
   }
   RD.rotor.count = nrot; RD.rotor.instanceMatrix.needsUpdate = true; RD.rotor.instanceColor.needsUpdate = true;
+  RD.turret.count = nturret; RD.turret.instanceMatrix.needsUpdate = true; RD.turret.instanceColor.needsUpdate = true;
   RD.doors.count = ndoor; RD.doors.instanceMatrix.needsUpdate = true; RD.doors.instanceColor.needsUpdate = true;
   RD.vl.count = nl; RD.vl.instanceMatrix.needsUpdate = true; RD.vl.instanceColor.needsUpdate = true;
   RD.dots.geometry.setDrawRange(0, nd);
@@ -255,6 +262,7 @@ function defaultCol(t) {
     case 'amb': return [0.95, 0.95, 0.95];
     case 'bus': return [0.85, 0.45, 0.15];
     case 'truck': case 'tank': return [0.33, 0.36, 0.22];
+    case 'humvee': return [0.4, 0.4, 0.3];
     case 'barrier': return [0.82, 0.82, 0.8];
     case 'heli': return [0.12, 0.16, 0.3];
     default: return [0.6, 0.6, 0.6];

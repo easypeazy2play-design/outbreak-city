@@ -130,6 +130,19 @@ model('tank', (P, D) => {
   box(P, -0.18, 1.95, 1.2, 0.18, 2.3, 6.2, WHITE);
   box(D, -0.45, 2.5, -1.4, 0.15, 2.65, -0.7, [0.2, 0.21, 0.15]);
 }, 16);
+model('humvee', (P, D) => {
+  // wide, low, boxy: flat hood sloping down at the front, upright windshield, flat roof with a turret ring
+  const L = 4.9, W = 2.3, G = [0.2, 0.21, 0.16];
+  box(P, -W / 2, 0.45, -L / 2, W / 2, 1.15, L / 2 - 0.1, WHITE);
+  q(P, [[-W / 2 + 0.05, 1.15, 0.7], [W / 2 - 0.05, 1.15, 0.7], [W / 2 - 0.05, 0.95, L / 2], [-W / 2 + 0.05, 0.95, L / 2]], WHITE, 0, 0.5, 0);
+  box(P, -W / 2 + 0.08, 1.15, -L / 2 + 0.15, W / 2 - 0.08, 1.9, 0.7, WHITE);
+  box(D, -W / 2 + 0.16, 1.25, 0.69, W / 2 - 0.16, 1.82, 0.73, GLASS);
+  for (const s of [-1, 1]) for (const z of [-1.2, 0.1]) box(D, s * (W / 2 - 0.08) - 0.02, 1.3, z, s * (W / 2 - 0.08) + 0.02, 1.75, z + 0.95, GLASS);
+  box(D, -0.62, 1.9, -0.95, 0.62, 2.02, 0.25, G); // turret ring
+  box(D, -W / 2 - 0.03, 0.35, L / 2 - 0.25, W / 2 + 0.03, 0.75, L / 2 + 0.08, BUMP); // bumper / brush guard
+  for (const s of [-1, 1]) box(D, s * W / 2 - (s > 0 ? 0.22 : 0) , 0.6, -L / 2 + 0.3, s * W / 2 + (s > 0 ? 0 : 0.22), 0.65, L / 2 - 0.35, G);
+  wheels(D, W, [1.55, -1.55], 0.46, 0.34); lights(D, W, L - 0.1, 0.95);
+}, 40);
 model('heli', (P, D) => {
   box(P, -1.1, -0.9, -2.2, 1.1, 1.0, 2.0, WHITE);
   q(D, [[-1.05, 0.2, 2.0], [1.05, 0.2, 2.0], [0.9, 1.0, 1.0], [-0.9, 1.0, 1.0]], GLASS, 0, 0, 0);
@@ -150,6 +163,16 @@ model('barrier', (P, D) => {
   box(D, -0.32, 0.55, -1.1, 0.32, 0.7, 1.1, [0.9, 0.45, 0.1]);
 }, 80);
 
+// Humvee turret: gun shield and machine gun, pivot at the ring centre, barrel along +z
+export function turretGeo() {
+  const g = new GB(), M = [0.13, 0.13, 0.12], S = [0.3, 0.32, 0.24];
+  g.box(-0.55, 0, 0.35, 0.55, 0.55, 0.42, S); // front shield
+  for (const s of [-1, 1]) g.box(s * 0.55 - 0.03, 0, -0.1, s * 0.55 + 0.03, 0.45, 0.4, S);
+  g.box(-0.08, 0.38, -0.2, 0.08, 0.52, 0.5, M); // receiver
+  g.box(-0.035, 0.42, 0.5, 0.035, 0.48, 1.45, M); // barrel
+  g.box(-0.12, 0.3, -0.05, -0.04, 0.42, 0.1, [0.2, 0.25, 0.15]); // ammo can
+  return g.geo();
+}
 // rotor + doors + lightbar
 export function rotorGeo() { const g = new GB(); box(g, -6, 0, -0.18, 6, 0.06, 0.18, WHITE); box(g, -0.18, 0, -6, 0.18, 0.06, 6, WHITE); return g.geo(); }
 export function doorGeo() { const g = new GB(); box(g, -0.05, 0.38, -1.0, 0.05, 0.95, 0, WHITE); return g.geo(); }

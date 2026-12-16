@@ -3,6 +3,9 @@ import { seedRandom, freshDice } from './util.js';
 import { initInteriors, useOf } from './interiors.js';
 import { updateHospital, resetHospital } from './hospital.js';
 import { updateUnrest, resetUnrest, formCrew, LOOT } from './unrest.js';
+import { updateHumvees, resetHumvees } from './humvee.js';
+import { updateCars, resetCars, CAR as CAR_ } from './cars.js';
+import { updateFatigue } from './fatigue.js';
 import { resetWeather, updateWeather, initWeatherFx, drawWeatherFx, weatherLight, weatherLabel } from './weather.js';
 import { initWindows, updateWindows, winsOf, hitWindow } from './windows.js';
 import { furnGeo } from './furniture.js';
@@ -54,7 +57,7 @@ function freshWorld() {
   seedRandom(CFG.seed * 104729 + 7); // the people of the city: same seed, same people, same places
   resetSim();
   resetHordes();
-  resetStrongholds(); resetHospital(); resetWeather(); resetUnrest();
+  resetStrongholds(); resetHospital(); resetWeather(); resetUnrest(); resetHumvees(); resetCars();
   resetBrains();
   W.featured = []; LIFE.feat = [];
   seedRandom(W.dice);
@@ -173,6 +176,7 @@ const TOOLS = {
   swat: { label: 'SWAT team', hint: 'Click where SWAT should respond.' },
   heavy: { label: 'Heavy SWAT (armored)', hint: 'Click where Heavy SWAT should respond.' },
   guard: { label: 'National Guard squad', hint: 'Click where the Guard should deploy.' },
+  mech: { label: 'Military Humvee (MG)', hint: 'Click where a Humvee with a roof gunner should deploy.' },
   air: { label: 'Airstrike', hint: 'Click a target. Collateral is likely.' },
   gas: { label: 'Gas leak', hint: 'Click near a building to start a gas leak.' },
   saw: { label: 'Police barricade line', hint: 'Click a street to block it with police sawhorses.' },
@@ -567,7 +571,7 @@ function frameBody(now) {
     const steps = Math.max(1, Math.ceil(simDt / maxStep)), dt = simDt / steps;
     for (let s = 0; s < steps; s++) {
       W.t += dt; W.clock += dt * W.clockRate;
-      updateAgents(dt); updateVehicles(dt); updateWorldTick(dt); updateBarriers(dt); updateBuildingsTick(dt); updateHordes(dt); updateStrongholds(dt); updateQuarantine(dt); updateWindows(dt); updateHospital(dt); updateWeather(dt); updateUnrest(dt); updateBrains(dt, W.camView, LIFE.sel, W.featured); updateResponse(dt);
+      updateAgents(dt); updateVehicles(dt); updateWorldTick(dt); updateBarriers(dt); updateBuildingsTick(dt); updateHordes(dt); updateStrongholds(dt); updateQuarantine(dt); updateWindows(dt); updateHospital(dt); updateWeather(dt); updateUnrest(dt); updateHumvees(dt); updateFatigue(dt); updateCars(dt); updateBrains(dt, W.camView, LIFE.sel, W.featured); updateResponse(dt);
     }
   }
   W.simMs = W.simMs * 0.9 + (performance.now() - t0) * 0.1 || 0;
@@ -607,4 +611,4 @@ function frameBody(now) {
 updSpeed();
 requestAnimationFrame(frame);
 window.__sendUnit = sendUnit; window.__BARS = BARS; window.__barLine = barrierLineAt; window.__setHide = (i, b) => { A.mode[i] = 3; A.tgt[i] = b; A.panic[i] = 0.5; }; window.__setZD = (i, b) => { A.mode[i] = 14; A.nd[i] = b; A.tm[i] = 60; }; window.__W = W; window.__S = S; window.__cam = cam; window.__A = A; window.__V = V; window.__C = C; window.__U = UNITS;
-window.__dbg = { spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__useOf = useOf; window.__wreck = wreckV; window.__music = musicState; window.__formCrew = formCrew; window.__LOOT = LOOT; window.__winsOf = winsOf; window.__hitWindow = hitWindow; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__RD = RD;
+window.__dbg = { spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__useOf = useOf; window.__CAR = CAR_; window.__horde = hordeAt; window.__wreck = wreckV; window.__music = musicState; window.__formCrew = formCrew; window.__LOOT = LOOT; window.__winsOf = winsOf; window.__hitWindow = hitWindow; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__RD = RD;

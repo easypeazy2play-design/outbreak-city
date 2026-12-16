@@ -6,7 +6,7 @@ import { C, MAP, RP, N, hwV, hwH, FWY, FWY_Z, FWY_Y, FWY_HW, RIVER, BRIDGES, SID
 import { W, CFG } from './state.js';
 import { clamp, R, rnd } from './util.js';
 import { GB } from './gb.js';
-import { VMODELS, rotorGeo, doorGeo, barrierGeo, unitBox } from './models.js';
+import { VMODELS, rotorGeo, doorGeo, barrierGeo, unitBox, turretGeo } from './models.js';
 import { buildPeople } from './people.js';
 export { GB };
 
@@ -688,6 +688,7 @@ export function buildDynamic(maxA, maxV) {
   RD.vm = {};
   for (const [k, M] of Object.entries(VMODELS)) RD.vm[k] = { paint: mk(M.P, M.cap), detail: mk(M.D, M.cap), cap: M.cap };
   RD.rotor = mk(rotorGeo(), 12);
+  RD.turret = mk(turretGeo(), 40);
   RD.doors = mk(doorGeo(), 600);
   RD.barm = {}; for (const t of ['saw', 'fence', 'jersey', 'wall']) RD.barm[t] = mk(barrierGeo(t), t === 'wall' ? 1400 : 700);
   RD.bdoor = mk(unitBox(), 4000);

@@ -2,6 +2,8 @@
 // crossfades between clips, and writes instance attributes for body + props.
 import { beginFurniture, endFurniture, drawInterior, pushOutFurniture, layout, putFurniture, findPath, clearLine } from './interiors.js';
 import { LOOT } from './unrest.js';
+import { GUNNER } from './humvee.js';
+import { CAR } from './cars.js';
 import { isMed, hospitalPrep, hospitalCiv, pickTurner } from './hospital.js';
 import { work, lendHand, helpStep, syncBarricade, drawWorkProps, dropJob } from './barricade.js';
 import * as THREE from 'three';
@@ -119,6 +121,7 @@ function choose(i, spd, lethal) {
   if (A.hitT[i] > 0) return ['hit', 0.45 - A.hitT[i]];
   if (A.reloadT[i] > 0) return rifle ? ['reloadR', 2.2 - A.reloadT[i]] : ['reloadP', 1.6 - A.reloadT[i]];
   if (A.batT[i] > 0) return ['baton', 0.7 - A.batT[i]];
+  if (GUNNER.has(i)) return A.fireT[i] > 0 ? ['fireR', 0.16 - A.fireT[i]] : ['aimR', null, 1];
   if (A.fireT[i] > 0) return rifle ? ['fireR', 0.16 - A.fireT[i]] : ['fireP', 0.24 - A.fireT[i]];
   const armed = rifle || (lethal && engaged);
   if (spd > 2.6 && !engaged) return ['run', null, spd / 3.8];
@@ -178,7 +181,7 @@ export function drawPeople(dt, vx0, vz0, vx1, vz1, dotMode) {
     const mg = 4;
     for (let i = 0; i < A.n; i++) {
       const s = A.st[i];
-      if (s === 0) { cur[i] = -1; continue; }
+      if (s === 0 || CAR.has(i)) { cur[i] = -1; continue; }
       if (lastSt[i] !== s) { if (s === ST.ZOMBIE && lastSt[i] === ST.CORPSE) {} lastSt[i] = s; }
       const x = A.x[i], z = A.z[i];
       if (x < vx0 - mg || x > vx1 + mg || z < vz0 - mg || z > vz1 + mg) { cur[i] = -1; continue; }
@@ -199,7 +202,7 @@ export function drawPeople(dt, vx0, vz0, vx1, vz1, dotMode) {
       c3[3] = blood;
       if (s === ST.CORPSE && A.burn[i]) { c0[0] = c0[1] = c0[2] = 0.06; c1[0] = c1[1] = c1[2] = 0.05; c2[0] = c2[1] = c2[2] = 0.08; c3[0] = c3[1] = c3[2] = 0.04; }
       const k = LODB.n++;
-      writeBody(k, x, z, A.h[i], Af, Bf, c0, c1, c2, c3);
+      writeBody(k, x, z, A.h[i], Af, Bf, c0, c1, c2, c3, GUNNER.has(i) ? 1.25 : 0);
       // props
       if (role === RO.CIV && s === ST.ALIVE && A.weap[i]) { const clip = clipName(i); if (clip.endsWith('P')) writeProp('pistol', k, Af, Bf, 1, 1, 1); }
       if (role === RO.COP) {
