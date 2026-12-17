@@ -169,6 +169,11 @@ function nearPed(x, z) {
 }
 
 // ---------------- helpers ----------------
+// something other than the infected hurt this person: remember what, so the story and dossier can say so
+export function hurt(i, how) {
+  if (A.role[i] !== RO.CIV || A.st[i] !== ST.ALIVE || A.pid[i] < 0) return;
+  lifeEv(A.pid[i], 'hurt', { how, x: A.x[i], z: A.z[i] });
+}
 export function say(i, t, dur = 2.2) { if (A.say[i] > 0) return; A.say[i] = dur; A.sayT[i] = t; }
 const COP_HOLD = ['Police! Stop right there!', 'Get on the ground!', 'Stay back!', 'Show me your hands!', 'Back up! Back up!', 'Sir, stop moving!'];
 const COP_LETHAL = ['Shots fired!', "He's not going down!", 'Drop him!', 'Keep firing!', 'Took three to the chest!'];
@@ -469,12 +474,12 @@ function shoot(i, t) {
     if (A.st[t] === ST.ZOMBIE) {
       if (Math.random() < hs * 0.5 / Math.sqrt(ZK)) { W.stats.headshots++; kill(t, 'headshot', true); if (Math.random() < 0.15) say(i, role === RO.SOLDIER ? 'Target down!' : 'Suspect down!'); }
       else { A.hp[t] -= (role === RO.SOLDIER ? 9 : role === RO.SWAT ? 7 : 5) * (A.weap[i] === 2 ? 1.2 : 1); A.stun[t] = Math.max(A.stun[t], 0.15); A.hitT[t] = 0.45; if (A.hp[t] <= 0) kill(t, 'shot'); }
-    } else if (A.st[t] === ST.ALIVE) { A.hp[t] -= 35; if (A.hp[t] <= 0) kill(t, 'collateral'); }
+    } else if (A.st[t] === ST.ALIVE) { A.hp[t] -= 35; hurt(t, 'shot'); if (A.hp[t] <= 0) kill(t, 'collateral'); }
   } else if (Math.random() < 0.1) {
     // stray round
     let victim = -1;
     grid.query(tx, tz, 3, (j) => { if (A.st[j] === ST.ALIVE && A.role[j] === RO.CIV) { victim = j; return true; } });
-    if (victim >= 0) { A.hp[victim] -= R(30, 70); fx_blood(A.x[victim], A.z[victim]); A.panic[victim] = 1; if (A.hp[victim] <= 0) kill(victim, 'collateral'); }
+    if (victim >= 0) { A.hp[victim] -= R(30, 70); fx_blood(A.x[victim], A.z[victim]); A.panic[victim] = 1; hurt(victim, 'stray'); if (A.hp[victim] <= 0) kill(victim, 'collateral'); }
   }
 }
 
@@ -1483,7 +1488,7 @@ export function wreck(v, burn = false) {
     if (v.kind === 'civ') for (let k = 0; k < v.occ; k++) {
       if ((v.flip || sp0 > 9) && Math.random() < 0.35) { trapped++; continue; }
       const i = spawnCiv(v.x + R(-2.5, 2.5), v.z + R(-2.5, 2.5), 1, v.pids && v.pids.length ? v.pids.pop() : -1);
-      if (i >= 0) { A.hp[i] = R(20, 90); if (Math.random() < 0.15) kill(i, 'crash', true); else if (A.hp[i] < 45) { A.mode[i] = MD.INJ; A.tm[i] = R(15, 45); } }
+      if (i >= 0) { A.hp[i] = R(20, 90); hurt(i, 'crash'); if (Math.random() < 0.15) kill(i, 'crash', true); else if (A.hp[i] < 45) { A.mode[i] = MD.INJ; A.tm[i] = R(15, 45); } }
     }
     v.trapped = trapped; v.occ = 0;
   }
@@ -1507,7 +1512,7 @@ function hitAgents(v) {
     // police and military drivers don't run down their own people: shove them aside
     if ((v.kind === 'unit' || v.armored) && s === ST.ALIVE && A.role[j] !== RO.CIV) { A.x[j] += rx * Math.sign(l || 1) * 1.2; A.z[j] += rz * Math.sign(l || 1) * 1.2; A.stagT[j] = 0.6; return; }
     const dmg = v.sp * (v.armored ? 14 : 8);
-    A.hp[j] -= dmg; A.stun[j] = 0.6; A.stagT[j] = 1.4;
+    A.hp[j] -= dmg; A.stun[j] = 0.6; A.stagT[j] = 1.4; hurt(j, 'car');
     sfx('thud', A.x[j], A.z[j], 0.8);
     A.x[j] += rx * Math.sign(l || 1) * 2 + fx * 1.5; A.z[j] += rz * Math.sign(l || 1) * 2 + fz * 1.5;
     fx_blood(A.x[j], A.z[j], 1.2); fx_spurt(A.x[j], A.z[j]);
@@ -1593,6 +1598,8 @@ export function updateVehicles(dt) {
   SOLID.clear();
   for (const v of V) {
     if (v.state === 'gone' || v.state === 'air' || v.kind === 'barrier' || v.sp > 1.5) continue;
+    // a car stopped in traffic (at a light, or waiting for someone to cross) isn't a wall: people walk round/past it as before
+    if (!(v.state === 'aband' || v.state === 'wreck' || v.state === 'static' || (v.kind === 'unit' && v.state === 'stop') || v.type === 'humvee')) continue;
     const r = Math.max(v.L, v.W) / 2 + 0.5;
     for (let cx = ((v.x - r) / 16) | 0; cx <= ((v.x + r) / 16) | 0; cx++) for (let cz = ((v.z - r) / 16) | 0; cz <= ((v.z + r) / 16) | 0; cz++) {
       const key = cx * 4096 + cz; let a = SOLID.get(key); if (!a) SOLID.set(key, a = []); a.push(v);
@@ -1915,7 +1922,7 @@ export function explode(x, z, p, cause = 'gas') {
     const wasCiv = s === ST.ALIVE && A.role[j] === RO.CIV;
     if (d < r1) { kill(j, 'explosion', true); A.burn[j] = 1; if (wasCiv && (cause === 'air' || cause === 'tank' || cause === 'demo')) W.stats.collateral++; }
     else {
-      A.hp[j] -= (1 - d / r2) * 80; A.stun[j] = 0.5; A.stagT[j] = 1.3;
+      A.hp[j] -= (1 - d / r2) * 80; A.stun[j] = 0.5; A.stagT[j] = 1.3; hurt(j, 'blast');
       const k = (r2 - d) / r2 * 3; A.x[j] += ((A.x[j] - x) / (d || 1)) * k; A.z[j] += ((A.z[j] - z) / (d || 1)) * k;
       if (A.hp[j] <= 0) { kill(j, s === ST.ZOMBIE ? 'shot' : (cause === 'air' || cause === 'tank' ? 'collateral' : 'blast')); }
       else if (s === ST.ALIVE && A.role[j] === RO.CIV) { A.panic[j] = 1; startFlee(j, x, z); }

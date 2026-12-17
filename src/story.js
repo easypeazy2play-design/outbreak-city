@@ -84,6 +84,12 @@ export function digest(p) {
         p.bitClock = clockStr(); p.bitWhere = place(e.x, e.z);
         break;
       }
+      case 'hurt': {
+        const t = { stray: 'Hit by a stray bullet', shot: 'Shot by police who mistook them for an attacker', car: 'Clipped by a panicking driver', blast: 'Thrown by an explosion', crash: 'Hurt in a car crash', heat: 'Collapsed from the heat', robbed: 'Robbed at gunpoint' }[e.how] || 'Hurt';
+        log(p, `${t} ${spot(p, e.x, e.z)}.`, e.how !== 'robbed');
+        p.hurtHow = e.how;
+        break;
+      }
       case 'bit': if (p.turnedAt || p.preZombie) { p.zBit = (p.zBit || 0) + 1; if (p.zBit === 1 || p.zBit % 5 === 0) log(p, p.zBit === 1 ? `Caught someone ${spot(p, e.x, e.z)}.` : `${p.zBit} people bitten now.`); } break;
       case 'turned': log(p, `Turned ${spot(p, e.x, e.z)}.${p.bitClock ? ` Bitten at ${p.bitClock}.` : ''}`, true); p.turnClock = clockStr(); p.turnWhere = place(e.x, e.z); break;
       case 'died': {

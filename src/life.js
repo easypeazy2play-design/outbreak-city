@@ -171,7 +171,7 @@ export function statusOf(p, loc) {
     if (A.entT[i] > 0) return { code: 'GOING INSIDE' };
     if (A.role[i] !== RO.CIV) return { code: 'ON DUTY' };
     const m = A.mode[i];
-    if (m === MD.INJ) return { code: 'INJURED' };
+    if (m === MD.INJ) return { code: 'INJURED', detail: { stray: 'stray bullet', shot: 'gunshot', car: 'hit by a car', blast: 'explosion', crash: 'car crash', heat: 'heatstroke', robbed: 'robbed' }[p.hurtHow] || (A.hp[i] < 40 ? 'hurt fleeing' : undefined) };
     if (CAR.has(i)) return { code: 'HIDING', detail: 'locked in a car' };
     if (m === MD.HIDE) return { code: 'HIDING' };
     if (m === MD.EVAC || m === MD.BOARD) return { code: 'EVACUATING' };

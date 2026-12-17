@@ -1,7 +1,7 @@
 // Weather: rain (the infected hear half as far, everything darker and wet), fog (they - and everyone else - see
 // much less), heat (water runs out, fires spread, people collapse running). Random through the day, or fixed in Settings.
 import { W, CFG } from './state.js';
-import { A, ST, RO, MD } from './sim.js';
+import { A, ST, RO, MD, hurt } from './sim.js';
 import { R, pick } from './util.js';
 import { radio } from './response.js';
 
@@ -60,7 +60,7 @@ export function updateWeather(dt) {
       for (let n = 0; n < 40; n++) {
         const i = (Math.random() * A.n) | 0;
         if (A.st[i] !== ST.ALIVE || A.role[i] !== RO.CIV || A.mode[i] !== MD.FLEE) continue;
-        if (Math.random() < 0.004 * W.heatK) { A.mode[i] = MD.INJ; A.tm[i] = R(20, 60); }
+        if (Math.random() < 0.004 * W.heatK) { A.mode[i] = MD.INJ; A.tm[i] = R(20, 60); hurt(i, 'heat'); }
       }
     }
   }

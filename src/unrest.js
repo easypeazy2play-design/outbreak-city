@@ -7,7 +7,7 @@
 //    with them, and the soldiers roll their own dice: hold, warning shots, fire into the crowd, or desert.
 import { C } from './city.js';
 import { W, CFG, addNoise, addEvent } from './state.js';
-import { A, ST, RO, MD, grid, kill, startFlee, say, zombiesNear, startEnter, civOut, breakDoor, customField, FIELD, V, spawnCiv } from './sim.js';
+import { A, ST, RO, MD, grid, kill, startFlee, say, zombiesNear, startEnter, civOut, breakDoor, customField, FIELD, V, spawnCiv, hurt } from './sim.js';
 const spawnCivAt = (x, z) => spawnCiv(x, z, 0.8);
 import { pedField, nearestPed, locName } from './city.js';
 import { radio } from './response.js';
@@ -42,7 +42,7 @@ function shoot(i, j, p) {
   fx_tracer(A.x[i], A.z[i], tx, tz, 1, 0.8, 0.45); sfx('pistol', A.x[i], A.z[i], 0.8);
   addNoise(A.x[i], A.z[i], 110, 2, 1);
   A.h[i] = Math.atan2(A.x[j] - A.x[i], A.z[j] - A.z[i]); A.fireT[i] = 0.24;
-  if (hit) { fx_blood(A.x[j], A.z[j], 1); kill(j, A.st[j] === ST.ZOMBIE ? 'shot' : 'shot by raiders'); }
+  if (hit) { fx_blood(A.x[j], A.z[j], 1); kill(j, A.st[j] === ST.ZOMBIE ? 'shot' : 'shot by raiders'); } else hurt(j, 'robbed');
 }
 
 // ---------- crews ----------
@@ -381,7 +381,7 @@ export function updateUnrest(dt) {
         } else if (Math.random() < st * 0.03) {
           // someone gets the door open (or they finally kick free) and crawls out
           const j = spawnCivAt(v.x + R(-2, 2), v.z + R(-2, 2));
-          if (j >= 0) { A.hp[j] = R(15, 45); A.mode[j] = MD.INJ; A.tm[j] = R(10, 30); }
+          if (j >= 0) { A.hp[j] = R(15, 45); A.mode[j] = MD.INJ; A.tm[j] = R(10, 30); hurt(j, 'crash'); }
           v.trapped--;
         }
       }
