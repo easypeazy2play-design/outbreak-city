@@ -12,6 +12,8 @@ import { RAID } from './unrest.js';
 import { fx_tracer, fx_spurt, fx_blood } from './render.js';
 import { sfx } from './audio.js';
 import { R, RI, clamp, pick } from './util.js';
+import { AI, aiActive, enqueue, chat, parseJSON, SYS_PERSON } from './ai.js';
+import { PHASES } from './state.js';
 import { log as slog, digest, observe, bonds, bondWith, addBond, trust, relName, bondTruth, grow } from './story.js';
 
 const ROLE_ID = (role) => (role === RO.COP ? 1 : role === RO.SWAT ? 2 : role === RO.SOLDIER ? 3 : 0);
@@ -382,6 +384,7 @@ export function think(p, dt) {
   if (committed && !urgent && !knock && !famSeen) { if (i >= 0) A.lock[i] = m.commitT - W.t; return; }
   const c = rollDice(p, ctx);
   if (!c) return;
+  aiAsk(p, i, inB, ctx);
   const changed = c.key !== m.lastLogged || W.t - (m.lastLogT || -99) > 90;
   act(p, i, inB, c);
   if (changed && p.verbose && ctx.o.length > 1 && !(c.key === 'CARRY' && m.lastLogged === undefined)) {
@@ -395,10 +398,64 @@ export function think(p, dt) {
   if (c.key === 'CALL' && m.callRes && p.verbose && changed) {} // already appended
 }
 
+// ---------- an AI model making the call (optional; the dice decision stands until it answers) ----------
+const ROLEW = ['civilian', 'police officer', 'SWAT officer', 'soldier (National Guard)'];
+function describe(p, i, inB, ctx, opts) {
+  const id = p.id, s = p.st, m = mind(p);
+  const lines = [];
+  lines.push(`${id.name}, ${id.age}, ${id.job || 'no job'}. ${ROLEW[id.role] || 'civilian'}. Traits: ${(id.traits || []).join(', ') || 'none'}.`);
+  lines.push(`Nerve ${s.nerve}/10, fitness ${s.fitness}/10, empathy ${s.empathy}/10, skill ${s.skill}/10.`);
+  lines.push(`Time ${Math.floor(W.clock / 3600)}:${String(Math.floor(W.clock / 60) % 60).padStart(2, '0')}${W.night > 0.5 ? ' (night)' : ''}. City status: ${PHASES[W.phase].name} — ${PHASES[W.phase].sub}.`);
+  if (i >= 0) {
+    const sn = ctx.sn || {};
+    lines.push(`On the street near ${locName(A.x[i], A.z[i])}. Health ${Math.round(A.hp[i])}%.${A.bite[i] > 0 ? ' BITTEN (feels feverish).' : ''}`);
+    lines.push(`Infected within 28 m: ${sn.zN || 0}${sn.zN ? `, nearest ${Math.round(sn.zd)} m` : ''}.${sn.attack >= 0 ? ' Someone nearby is being attacked.' : ''}${sn.hurt >= 0 ? ' An injured person is close by.' : ''}${sn.loud > 0.3 ? ' Gunfire/screaming close.' : ''}`);
+  } else if (inB >= 0) {
+    const b = C.buildings[inB];
+    lines.push(`Inside ${b.name || 'a building'} near ${locName(b.door.x, b.door.z)} with about ${Math.max(0, (b.occ | 0) - 1)} others. Barricade ${Math.round(b.barr * 100)}%.${b.inf > 0 ? ` ${b.inf} INFECTED ARE INSIDE.` : ''}${b.bang > 0 ? ' Something is pounding on the door.' : ''}`);
+  }
+  lines.push(`Fear ${Math.round(ctx.fear * 100)}%. Food/water ${Math.round(m.sup * 100)}%.${m.choice ? ` Current plan: ${LABEL[m.choice].toLowerCase()}.` : ''}`);
+  const mx = Math.max(...opts.map((q) => q.score)); let sum = 0; const w = opts.map((q) => { const e = Math.exp((q.score - mx) / 1.15); sum += e; return e; });
+  lines.push('Options (KEY: what it means — how likely this person would be to do it):');
+  opts.forEach((q, k) => lines.push(`${q.key}: ${LABEL[q.key].toLowerCase()} — ${Math.round((w[k] / sum) * 100)}%`));
+  return lines.join('\n');
+}
+const AIP = [0, 0, 0]; // pending requests: civilians, responders, followed
+function aiAsk(p, i, inB, ctx) {
+  if (!aiActive()) return;
+  try { aiAsk2(p, i, inB, ctx); } catch (e) { mind(p).aiPending = false; }
+}
+function aiAsk2(p, i, inB, ctx) {
+  const m = mind(p);
+  if (m.aiPending || W.t - (m.aiT || -99) < 8) return;
+  const follow = p.pid === W.followPid, resp = i >= 0 && A.role[i] !== RO.CIV;
+  if (follow ? !AI.follow : resp ? !AI.cops : !AI.civs) return;
+  const cat = follow ? 2 : resp ? 1 : 0;
+  if (AIP[cat] >= [8, 5, 1][cat]) return;
+  const opts = ctx.o.filter((q) => isFinite(q.score));
+  if (opts.length < 2) return;
+  const text = describe(p, i, inB, ctx, opts), asked = W.t;
+  m.aiPending = true; m.aiT = W.t; AIP[cat]++;
+  const ok = enqueue(follow ? 3 : resp ? 2 : 1, 'p' + p.pid, async () => {
+    let r = null;
+    try { r = parseJSON(await chat(SYS_PERSON, text, 160)); } finally { m.aiPending = false; AIP[cat] = Math.max(0, AIP[cat] - 1); }
+    if (!r || !r.choice || W.t - asked > 30 || p.diedAt || p.turnedAt || p.gone) return;
+    const q = opts.find((o) => o.key === String(r.choice).toUpperCase().trim()); if (!q) return;
+    const i2 = slotOf(p.pid, A), inB2 = i2 < 0 ? insideOf(p.pid) : -1;
+    if (i2 >= 0 && A.st[i2] !== ST.ALIVE) return;
+    if (q.key !== m.choice) act(p, i2, inB2, q);
+    m.pick = q; m.aiChoice = q.key;
+    if (r.say && i2 >= 0) say(i2, String(r.say).slice(0, 90), 2.8);
+    if (p.verbose && (r.thought || q.key !== m.lastLogged)) { logLine(p, `[AI] ${r.thought ? `“${String(r.thought).slice(0, 140)}” ` : ''}→ ${LABEL[q.key].toLowerCase()}.`, q.key !== m.lastLogged); m.lastLogged = q.key; m.lastLogT = W.t; }
+  }, () => { m.aiPending = false; AIP[cat] = Math.max(0, AIP[cat] - 1); });
+  if (!ok) { m.aiPending = false; AIP[cat]--; }
+}
+
 // who gets a brain: followed/featured people, and whoever is near the camera when zoomed in
 let nearT = 0;
 export function updateBrains(dt, camView, followPid, featured) {
   if (W.paused || dt <= 0) return;
+  W.followPid = followPid;
   nearT -= dt;
   if (nearT <= 0) {
     nearT = 1.5;

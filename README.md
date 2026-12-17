@@ -32,6 +32,12 @@ Three.js, the character animations and all sound effects are built in — no dow
 - **Fatigue**: shooting, running, shield work and taking hits wear officers out. Tired officers aim worse, fire and reload slower, and move slower. Seeing a partner go down shakes them. They recover when nothing is close.
 - **Hiding in cars**: people running for their lives jump into empty cars and lock the doors. The infected surround the car, smash the windows and drag people out. People inside wait, drive off if the car still runs, or run for it, and climb out once it's quiet or help arrives.
 
+## AI characters (optional, off by default)
+
+Click **AI** in the toolbar to let a language model run people: the person you follow, civilians and police/soldiers near the camera, an incident commander (sends units, rules of engagement, evacuation, airstrikes), and extra radio/news lines. Presets: Gemini, Claude, ChatGPT, Grok, Groq, or any OpenAI-compatible server (Ollama, LM Studio). The model only picks from moves the simulation already offers each person; if it is slow, fails, or hits the per-minute cap, people fall back to the normal dice. AI lines are marked `[AI]`.
+
+Your API key is stored only in your browser's localStorage. It is never written into the game file or this repo. Paid providers charge per request; set a low requests-per-minute cap. Ollama needs `OLLAMA_ORIGINS=*` so the browser can reach it.
+
 ## Controls
 | Key | Action |
 |---|---|

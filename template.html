@@ -74,6 +74,9 @@
   .panel p { font-size: 13px; color: #cfd4da; line-height: 1.5; margin: 6px 0; }
   .srow { display: grid; grid-template-columns: 1fr 150px 50px; align-items: center; gap: 8px; font-size: 13px; padding: 4px 0; }
   .srow em { font-style: normal; color: var(--dim); font-size: 12px; text-align: right; }
+  .ai input[type=text], .ai input[type=password], .ai select { width: 100%; background: #222; color: #eee; border: 1px solid #444; border-radius: 4px; padding: 4px; box-sizing: border-box; }
+  .ai .r { display: grid; grid-template-columns: 120px 1fr; gap: 8px; align-items: center; font-size: 13px; padding: 3px 0; }
+  .ai .ck { font-size: 13px; display: block; padding: 2px 0; }
   .srow select { background: #222; color: #eee; border: 1px solid #444; border-radius: 4px; padding: 3px; }
   .prow { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
   kbd { background: #333; border-radius: 3px; padding: 1px 5px; font-size: 12px; }
@@ -167,6 +170,7 @@
 <div id="tl" class="glass">
   <button id="menuBtn">Menu</button>
   <button id="setBtn">Settings</button>
+  <button id="aiBtn" title="Let an AI model run characters (off by default)">AI</button>
   <div class="dd"><button id="spawnBtn">Spawn ▾</button><div id="spawnMenu" class="menu glass"></div></div>
   <div class="dd"><button id="respBtn">Response level ▾</button><div id="respMenu" class="menu glass"></div></div>
   <button id="dirBtn" title="Director camera follows the action (F)">Director cam</button>
@@ -220,6 +224,13 @@
   <p style="color:#9aa3ad">Changes apply live. Settings marked * take effect when the city restarts.</p>
   <div id="setBody"></div>
   <div class="prow"><button id="applyRestart">Restart with these settings</button><button class="closeP">Close</button></div>
+</div>
+<div id="aiPanel" class="panel glass">
+  <h2>AI characters <span style="font-size:12px;color:#9aa3ad">(optional, off by default)</span></h2>
+  <p style="color:#9aa3ad;font-size:12px">An AI model makes decisions for people near your camera, picking only from the moves the simulation already offers them. If it is slow, fails, or hits your per-minute limit, people go back to normal dice. Your key is saved only in this browser, never in the game file. Each request costs a little on paid providers.</p>
+  <div id="aiBody"></div>
+  <div id="aiStat" style="font-size:12px;color:#9aa3ad;margin-top:8px"></div>
+  <div class="prow"><button id="aiTest">Test connection</button><button class="closeP">Close</button></div>
 </div>
 <div id="report" class="panel glass">
   <h2 id="repTitle"></h2>
