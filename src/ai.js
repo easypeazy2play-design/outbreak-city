@@ -23,7 +23,7 @@ const DEF = { on: false, provider: 'groq', url: PRESETS.groq.url, model: PRESETS
 export const AI = { ...DEF };
 try { Object.assign(AI, JSON.parse(localStorage.getItem('oc_ai') || '{}')); } catch (e) { /* storage blocked */ }
 export function saveAI() { try { localStorage.setItem('oc_ai', JSON.stringify(AI)); } catch (e) { /* ignore */ } }
-export const STAT = { sent: 0, ok: 0, err: 0, lastErr: '', lastMs: 0, queued: 0 };
+export const STAT = { game: 0, sent: 0, ok: 0, err: 0, lastErr: '', lastMs: 0, queued: 0 };
 
 // ---------- transport ----------
 let stamps = [], inflight = 0, fails = 0, holdUntil = 0;
@@ -43,33 +43,42 @@ export function pumpAI() {
   while (queue.length && canSend()) {
     queue.sort((a, b) => b.pri - a.pri);
     const q = queue.shift();
-    stamps.push(performance.now()); inflight++; STAT.sent++;
+    stamps.push(performance.now()); inflight++; STAT.game++;
     q.run().finally(() => { inflight--; });
   }
 }
+async function readJ(res) { try { return await res.json(); } catch (e) { return {}; } }
+function httpErr(res, j) {
+  const e = j && (Array.isArray(j) ? j[0] && j[0].error : j.error);
+  const msg = e ? (typeof e === 'string' ? e : e.message || '') : '';
+  const hint = res.status === 404 ? 'model name or URL not found — try Load models' : res.status === 401 || res.status === 403 ? 'key rejected' : res.status === 429 ? 'rate limit / quota — lower requests per minute' : '';
+  return `HTTP ${res.status}${hint ? ' (' + hint + ')' : ''}${msg ? ': ' + String(msg).slice(0, 100) : ''}`;
+}
+export const LAST = { who: '' };
 export async function chat(system, user, maxTokens = 220) {
   const P = PRESETS[AI.provider] || PRESETS.custom, kind = P.kind;
-  const t0 = performance.now();
+  STAT.sent++;
+  const t0 = performance.now(); LAST.who = system.slice(0, 40);
   const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 20000);
   try {
     let res, text;
     if (kind === 'anthropic') {
       res = await fetch(AI.url, { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', 'x-api-key': AI.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
         body: JSON.stringify({ model: AI.model, max_tokens: maxTokens, system, messages: [{ role: 'user', content: user }] }) });
-      const j = await res.json(); if (!res.ok) throw new Error((j.error && j.error.message) || res.status);
+      const j = await readJ(res); if (!res.ok) throw new Error(httpErr(res, j));
       text = (j.content || []).map((c) => c.text || '').join('');
     } else {
       const h = { 'content-type': 'application/json' }; if (AI.key) h.authorization = 'Bearer ' + AI.key;
       res = await fetch(AI.url, { method: 'POST', signal: ctl.signal, headers: h,
         body: JSON.stringify({ model: AI.model, max_tokens: maxTokens, temperature: 0.9, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) });
-      const j = await res.json(); if (!res.ok) throw new Error((j.error && (j.error.message || j.error)) || res.status);
+      const j = await readJ(res); if (!res.ok) throw new Error(httpErr(res, j));
       text = j.choices && j.choices[0] && j.choices[0].message ? j.choices[0].message.content || '' : '';
     }
     fails = 0; STAT.ok++; STAT.lastMs = Math.round(performance.now() - t0);
     return text;
   } catch (e) {
     if (++fails >= 4) { holdUntil = performance.now() + 30000; fails = 0; } // a bad key or an outage: back off
-    STAT.err++; STAT.lastErr = String(e.message || e).slice(0, 140);
+    STAT.err++; STAT.lastErr = (e.name === 'AbortError' ? 'timed out after 20 s' : String(e.message || e)).slice(0, 160);
     return null;
   } finally { clearTimeout(to); }
 }
@@ -85,11 +94,11 @@ export async function listModels() {
   try {
     if (P.kind === 'anthropic') {
       const r = await fetch('https://api.anthropic.com/v1/models', { headers: { 'x-api-key': AI.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' } });
-      const j = await r.json(); return (j.data || []).map((m) => m.id);
+      const j = await readJ(r); if (!r.ok) { STAT.lastErr = 'models list: ' + httpErr(r, j); return []; } return (j.data || []).map((m) => m.id);
     }
     const u = AI.url.replace(/\/chat\/completions\/?$/, '/models');
     const h = {}; if (AI.key) h.authorization = 'Bearer ' + AI.key;
-    const r = await fetch(u, { headers: h }); const j = await r.json();
+    const r = await fetch(u, { headers: h }); const j = await readJ(r); if (!r.ok) { STAT.lastErr = 'models list: ' + httpErr(r, j); return []; }
     return (j.data || j.models || []).map((m) => (m.id || m.name || '').replace(/^models\//, '')).filter(Boolean);
   } catch (e) { STAT.lastErr = String(e.message || e); return []; }
 }

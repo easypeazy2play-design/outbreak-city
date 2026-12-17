@@ -1,5 +1,6 @@
 // The AI characters panel.
 import { AI, PRESETS, STAT, saveAI, chat, listModels, parseJSON } from './ai.js';
+import { W } from './state.js';
 const $ = (id) => document.getElementById(id);
 
 function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
@@ -40,13 +41,17 @@ export function fillAI() {
 export function showStat() {
   const el = $('aiStat'); if (!el || $('aiPanel').style.display !== 'block') return;
   if (el.dataset.msg && performance.now() < +el.dataset.until) return;
-  el.textContent = `Requests ${STAT.sent} · answered ${STAT.ok} · failed ${STAT.err} · waiting ${STAT.queued}${STAT.lastMs ? ` · last ${STAT.lastMs} ms` : ''}${STAT.lastErr ? ` · last error: ${STAT.lastErr}` : ''}`;
+  let why = '';
+  if (AI.on && STAT.game === 0) why = W.phase < 1 && !AI.follow && !AI.civs && !AI.cops ? 'Nothing sent yet: the commander and radio start once the first incident is reported.' : 'Nothing sent yet: zoom the camera in close to people, or follow someone. The commander and radio start once the first incident is reported.';
+  if (!AI.on) why = 'AI is off.';
+  el.textContent = (why ? why + ' ' : '') + `Requests ${STAT.sent} (from the game ${STAT.game}) · answered ${STAT.ok} · failed ${STAT.err} · waiting ${STAT.queued}${STAT.lastMs ? ` · last ${STAT.lastMs} ms` : ''}${STAT.lastErr ? ` · last error: ${STAT.lastErr}` : ''}`;
 }
 export function initAIUI(closePanels) {
   $('aiBtn').onclick = () => { closePanels(); fillAI(); $('aiPanel').style.display = 'block'; };
   $('aiTest').onclick = async () => {
     const el = $('aiStat'); el.dataset.msg = 1; el.dataset.until = performance.now() + 8000; el.textContent = 'Testing...';
     const t = await chat('Reply with JSON only.', 'Reply exactly: {"ok":true}', 30);
+    STAT.testErr = !t;
     el.textContent = parseJSON(t) ? `Works. (${STAT.lastMs} ms)` : t ? 'Connected, but the reply was not JSON: ' + t.slice(0, 80) : 'Failed: ' + STAT.lastErr;
   };
   window.__AISTAT = STAT;
