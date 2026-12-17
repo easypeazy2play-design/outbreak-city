@@ -6,8 +6,9 @@ import { locName } from './city.js';
 import { UNITS, sendUnit, airstrike, setPhase, radio } from './response.js';
 import { AI, aiActive, enqueue, chat, parseJSON, SYS_CMD, SYS_RADIO } from './ai.js';
 
-let cmdT = 30, radT = 25, spots = [];
-export function resetAICmd() { cmdT = 30; radT = 25; spots = []; }
+let cmdT = 15, radT = 25, spots = [];
+const SENT = new Set(); const MAXSENT = 6; // units the AI commander has sent; the city doesn't have endless trucks
+export function resetAICmd() { SENT.clear(); cmdT = 15; radT = 25; spots = []; }
 
 // the worst places right now: infected counted on a 60 m grid
 function hotSpots() {
@@ -24,9 +25,12 @@ function picture() {
     `Living ${living}, infected ${S.zombies}, officers down ${W.stats.copsDown}, bitten officers ${W.stats.copsBitten}.`,
     `Lethal force authorized: ${W.lethal ? 'yes' : 'no'}. Evacuation ordered: ${W.evacOn ? 'yes' : 'no'}. Military airstrikes allowed: ${CFG.airstrikes && W.phase >= 4 ? 'yes' : 'no'}.`,
     `Units: ${u.length ? u.join('; ') : 'none'}.`,
+    `Units you have dispatched that are still out: ${aiOut()}/${MAXSENT} (no more available beyond that). Spots that already have a unit within 80 m are covered.`,
     `Hot spots (id: what callers report): ${spots.map((s) => `${s.id}: ${s.n} attackers near ${s.name}`).join('; ') || 'none yet'}.`,
   ].join('\n');
 }
+function aiOut() { for (const u of [...SENT]) if (u.dead || !UNITS.includes(u)) SENT.delete(u); return SENT.size; }
+function covered(s) { return UNITS.some((u) => !u.dead && Math.hypot(u.ax - s.x, u.az - s.z) < 80); }
 function spot(id) { return spots.find((s) => s.id === String(id).toUpperCase()); }
 
 export function updateAICmd(dt) {
@@ -34,17 +38,18 @@ export function updateAICmd(dt) {
   if (AI.commander && W.phase >= 1) {
     cmdT -= dt;
     if (cmdT <= 0) {
-      cmdT = 45;
+      cmdT = 15;
       const text = picture();
       enqueue(2.5, 'cmd', async () => {
         const r = parseJSON(await chat(SYS_CMD, text, 260));
         if (!r) return;
         let sends = 0;
         for (const o of (r.orders || []).slice(0, 3)) {
-          if (o.do === 'send' && sends < 2) {
+          if (o.do === 'send' && sends < 1) {
             const s = spot(o.at), t = ['patrol', 'swat', 'heavy', 'guard', 'mech'].includes(o.unit) ? o.unit : null;
             if (!s || !t || ((t === 'guard' || t === 'mech') && W.phase < 3)) continue;
-            sendUnit(t, s.x, s.z, 0); sends++;
+            if (aiOut() >= MAXSENT || covered(s)) continue;
+            SENT.add(sendUnit(t, s.x, s.z, 0)); sends++;
           } else if (o.do === 'roe' && CFG.roe === 'auto') {
             W.lethal = o.value === 'lethal' || (W.lethal && W.phase >= 3);
           } else if (o.do === 'evac' && W.phase === 3) {

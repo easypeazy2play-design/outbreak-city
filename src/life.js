@@ -10,6 +10,7 @@ import { RD } from './render.js';
 import { P, track, ident, slotOf, insideOf, household, contacts, where } from './persons.js';
 import { fmtClock } from './util.js';
 import { mind, LABEL } from './brain.js';
+import { AI, aiActive } from './ai.js';
 import { thought, bonds as storyBonds, relWord, bondTruth, clockStr } from './story.js';
 import { zgrid } from './sim.js';
 
@@ -237,6 +238,22 @@ function tagText(p, st) {
   return `${nm} · ${st.code} ${t}${bite}`;
 }
 
+// what the AI model is thinking for this person (only when AI characters are on)
+function aiBox(p, st) {
+  if (!aiActive() || st.code === 'ZOMBIE' || st.code === 'DEAD') return '';
+  const isResp = p.id.role > 0;
+  if (!(L.sel === p.pid ? AI.follow : isResp ? AI.cops : AI.civs)) return '';
+  const m = p.mind; if (!m) return '';
+  const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  let body;
+  if (m.aiAt !== undefined) {
+    const ago = Math.max(0, Math.round(W.t - m.aiAt));
+    body = `${m.aiThought ? `<div class="aith">“${esc(m.aiThought)}”</div>` : ''}${m.aiSay ? `<div class="aisay">Says: “${esc(m.aiSay)}”</div>` : ''}<div class="aich">Chose: <b>${LABEL[m.aiChoice] || m.aiChoice}</b> · ${ago}s ago</div>`;
+  } else body = '<div class="aich">Waiting for the first answer…</div>';
+  const status = m.aiPending ? '<span class="aiw">thinking…</span>' : m.aiNote ? `<span class="aiw">${m.aiNote}</span>` : '';
+  return `<div class="daibox"><div class="aihd">AI MIND ${status}</div>${body}</div>`;
+}
+
 // ---------- dossier ----------
 function bar(label, v0, v) {
   const d = v - v0, ds = d > 0 ? `<i class="up">+${d}</i>` : d < 0 ? `<i class="dn">${d}</i>` : '';
@@ -413,6 +430,7 @@ export function renderDossier(force) {
     <div class="drow">${badge}<span class="dwhere">${where2}</span></div>
     ${st.code === 'BITTEN' && st.hidden ? '<div class="dwarn">Hiding the bite. Nobody else knows.</div>' : ''}
     ${(() => { const th = thought(p, st); return th ? `<div class="dthought">“${th}”</div>` : ''; })()}
+    ${aiBox(p, st)}
     <div class="dbody">
       <div class="dsec">Profile</div>
       <div class="dkv"><span>Home</span><b>${bname(id.home)}</b></div>

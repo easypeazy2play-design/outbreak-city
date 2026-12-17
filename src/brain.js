@@ -439,14 +439,15 @@ function aiAsk2(p, i, inB, ctx) {
   const ok = enqueue(follow ? 3 : resp ? 2 : 1, 'p' + p.pid, async () => {
     let r = null;
     try { r = parseJSON(await chat(SYS_PERSON, text, 160)); } finally { m.aiPending = false; AIP[cat] = Math.max(0, AIP[cat] - 1); }
+    if (follow) { m.aiNote = r ? null : 'no answer (using dice)'; }
     if (!r || !r.choice || W.t - asked > 30 || p.diedAt || p.turnedAt || p.gone) return;
     const q = opts.find((o) => o.key === String(r.choice).toUpperCase().trim()); if (!q) return;
     const i2 = slotOf(p.pid, A), inB2 = i2 < 0 ? insideOf(p.pid) : -1;
     if (i2 >= 0 && A.st[i2] !== ST.ALIVE) return;
     if (q.key !== m.choice) act(p, i2, inB2, q);
-    m.pick = q; m.aiChoice = q.key;
+    m.pick = q; m.aiChoice = q.key; m.aiThought = r.thought ? String(r.thought).slice(0, 160) : ''; m.aiSay = r.say ? String(r.say).slice(0, 90) : ''; m.aiAt = W.t; m.aiNote = null;
     if (r.say && i2 >= 0) say(i2, String(r.say).slice(0, 90), 2.8);
-    if (p.verbose && (r.thought || q.key !== m.lastLogged)) { logLine(p, `[AI] ${r.thought ? `“${String(r.thought).slice(0, 140)}” ` : ''}→ ${LABEL[q.key].toLowerCase()}.`, q.key !== m.lastLogged); m.lastLogged = q.key; m.lastLogT = W.t; }
+    if ((p.verbose || follow) && (r.thought || q.key !== m.lastLogged)) { logLine(p, `[AI] ${r.thought ? `“${String(r.thought).slice(0, 140)}” ` : ''}→ ${LABEL[q.key].toLowerCase()}.`, q.key !== m.lastLogged); m.lastLogged = q.key; m.lastLogT = W.t; }
   }, () => { m.aiPending = false; AIP[cat] = Math.max(0, AIP[cat] - 1); });
   if (!ok) { m.aiPending = false; AIP[cat]--; }
 }

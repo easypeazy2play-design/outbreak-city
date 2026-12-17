@@ -114,7 +114,7 @@ export const SYS_PERSON = 'You decide what ONE person does next in a grim, reali
 export const SYS_CMD = 'You are the incident commander for the San Aurelio police and military response during an outbreak in a fictional Los Angeles-like city. ' +
   'Early on you believe it is rioting. Be realistic and decisive; resources are limited. Reply with JSON only: ' +
   '{"orders":[{"do":"send","unit":"patrol|swat|heavy|guard|mech","at":"S1"},{"do":"roe","value":"hold|lethal"},{"do":"evac"},{"do":"airstrike","at":"S2"}],"radio":"one short order you broadcast"}. ' +
-  'Use at most 3 orders. Only use spot ids from the list. Airstrikes only if the military is authorized.';
+  'Use at most 3 orders and at most 1 send. Do not send to covered spots or beyond your unit limit; keep units in reserve. Only use spot ids from the list. Airstrikes only if the military is authorized.';
 
 export const SYS_RADIO = 'You write short, realistic, grim radio traffic and TV news ticker lines for a zombie outbreak simulation in San Aurelio, a fictional Los Angeles-like city. ' +
   'Base everything strictly on the facts given; never invent outcomes. Early on, people think it is a riot. Reply with JSON only: ' +
