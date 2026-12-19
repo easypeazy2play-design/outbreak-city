@@ -50,6 +50,7 @@ function trT(arr, o, x, y, z, yaw, pitch, roll) {
 
 function hash(a) { a = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b); a ^= a >>> 13; a = Math.imul(a, 0xc2b2ae35); a ^= a >>> 16; return (a >>> 0) / 4294967296; }
 
+let BEAM = null, beamSeen = null, beamFrame = 0, beamLast = 0, beamDt = 0.016;
 export function draw(dt, vx0, vz0, vx1, vz1) {
   const dotMode = W.camH > 430;
   const m = 6;
@@ -207,6 +208,8 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
     // weapon lights on every officer and soldier; the odd phone torch among civilians
     if (W.camH < 320) {
       let nc = 0;
+      const now = performance.now(); beamDt = Math.min(0.1, (now - beamLast) / 1000); beamLast = now; beamFrame++;
+      if (!BEAM || BEAM.length < A.x.length) { BEAM = new Float32Array(A.x.length); beamSeen = new Int32Array(A.x.length).fill(-9); }
       for (let i = 0; i < A.n && nc < 260; i++) {
         if (A.st[i] !== ST.ALIVE) continue;
         const x = A.x[i], z = A.z[i];
@@ -214,8 +217,11 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
         const cop = A.role[i] !== RO.CIV;
         if (!cop && !(A.mode[i] === MD.FLEE || A.mode[i] === MD.WATCH) || !cop && (i % 9) !== 0) continue;
         if (A.bar[i] >= 0) continue;
-        // the beam sweeps a little as they move and look around
-        const h = A.h[i] + Math.sin(W.t * (cop ? 1.3 : 2.1) + i) * (cop ? 0.18 : 0.35);
+        // the beam follows where they point, smoothed (a trained grip is steady), with only a slow drift
+        let d = A.h[i] - BEAM[i]; d = Math.atan2(Math.sin(d), Math.cos(d));
+        BEAM[i] = Math.abs(d) > 2.5 || beamSeen[i] !== beamFrame - 1 ? A.h[i] : BEAM[i] + d * Math.min(1, beamDt * (cop ? 3 : 4));
+        beamSeen[i] = beamFrame;
+        const h = BEAM[i] + Math.sin(W.t * (cop ? 0.35 : 0.9) + i) * (cop ? 0.035 : 0.12);
         const len = cop ? 10 : 5, wid = cop ? 4.2 : 2.6, fx = Math.sin(h), fz = Math.cos(h);
         cones.add(x + fx * (len / 2 + 0.4), 0.14, z + fz * (len / 2 + 0.4), wid, len, h, 0.88, 0.93, 1, (cop ? 0.42 : 0.22) * night);
         glow.add(x + fx * len * 0.9, 0.13, z + fz * len * 0.9, wid * 1.1, wid * 1.1, 0, 0.9, 0.94, 1, (cop ? 0.16 : 0.08) * night);

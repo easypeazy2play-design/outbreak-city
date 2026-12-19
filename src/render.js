@@ -768,7 +768,7 @@ export function fx_glass(x, z) {
 export function setCamera(tx, tz, h, w, hgt) {
   const { camera, renderer } = RD;
   camera.aspect = w / hgt; camera.updateProjectionMatrix();
-  camera.position.set(tx, h, tz + 0.001);
+  camera.position.set(tx, h, tz + (globalThis.__tilt || 0.001)); // __tilt: debug side view
   camera.lookAt(tx, 0, tz);
 }
 

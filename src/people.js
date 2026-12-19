@@ -64,6 +64,7 @@ const tmp = [0, 0, 0];
 let TACKLED_DUR = 0.8, DEATH_DUR = 1.8;
 function choose(i, spd, lethal) {
   const s = A.st[i], role = A.role[i];
+  if (globalThis.__fc && globalThis.__fc[i]) return [globalThis.__fc[i], null, 1]; // debug: force a clip
   if (s === ST.ALIVE && ACT.has(i)) { const a = ACT.get(i); return [a.clip, a.t]; }
   if (s === ST.CORPSE) {
     if (A.rise[i] > 0 && A.rise[i] < 1.5) return ['getup', 1.5 - A.rise[i]];
@@ -130,7 +131,7 @@ function choose(i, spd, lethal) {
   if (role !== RO.CIV && s === ST.ALIVE && spd < 0.3 && A.tgt[i] < 0 && fatigueOf(i) > 0.62) return ['winded', null, 1];
   if (A.fireT[i] > 0) return rifle ? ['fireR', 0.16 - A.fireT[i]] : ['fireP', 0.24 - A.fireT[i]];
   const armed = rifle || (lethal && engaged);
-  if (spd > 2.6 && !engaged) return ['run', null, spd / 3.8];
+  if (spd > 2.6 && !engaged) return [rifle ? 'runR' : 'run', null, spd / 3.8];
   if (spd > 0.3) return [armed ? (rifle ? 'walkR' : 'walkP') : 'walk', null, Math.max(0.6, spd / 1.35)];
   if (armed && (engaged || rifle)) return [rifle ? 'aimR' : 'aimP', null, 1];
   if (!lethal && A.say[i] > 0) return ['shout', null, 1];

@@ -126,7 +126,12 @@ function aimPistolArms(P, w = 1) {
 }
 function aimRifleArms(P, w = 1) {
   P.arm('Right', v(-0.75, -0.55, 0.35), v(0.35, 0.05, 0.95), w);
-  P.arm('Left', v(-0.05, -0.45, 0.9), v(-0.12, 0.08, 1), w);
+  P.arm('Left', v(-0.35, -0.55, 0.75), v(-0.4, 0.2, 0.9), w);
+}
+// rifle at low ready while moving fast: muzzle down and forward, both hands on it
+function lowRifleArms(P, w = 1) {
+  P.arm('Right', v(-0.7, -0.68, 0.2), v(0.32, -0.28, 0.9), w);
+  P.arm('Left', v(-0.3, -0.82, 0.45), v(-0.42, -0.1, 0.9), w);
 }
 function braceArms(P, w = 1) {
   P.arm('Left', v(0.25, -0.25, 0.95), v(-0.15, 0.95, 0.25), w);
@@ -248,8 +253,12 @@ export const CLIPS = [
     P.rot('Head', L, -0.4 * trip);
   } },
   { name: 'hit', dur: 0.45, fps: 24, loop: false, fn: (P, t) => P.once('u_hitChest', t * BASE.u_hitChest.dur / 0.45) },
-  { name: 'aimP', dur: BASE.u_pIdle.dur, fps: 10, loop: true, fn: (P, t) => { P.base('u_pIdle', t); P.blend('u_pAim', 0, 1, ARMS_UP); } },
-  { name: 'fireP', dur: 0.3, fps: 25, loop: false, fn: (P, t) => { P.base('u_pIdle', 0); P.blendOnce('u_pShoot', t * 0.45 / 0.3, 1, ARMS_UP); } },
+  // two-handed pistol grip (the source clips are one-handed)
+  { name: 'aimP', dur: BASE.u_pIdle.dur, fps: 10, loop: true, fn: (P, t) => { P.base('u_pIdle', t); P.blend('u_pAim', 0, 1, ARMS_UP); aimPistolArms(P); } },
+  { name: 'fireP', dur: 0.3, fps: 25, loop: false, fn: (P, t) => {
+    P.base('u_pIdle', 0); P.blend('u_pAim', 0, 1, ARMS_UP); aimPistolArms(P);
+    const k = Math.pow(1 - Math.min(1, t / 0.3), 2); P.rot('RightForeArm', L, -0.35 * k); P.rot('LeftForeArm', L, -0.3 * k); P.rot('Spine2', L, -0.05 * k);
+  } },
   { name: 'reloadP', dur: BASE.u_pReload.dur, fps: 20, loop: false, fn: (P, t) => { P.base('u_pIdle', t); P.blendOnce('u_pReload', t, 1, ARMS_UP); } },
 
   { name: 'aimR', dur: 2, fps: 8, loop: true, fn: (P, t) => { P.base('u_pIdle', t); P.rot('Spine', U, -0.12); aimRifleArms(P); P.rot('Head', L, 0.12); P.rot('Head', U, 0.12); } },
@@ -270,7 +279,8 @@ export const CLIPS = [
     if (rack > 0) P.arm('Left', v(-0.35, -0.5, 0.5), v(-0.8, 0.0, 0.4 - 0.4 * S(rack * 3)), rack);
     P.rot('Head', L, 0.45 * low);
   } },
-  { name: 'walkP', dur: BASE.u_walk.dur, fps: 24, loop: true, fn: (P, t) => { P.base('u_walk', t); P.blend('u_pAim', 0, 1, ARMS_UP); } },
+  { name: 'walkP', dur: BASE.u_walk.dur, fps: 24, loop: true, fn: (P, t) => { P.base('u_walk', t); P.blend('u_pAim', 0, 1, ARMS_UP); aimPistolArms(P); } },
+  { name: 'runR', dur: BASE.u_jog.dur, fps: 24, loop: true, fn: (P, t) => { P.base('u_jog', t); P.rot('Spine', U, -0.1); lowRifleArms(P); } },
 
   { name: 'walkR', dur: BASE.walk.dur, fps: 22, loop: true, fn: (P, t) => { P.base('u_walk', t * BASE.walk.dur / BASE.u_walk.dur); P.rot('Spine', U, -0.12); aimRifleArms(P); } },
   { name: 'brace', dur: BASE.u_shieldIdle.dur, fps: 10, loop: true, fn: (P, t) => {
