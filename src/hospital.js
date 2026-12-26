@@ -99,7 +99,7 @@ export function hospitalCiv(b, sc, c, dt, go, zNear, zd) {
       c.tgt = q ? side(b, q.pat, Math.random() < 0.5 ? 1 : -1) : null; c.look = q; c.does = Math.random() < 0.4 ? 'cpr' : Math.random() < 0.5 ? 'write' : 'tend';
       if (c.does === 'cpr' && !(q && q.bite > 0 && q.bite < 30)) c.does = 'tend';
     }
-    if (c.tgt) { const l = go(c, c.tgt[0], c.tgt[1], 1.3); if (l < 0.25) { c.clip = c.does; if (c.look && c.look.pat) c.h = Math.atan2(c.look.x - c.x, c.look.z - c.z); } else c.clip = 'walk'; return true; }
+    if (c.tgt) { const l = go(c, c.tgt[0], c.tgt[1], 1.3); if (l < 0.25) { c.clip = c.does === 'cpr' ? 'cprBed' : c.does === 'tend' ? 'tidy' : c.does; if (c.look && c.look.pat) c.h = Math.atan2(c.look.x - c.x, c.look.z - c.z); } else c.clip = 'walk'; return true; }
     return false;
   }
   return false;

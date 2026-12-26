@@ -4,6 +4,8 @@ import { initInteriors, useOf } from './interiors.js';
 import { updateHospital, resetHospital } from './hospital.js';
 import { updateIndoor, resetIndoor, INS } from './indoor.js';
 import { igniteBuilding } from './sim.js';
+import { CH, CLIPS } from './chars.js';
+import { debugClip } from './people.js';
 import { updateUnrest, resetUnrest, formCrew, LOOT } from './unrest.js';
 import { updateHumvees, resetHumvees } from './humvee.js';
 import { updateCars, resetCars, CAR as CAR_ } from './cars.js';
@@ -99,7 +101,7 @@ function updMus() { const m = musicState(); $('musBtn').textContent = m.on ? 'Mu
 $('musBtn').onclick = (e) => { e.stopPropagation(); if (!audioState().ready) startAudio(); setMusicOn(!musicState().on); CFG.music = musicState().on; updMus(); };
 updMus();
 $('sndBtn').onclick = (e) => { e.stopPropagation(); if (!audioState().ready) { startAudio(); return; } toggleMute(); updSnd(); };
-$('credits').innerHTML = ['Character animations: Universal Animation Library 1 & 2 by Quaternius (CC0), retargeted', 'Character mesh: three.js examples X Bot (Mixamo rig)', ...SOUND_CREDITS, ...MUSIC_CREDITS, 'Lettering: Barlow by Jeremy Tribby (SIL Open Font License)'].map((c) => `<div>${c}</div>`).join('');
+$('credits').innerHTML = ['Character animations: Universal Animation Library 1 & 2 by Quaternius (CC0), retargeted', 'More animations: obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. BVH conversion by Bruce Hahne (cgspeed)', 'Character mesh: three.js examples X Bot (Mixamo rig)', ...SOUND_CREDITS, ...MUSIC_CREDITS, 'Lettering: Barlow by Jeremy Tribby (SIL Open Font License)'].map((c) => `<div>${c}</div>`).join('');
 let shotDecayT = performance.now();
 function audioWorld(vx0, vz0, vx1, vz1) {
   let carsNear = 0, zn = null, zc = 0, fn = null, pc = 0, rc = 0, px = 0, pz = 0, rx = 0, rz = 0, ba = null, shotsIn = 0;
@@ -672,4 +674,4 @@ function frameBody(now) {
 updSpeed();
 requestAnimationFrame(frame);
 window.__sendUnit = sendUnit; window.__BARS = BARS; window.__barLine = barrierLineAt; window.__setHide = (i, b) => { A.mode[i] = 3; A.tgt[i] = b; A.panic[i] = 0.5; }; window.__setZD = (i, b) => { A.mode[i] = 14; A.nd[i] = b; A.tm[i] = 60; }; window.__W = W; window.__S = S; window.__cam = cam; window.__A = A; window.__V = V; window.__C = C; window.__U = UNITS;
-window.__ignite = igniteBuilding; window.__INS = INS; window.__dbg = { spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__useOf = useOf; window.__CAR = CAR_; window.__horde = hordeAt; window.__wreck = wreckV; window.__music = musicState; window.__formCrew = formCrew; window.__LOOT = LOOT; window.__winsOf = winsOf; window.__hitWindow = hitWindow; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__DECAY = DECAY; window.__DECAYT = pokeDecay; window.__RD = RD; window.__run = (sec, dt = 0.05) => { const t0 = performance.now(); for (let t = 0; t < sec; t += dt) simStep(dt); return performance.now() - t0; }; window.__stations = stations; window.__report = showReport;
+window.__ignite = igniteBuilding; window.__CH = CH; window.__CLIPS = CLIPS; window.__clipOf = debugClip; window.__INS = INS; window.__dbg = { spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__useOf = useOf; window.__CAR = CAR_; window.__horde = hordeAt; window.__wreck = wreckV; window.__music = musicState; window.__formCrew = formCrew; window.__LOOT = LOOT; window.__winsOf = winsOf; window.__hitWindow = hitWindow; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__DECAY = DECAY; window.__DECAYT = pokeDecay; window.__RD = RD; window.__run = (sec, dt = 0.05) => { const t0 = performance.now(); for (let t = 0; t < sec; t += dt) simStep(dt); return performance.now() - t0; }; window.__stations = stations; window.__report = showReport;

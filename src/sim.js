@@ -121,7 +121,7 @@ export function spawnCiv(x, z, panic = 0, pid = -1) {
   assignPid(i, pid >= 0 ? pid : pidForStreet());
   A.st[i] = ST.ALIVE; A.role[i] = RO.CIV; A.mode[i] = MD.WALK;
   A.x[i] = x; A.z[i] = z; A.h[i] = Math.random() * 6.28;
-  A.spd[i] = R(1.15, 1.55); A.hp[i] = 100;
+  { const age = ident(A.pid[i]).age; A.spd[i] = R(1.15, 1.55) * (age > 66 ? 0.7 : age < 12 ? 0.88 : 1); } A.hp[i] = 100;
   { const l = looksOf(A.pid[i]); setLooks(i, l.shirt, l.pants, l.hair, l.skin); }
   A.nd[i] = nearPed(x, z);
   if (panic > 0) { A.panic[i] = panic; startFlee(i, x + R(-5, 5), z + R(-5, 5)); }
@@ -835,7 +835,7 @@ function updateCiv(i, dt, perceive, sight) {
   A.stam[i] = clamp(A.stam[i] + (running ? -0.06 : 0.025) * dt, 0, 1);
   switch (mode) {
     case MD.WALK: {
-      if (!walkGraph(i, dt, A.panic[i] > 0.3 || A.field[i] === FIELD.CUSTOM && A.fear[i] > 0.4 ? Math.max(A.spd[i] * 1.6, run * 0.85) : A.spd[i])) return false;
+      if (!walkGraph(i, dt, A.panic[i] > 0.3 || A.field[i] === FIELD.CUSTOM && A.fear[i] > 0.4 ? Math.max(A.spd[i] * 1.6, run * 0.85) : A.spd[i] * (A.hp[i] < 45 ? 0.6 : 1))) return false;
       if (A.brain[i] && A.lock[i] > 0) break;
       if (perceive && Math.random() < 0.004 && W.phase < 3) {
         const b = nearestDoor(A.x[i], A.z[i], 25, i);

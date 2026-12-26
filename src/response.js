@@ -384,7 +384,7 @@ function sendEms() {
   const x = A.x[best], z = A.z[best];
   const S0 = spawnNodeFor('patrol', x, z), tgt = nearestNode(x, z);
   if (!S0) return;
-  const path = roadPath(S0.id, tgt); if (!path) return;
+  const path = roadPath(S0.id, tgt); if (!path || !path.length) return;
   const v = makeVehicle('amb', 'amb', S0.x, S0.z, 0); v.siren = true; v.col = [0.95, 0.95, 0.95];
   startVehicleOnPath(v, S0, path);
   W.emsCount++;

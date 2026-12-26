@@ -10,7 +10,7 @@ import { glide } from './indoor.js';
 // seats: places along the piece (metres from its middle); y: how high they end up
 const SEAT = { sofa: [-0.55, 0, 0.55], armchair: [0], chair: [0], ochair: [0], wchairs: [-0.9, -0.3, 0.3, 0.9], pew: [-1, -0.35, 0.35, 1] };
 const LIE = { bed: { at: [-0.38, 0.38], y: 0.5 }, bedS: { at: [0], y: 0.5 }, cot: { at: [0], y: 0.42 }, sbag: { at: [0], y: 0.06 } };
-const STAND = { stove: ['cook'], counter: ['cook', 'wash'], island: ['cook'], basin: ['wash'], shelf: ['browse', 'reachup'], bookshelf: ['read', 'browse'], fridge: ['browse'], dcooler: ['browse'], aisle: ['browse', 'reachup'], rack: ['browse', 'reachup'], washer: ['tidy'], medcab: ['browse'], filing: ['browse'], arcade: ['play'], piano: ['play'], cooler: ['drink'], display: ['browse'], rail: ['browse'], checkout: ['tidy'], wardrobe: ['browse'], dresser: ['tidy'], nstation: ['write'], altar: ['pray'], pool: ['browse'] };
+const STAND = { stove: ['cook'], counter: ['cook', 'wash'], island: ['cook'], basin: ['wash'], shelf: ['browse', 'reachup'], bookshelf: ['read', 'browse'], fridge: ['browse', 'drink', 'eat'], dcooler: ['browse'], aisle: ['browse', 'reachup'], rack: ['browse', 'reachup'], washer: ['tidy'], medcab: ['browse'], filing: ['browse'], arcade: ['play'], piano: ['piano'], cooler: ['drink'], display: ['browse'], rail: ['browse'], checkout: ['tidy'], wardrobe: ['coat', 'browse'], dresser: ['tidy'], nstation: ['write'], altar: ['pray'], pool: ['browse'] };
 const busy = (c) => c.act && c.act.ph === 'use';
 
 function spot(b, it, k) { // where that seat (or that side of the counter) is
@@ -38,8 +38,8 @@ function furnitureAct(b, c, far) {
   best.T = best.kind === 'lie' ? R(40, 120) : best.kind === 'sit' ? R(14, 50) : R(6, 18); return best;
 }
 const deskBy = (L, it) => L.items.some((q) => (q.t === 'desk' || q.t === 'cubicle') && Math.abs(q.x - it.x) < 1.3 && Math.abs(q.z - it.z) < 1.3);
-const SITS = [['sit', 3], ['sitread', 1], ['sitphone', 1.4], ['sitlean', 1.2]], STANDS = [['idle', 3], ['phone', 1.2], ['armsX', 1.5], ['stretch', 0.5], ['call', 0.6]];
-const TENSE = [['idle', 1.5], ['call', 1], ['cower', 1.2], ['armsX', 1], ['pace', 1.5], ['pray', 0.5], ['sitfloor', 1.5]];
+const SITS = [['sit', 3], ['sitread', 1], ['sitphone', 1.4], ['sitlean', 1.2], ['siteat', 0.8]], STANDS = [['idle', 3], ['phone', 1.2], ['armsX', 1.5], ['stretch', 0.5], ['call', 0.6], ['drink', 0.5], ['eat', 0.4], ['sweep', 0.35]];
+const TENSE = [['idle', 1.5], ['call', 1], ['cower', 1.2], ['armsX', 1], ['pace', 1.5], ['pray', 0.5], ['sitfloor', 1.5], ['cry', 0.8]];
 function pickW(l) { let t = 0; for (const q of l) t += q[1]; let r = Math.random() * t; for (const q of l) { r -= q[1]; if (r <= 0) return q[0]; } return l[0][0]; }
 
 export function pickAct(b, sc, c, far = false) {
@@ -50,7 +50,7 @@ export function pickAct(b, sc, c, far = false) {
     if (o) { const l = Math.hypot(c.x - o.x, c.z - o.z) || 1, x = o.x + ((c.x - o.x) / l) * 0.95, z = o.z + ((c.z - o.z) / l) * 0.95, q = standNear(b, x, z); if (q >= 0) { const [ax, az] = cellAt(navOf(b), q), T = R(8, 24); if (Math.hypot(ax - o.x, az - o.z) > 0.6) { o.act = { kind: 'talk', x: o.x, z: o.z, ax: o.x, az: o.z, h: Math.atan2(ax - o.x, az - o.z), y: 0, T: T + 4, clip: 'talkB', ph: 'use' }; return { kind: 'talk', x: ax, z: az, ax, az, h: Math.atan2(o.x - ax, o.z - az), y: 0, T, clip: 'talkA' }; } } }
   }
   if (r < 0.86) { // a look out of the window
-    const ws = winsOf(b); if (ws.length) { const w = ws[(Math.random() * ws.length) | 0], q = standNear(b, w.x - w.nx * 0.9, w.z - w.nz * 0.9); if (q >= 0) { const [x, z] = cellAt(navOf(b), q); if (Math.hypot(x - w.x, z - w.z) < 1.5) return { kind: 'window', x, z, ax: x, az: z, h: Math.atan2(w.nx, w.nz), y: 0, T: R(6, 16), clip: tense ? 'peek' : 'armsX' }; } }
+    const ws = winsOf(b); if (ws.length) { const w = ws[(Math.random() * ws.length) | 0], q = standNear(b, w.x - w.nx * 0.9, w.z - w.nz * 0.9); if (q >= 0) { const [x, z] = cellAt(navOf(b), q); if (Math.hypot(x - w.x, z - w.z) < 1.5) return { kind: 'window', x, z, ax: x, az: z, h: Math.atan2(w.nx, w.nz), y: 0, T: R(6, 16), clip: tense ? 'peek' : Math.random() < 0.25 ? 'wipe' : 'armsX' }; } }
   }
   const [x, z] = standSpot(b); return { kind: 'stand', x, z, ax: x, az: z, h: Math.random() * 6.28, y: 0, T: R(4, 14), clip: pickW(tense ? TENSE : STANDS) };
 }

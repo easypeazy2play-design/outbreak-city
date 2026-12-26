@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import CD from './char_data.js';
 import UD from './ual_data.js';
+import MD from './cmu_data.js';
 import { GB } from './gb.js';
 
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, M4 = THREE.Matrix4;
@@ -25,6 +26,8 @@ const rootQi = rootQ.clone().invert();
 const BASE = {};
 for (const [k, c] of [...Object.entries(CD.clips), ...Object.entries(UD)]) BASE[k] = { fps: c.fps, nf: c.nf, q: Float32Array.from(c.q), hp: Float32Array.from(c.hp), dur: c.nf / c.fps };
 
+for (const [k, c] of Object.entries(MD)) { const i = b64(c.q, Int16Array), q = new Float32Array(i.length); for (let n = 0; n < i.length; n++) q[n] = i[n] / 32767; BASE[k] = { fps: c.fps, nf: c.nf, q, hp: Float32Array.from(c.hp), dur: c.nf / c.fps, v: c.v, off: true }; }
+
 // character frame: forward +Z, up +Y, the character's left is +X
 export const F = new V3(0, 0, 1), U = new V3(0, 1, 0), L = new V3(1, 0, 0);
 const v = (x, y, z) => new V3(x, y, z).normalize();
@@ -45,7 +48,10 @@ class Pose {
       _q.fromArray(c.q, (f0 * NB + i) * 4); _q2.fromArray(c.q, (f1 * NB + i) * 4);
       outQ[i].slerpQuaternions(_q, _q2, a);
     }
-    outHp.set(REST_T[0].x, c.hp[f0 * 3 + 1] * (1 - a) + c.hp[f1 * 3 + 1] * a, REST_T[0].z);
+    if (!c.off) { outHp.set(REST_T[0].x, c.hp[f0 * 3 + 1] * (1 - a) + c.hp[f1 * 3 + 1] * a, REST_T[0].z); return; }
+    // recorded motion: height, and how far the hips lean off the spot (metres)
+    _v2.set(c.hp[f0 * 3 + 1] * (1 - a) + c.hp[f1 * 3 + 1] * a, 0, c.hp[f0 * 3 + 2] * (1 - a) + c.hp[f1 * 3 + 2] * a).divideScalar(rootS).applyQuaternion(rootQi);
+    outHp.set(REST_T[0].x + _v2.x, c.hp[f0 * 3] * (1 - a) + c.hp[f1 * 3] * a, REST_T[0].z + _v2.z);
   }
   base(name, t) { this._sample(name, t, this.q, this.hp); this.dirty = true; return this; }
   once(name, t) { this._sample(name, t, this.q, this.hp, true); this.dirty = true; return this; }
@@ -152,6 +158,13 @@ function zombieArms(P, t, reach = 1) {
 }
 
 const ARMS_UP = ['Spine1', 'Spine2', 'Neck', 'Head', 'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand'];
+// a recorded clip used as it is; one that plays through (over d seconds); the same from the waist up on somebody sitting;
+// and getting up from where that fall left them
+const rec = (name, b, fps = 15) => ({ name, dur: BASE[b].dur, fps: Math.min(fps, BASE[b].fps), loop: true, v: BASE[b].v || 0, fn: (P, t) => P.base(b, t) });
+const one = (name, b, d = 0, fps = 15) => ({ name, dur: d || BASE[b].dur, fps, loop: false, fn: (P, t) => P.once(b, d ? (t / d) * BASE[b].dur : t) });
+const sat = (name, b) => ({ name, dur: BASE[b].dur, fps: 10, loop: true, fn: (P, t) => { P.base('u_sitIdle', 0); P.blend(b, t, 1, ARMS_UP); } });
+const limpArms = (P, w) => { P.arm('Left', v(0.7, -0.12, -0.5), v(0.75, -0.05, -0.2), w); P.arm('Right', v(-0.85, -0.1, 0.2), v(-0.35, -0.05, 0.9), w); };
+const rise = (name, b, from, d, turn) => ({ name, dur: d, fps: 12, loop: false, fn: (P, t) => { const u = Math.min(1, t / d), c = BASE[from].hp, e = BASE[b].hp, n = c.length, m = e.length, w = 1 - u; P.once(b, u * BASE[b].dur); P.rot('Hips', U, turn * (1 - sm(0.05, 0.75, u))); P.hips((c[n - 2] - e[1]) * w - e[m - 2] * u, 0, (c[n - 1] - e[2]) * w - e[m - 1] * u); } });
 export const CLIPS = [
   // --- motion-captured base motion (Quaternius Universal Animation Library, CC0, retargeted) ---
   { name: 'idle', dur: BASE.u_idle.dur, fps: 12, loop: true, fn: (P, t) => P.base('u_idle', t) },
@@ -222,12 +235,6 @@ export const CLIPS = [
   { name: 'death', dur: BASE.u_death.dur * 0.75, fps: 24, loop: false, fn: (P, t) => P.once('u_death', t / 0.75) },
   { name: 'dead', dur: 0.1, fps: 10, loop: true, fn: (P) => P.once('u_death', BASE.u_death.dur) },
 
-  { name: 'deadB', dur: 0.1, fps: 10, loop: true, fn: (P) => {
-    P.base('u_idle', 0); P.rot('Hips', L, 1.5); P.hips(0, -0.93, 0.2);
-    P.arm('Left', v(0.6, 0.0, 0.8), v(0.4, 0.05, 0.9)); P.arm('Right', v(-0.9, 0.0, -0.3), v(-0.4, 0.02, -0.9));
-    P.leg('Left', v(0.25, 0.02, -1), v(0.25, 0.02, -1)); P.leg('Right', v(-0.1, 0.25, -1), v(-0.05, -0.1, -1));
-    P.rot('Head', U, 1.2);
-  } },
   { name: 'getup', dur: BASE.u_layToIdle.dur, fps: 20, loop: false, fn: (P, t) => {
     P.once('u_layToIdle', t);
     // reanimating: jerky head and twitching arms
@@ -470,6 +477,66 @@ export const CLIPS = [
   } },
   { name: 'sit', dur: BASE.u_sitIdle.dur, fps: 8, loop: true, fn: (P, t) => P.base('u_sitIdle', t) },
   { name: 'pickup', dur: 0.85, fps: 20, loop: false, fn: (P, t) => P.once('u_pickup', BASE.u_pickup.dur * Math.min(1, t / 0.85)) },
+
+  // --- recorded from real people (CMU Graphics Lab Motion Capture Database), retargeted by tools/retarget_cmu.mjs ---
+  // ways of walking and running
+  rec('walk2', 'c_walk2'), rec('walk3', 'c_walk3'), rec('walk4', 'c_walk4'), rec('walksad', 'c_walksad'), rec('walkold', 'c_walkold'), rec('brisk', 'c_brisk'), rec('limp', 'c_limp'), rec('scaredwalk', 'c_scaredwalk'), rec('hurtwalk', 'c_hurt'),
+  rec('run2', 'c_run2', 20), rec('run3', 'c_run3', 20), rec('careful', 'c_careful', 12), rec('sneak2', 'c_sneak2'), rec('carry2', 'c_carry2'), rec('stairs', 'c_stairs'),
+  // the infected: no two shuffle alike
+  rec('zwalk2', 'z_walk2'), rec('zwalk3', 'z_walk3', 12), rec('zdrag', 'z_drag'), rec('zdrunk', 'z_drunk'), rec('zfrank', 'z_frank', 12), rec('zsway', 'z_sway', 10),
+  // standing about
+  rec('idle2', 'c_idle2', 10), rec('idle3', 'c_idle3', 10), rec('idle4', 'c_idle4', 10), rec('idleold', 'c_idleold', 10), rec('idlef', 'c_idlef', 10), rec('lookabout', 'c_look2', 10), rec('armsX', 'u_foldArms', 8),
+  // sitting
+  rec('sitchin', 'c_sitchin', 8), rec('sitlean', 'c_sitlean', 10), rec('sithead', 'c_sithead', 8), rec('sitwait', 'c_sitwait', 8), rec('sitfloor', 'c_sitfloor', 8), one('sitdown', 'c_sitdown2', 1.1), one('standup', 'c_standup2', 1), one('sitdownB', 'c_sitdown', 1.2), one('standupB', 'c_standup', 1.1),
+  sat('type', 'c_type'), sat('siteat', 'c_dinner'), rec('piano', 'c_piano', 10),
+  { name: 'sitphone', dur: 3, fps: 8, loop: true, fn: (P, t) => { P.base('u_sitIdle', t); const k = t / 3 * Math.PI * 2; P.rot('Spine1', L, 0.12); P.arm('Right', v(-0.2, -0.75, 0.45), v(0.3 + 0.06 * S(k * 2), 0.5, 0.75)); P.arm('Left', v(0.2, -0.85, 0.3), v(-0.35, 0.15, 0.85)); P.rot('Head', L, 0.38); } },
+  { name: 'sitread', dur: 4, fps: 6, loop: true, fn: (P, t) => { P.base('u_sitIdle', t * 0.5); const x = t / 4, flip = Math.max(0, S(x * Math.PI * 2) - 0.8) * 5; P.arm('Left', v(0.2, -0.7, 0.55), v(-0.2, 0.35, 0.85)); P.arm('Right', v(-0.2, -0.7, 0.55), v(0.2 + 0.4 * flip, 0.35 + 0.1 * flip, 0.85)); P.rot('Head', L, 0.4); P.rot('Head', U, 0.12 * S(x * Math.PI * 4)); } },
+  // around the house, the shop and the office
+  rec('cook', 'c_mix'), rec('chop', 'c_chop'), rec('washface', 'c_wash'), rec('sweep', 'c_sweep'), rec('wipe', 'c_wipe'), rec('drink', 'c_drink', 10), rec('eat', 'c_eat', 10), rec('reachup', 'c_reach2'), rec('reachhigh', 'c_reach', 10),
+  rec('teeth', 'c_teeth'), rec('comb', 'c_comb', 10), one('coat', 'c_coat', 0, 10), rec('smoke', 'c_smoke', 10), one('stretch', 'c_stretch', 0, 10), rec('call2', 'c_call2', 10),
+  // with each other
+  rec('talkA', 'c_talkA', 10), rec('talkB', 'c_talkB', 10), rec('argueA', 'c_argueA'), rec('argueB', 'c_argueB'), rec('cry', 'c_cry', 10), rec('cry2', 'c_cry2', 10), rec('laugh', 'c_laugh'), rec('scared', 'c_scared'), rec('cold', 'c_cold'), rec('tend', 'c_comfort', 10),
+  // police and soldiers
+  rec('traffic', 'c_traffic'), rec('torch', 'c_torch', 10),
+  // hard work
+  rec('push2', 'c_push2'), rec('drag2', 'c_drag2'), one('startle', 'c_duck', 0.9),
+  // other ways to go down, and to get up again. They end where they started: standing on the spot
+  { name: 'death2', dur: 1.6, fps: 15, loop: false, fn: (P, t) => { P.once('c_fall2', t / 1.6 * BASE.c_fall2.dur); P.rot('Hips', U, 1.1 * sm(0.1, 0.6, t / 1.6)); } }, { name: 'dead2', dur: 1, fps: 1, loop: true, fn: (P) => { P.once('c_fall2', 99); P.rot('Hips', U, 1.1); } },
+  { name: 'death3', dur: 1.2, fps: 15, loop: false, fn: (P, t) => { P.once('c_fall3', t / 1.05 * BASE.c_fall3.dur); limpArms(P, sm(0.7, 1, t / 1.2)); } }, { name: 'dead3', dur: 1, fps: 1, loop: true, fn: (P) => { P.once('c_fall3', 99); limpArms(P, 1); } },
+  rise('getup2', 'c_getup2', 'c_fall2', 2.6, -1.07), rise('getup3', 'c_getup3', 'c_fall3', 2.8, -1.5),
+
+  // --- made for this game ---
+  // showing somebody the way; both arms over the head to be seen; making notes on a clipboard
+  { name: 'point', dur: 2.4, fps: 10, loop: true, fn: (P, t) => { P.base('u_idle', t); const x = t / 2.4, k = x * Math.PI * 2, j = sm(0, 0.12, x) - sm(0.86, 1, x); P.rot('Spine2', U, -0.2 * j); P.arm('Right', v(-0.25, 0.12 + 0.06 * S(k * 3), 1), v(-0.12, 0.14 + 0.08 * S(k * 3), 1), j); P.arm('Left', v(0.45, -0.75, 0.2), v(-0.2, -0.3, 0.9), 0.6); P.rot('Head', U, 0.25 * S(k)); } },
+  { name: 'wave', dur: 1.1, fps: 14, loop: true, fn: (P, t) => { P.base('u_idle', t); const k = t / 1.1 * Math.PI * 2; P.arm('Left', v(0.55 + 0.25 * S(k), 0.8, 0.1), v(0.1 + 0.45 * S(k), 1, 0.1)); P.arm('Right', v(-0.55 - 0.25 * S(k), 0.8, 0.1), v(-0.1 - 0.45 * S(k), 1, 0.1)); P.rot('Head', L, -0.1); } },
+  { name: 'write', dur: 2.2, fps: 10, loop: true, fn: (P, t) => { P.base('u_idle', t); const x = t / 2.2, k = x * Math.PI * 2; P.arm('Left', v(0.15, -0.8, 0.4), v(-0.2, 0.3, 0.9)); P.arm('Right', v(-0.3, -0.75, 0.5), v(0.42 - 0.22 * x + 0.03 * S(k * 6), 0.32 + 0.04 * S(k * 7), 0.85)); P.rot('Head', L, 0.38); } },
+  // hands under a tap
+  { name: 'wash', dur: 1, fps: 10, loop: true, fn: (P, t) => { P.base('u_idle', 0.3); const k = t * Math.PI * 2; P.rot('Spine', L, 0.28); P.arm('Left', v(0.25, -0.75, 0.55), v(-0.35, -0.1 + 0.06 * S(k), 0.95 + 0.1 * S(k))); P.arm('Right', v(-0.25, -0.75, 0.55), v(0.35, -0.1 - 0.06 * S(k), 0.95 - 0.1 * S(k))); P.rot('Head', L, 0.3); } },
+  // a soldier between fights: rifle across the body, muzzle down, looking around
+  { name: 'guardR', dur: 5, fps: 6, loop: true, fn: (P, t) => { P.base('u_idle', t); const k = t / 5 * Math.PI * 2; P.rot('Spine2', U, 0.16 * S(k)); lowRifleArms(P); P.rot('Head', U, 0.45 * S(k + 0.4)); } },
+  // curled right down, hands locked over the back of the neck, rocking
+  { name: 'cower2', dur: 1.8, fps: 10, loop: true, fn: (P, t) => { const k = t / 1.8 * Math.PI * 2; P.base('u_crouch', 0.3); P.rot('Spine', L, 0.6 + 0.08 * S(k)); P.rot('Spine1', L, 0.2); P.arm('Left', v(0.6, 0.05, 0.8), v(-0.8, 0.45, 0.05)); P.arm('Right', v(-0.6, 0.05, 0.8), v(0.8, 0.45, 0.05)); P.rot('Head', L, 0.5); } },
+  // knocked the other way: twisting from the shoulder
+  { name: 'hit2', dur: 0.45, fps: 24, loop: false, fn: (P, t) => { P.base('u_idle', 0); const k = Math.sin(Math.min(1, t / 0.45) * Math.PI); P.rot('Spine', U, 0.55 * k); P.rot('Spine1', F, -0.25 * k); P.rot('Spine', L, 0.2 * k); P.rot('Head', U, 0.35 * k); P.arm('Left', v(0.8, -0.35, -0.4), null, 0.7 * k); P.arm('Right', v(-0.3, -0.5, 0.8), v(0.3, 0.3, 0.8), 0.7 * k); P.leg('Right', v(-0.2, -0.95, -0.35), v(-0.1, -0.9, -0.4), 0.6 * k); } },
+  // the infected throwing both arms over somebody and going for the neck
+  { name: 'zattack2', dur: 0.8, fps: 22, loop: false, fn: (P, t) => { P.base('u_idle', 0.3); const x = t / 0.8, w = sm(0, 0.3, x) * (1 - sm(0.32, 0.5, x)), g = sm(0.32, 0.5, x) * (1 - sm(0.8, 1, x)); P.rot('Spine', L, -0.2 * w + 0.5 * g); P.rot('Spine1', L, 0.2 * g); P.arm('Left', v(0.45, 0.35 + 0.4 * w - 0.3 * g, 1), v(-0.25 * g + 0.1, 0.5 * w - 0.35 * g, 1), 0.95); P.arm('Right', v(-0.45, 0.35 + 0.4 * w - 0.3 * g, 1), v(0.25 * g - 0.1, 0.5 * w - 0.35 * g, 1), 0.95); P.rot('Head', L, -0.35 * w + 0.3 * g); P.rot('Head', F, 0.45 * g); P.leg('Left', v(0.12, -0.85, 0.45 * (w + g)), v(0.06, -1, 0.05), 0.8); } },
+  // running at you with its arms trailing and its head down
+  { name: 'zrun2', dur: BASE.c_run3.dur, fps: 20, loop: true, fn: (P, t) => { P.base('c_run3', t); const k = t / BASE.c_run3.dur * Math.PI * 2; P.rot('Spine', L, 0.42); P.arm('Left', v(0.3, -0.75, -0.45 + 0.15 * S(k)), v(0.15, -0.7, -0.5), 0.75); P.arm('Right', v(-0.35, -0.6, -0.5 - 0.15 * S(k)), v(-0.15, -0.6, -0.6), 0.75); P.rot('Head', L, -0.5); P.rot('Head', F, 0.35); } },
+  // chest compressions on somebody lying in a bed
+  { name: 'cprBed', dur: 0.55, fps: 18, loop: true, fn: (P, t) => { P.base('u_idle', 0.2); const d = 0.5 + 0.5 * Math.cos(t / 0.55 * Math.PI * 2); P.rot('Spine', L, 0.55 + 0.1 * d); P.arm('Left', v(0.1, -0.75, 0.75), v(-0.2, -0.8, 0.6)); P.arm('Right', v(-0.1, -0.75, 0.75), v(0.2, -0.8, 0.6)); P.rot('Head', L, -0.1); } },
+  // looking along a shelf: a hand out to one thing, then another
+  { name: 'browse', dur: 4, fps: 8, loop: true, fn: (P, t) => { P.base('u_idle', t); const k = t / 4 * Math.PI * 2, a = sm(0.1, 0.35, t / 4) - sm(0.45, 0.6, t / 4), b = sm(0.6, 0.75, t / 4) - sm(0.85, 1, t / 4); P.rot('Spine2', U, 0.22 * S(k)); P.arm('Right', v(-0.3, 0.1, 1), v(0.05, 0.25, 1), a * 0.95); P.arm('Left', v(0.35, -0.25, 1), v(0, -0.05, 1), b * 0.95); P.rot('Head', U, 0.3 * S(k)); P.rot('Head', L, 0.15 - 0.3 * a); } },
+  { name: 'read', dur: 4, fps: 6, loop: true, fn: (P, t) => { P.base('u_idle', t); const x = t / 4, flip = Math.max(0, S(x * Math.PI * 2) - 0.8) * 5; P.arm('Left', v(0.15, -0.8, 0.4), v(-0.2, 0.3, 0.9)); P.arm('Right', v(-0.15, -0.8, 0.4), v(0.2 + 0.4 * flip, 0.3 + 0.1 * flip, 0.9)); P.rot('Head', L, 0.4); P.rot('Head', U, 0.12 * S(x * Math.PI * 4)); } },
+  { name: 'tidy', dur: 2.6, fps: 10, loop: true, fn: (P, t) => { P.base('u_idle', t); const k = t / 2.6 * Math.PI * 2; P.rot('Spine', L, 0.24); P.rot('Spine2', U, 0.2 * S(k)); P.arm('Left', v(0.25, -0.6, 0.7), v(-0.1 + 0.3 * S(k), -0.15, 0.95)); P.arm('Right', v(-0.25, -0.6, 0.7), v(0.1 + 0.3 * S(k + 1), -0.15, 0.95)); P.rot('Head', L, 0.25); } },
+  { name: 'play', dur: 1.4, fps: 12, loop: true, fn: (P, t) => { P.base('u_idle', t); const k = t / 1.4 * Math.PI * 2; P.rot('Spine', L, 0.16); P.arm('Left', v(0.25, -0.6, 0.7), v(-0.1 + 0.12 * S(k), 0.0, 1)); P.arm('Right', v(-0.25, -0.6, 0.7), v(0.05, 0.02 + 0.12 * S(k * 3), 1)); P.rot('Head', L, 0.2); P.rot('Spine1', F, 0.06 * S(k)); } },
+  // back to the wall beside a window, leaning over to see out
+  { name: 'peek', dur: 3.6, fps: 8, loop: true, fn: (P, t) => { P.base('u_crouch', t); const x = t / 3.6, o = sm(0.15, 0.35, x) - sm(0.75, 0.95, x); P.hips(0, 0.2, 0); P.rot('Spine', F, -0.25 * o); P.rot('Spine', L, 0.1); P.arm('Left', v(0.25, 0.1, 1), v(-0.05, 0.6, 0.8), 0.8); P.rot('Head', U, 0.45 * o * S(x * Math.PI * 6)); } },
+  { name: 'pray', dur: 4, fps: 6, loop: true, fn: (P, t) => { P.once('c_comfort', 2); const k = t / 4 * Math.PI * 2; P.arm('Left', v(0.25, -0.8, 0.45), v(-0.42, 0.7, 0.55)); P.arm('Right', v(-0.25, -0.8, 0.45), v(0.42, 0.7, 0.55)); P.rot('Spine1', L, 0.05 * S(k)); P.rot('Head', L, 0.3 + 0.06 * S(k)); } },
+  // chest compressions
+  { name: 'cpr', dur: 0.55, fps: 18, loop: true, fn: (P, t) => { P.once('c_comfort', 2); const d = 0.5 + 0.5 * Math.cos(t / 0.55 * Math.PI * 2); P.rot('Spine', L, 0.45 + 0.12 * d); P.arm('Left', v(0.12, -0.85, 0.6), v(-0.22, -0.92, 0.35)); P.arm('Right', v(-0.12, -0.85, 0.6), v(0.22, -0.92, 0.35)); P.rot('Head', L, 0.1); } },
+  // asleep: on their back, or curled on one side
+  { name: 'sleep', dur: 4, fps: 4, loop: true, fn: (P, t) => { P.base('u_idle', 0); lyingBack(P); const k = t / 4 * Math.PI * 2; P.arm('Left', v(0.3, -0.2, 1), v(-0.75, 0.35, 0.4)); P.arm('Right', v(-0.3, -0.25, 1), v(-0.1, -0.05, 1)); P.leg('Left', v(0.1, 0, 1), v(0.06, 0, 1)); P.leg('Right', v(-0.12, 0.1, 1), v(-0.02, -0.12, 1)); P.rot('Spine1', L, -0.03 * S(k)); P.rot('Head', U, 0.45); } },
+  { name: 'sleep2', dur: 4, fps: 4, loop: true, fn: (P, t) => { P.base('u_idle', 0); lyingBack(P); const k = t / 4 * Math.PI * 2; P.arm('Left', v(0.2, 0.75, 0.4), v(-0.3, 0.5, -0.7)); P.arm('Right', v(-0.1, 0.75, 0.5), v(0.1, 0.4, -0.8)); P.leg('Left', v(0.1, 0.8, 0.75), v(0.02, -0.5, 0.9)); P.leg('Right', v(-0.05, 0.7, 0.8), v(0, -0.45, 0.9)); P.rot('Hips', F, -1.35); P.hips(0, 0.05, 0); P.rot('Spine1', L, 0.03 * S(k)); } },
 ];
 export const CLIP = {};
 
@@ -534,6 +601,17 @@ export const PROPS = {
     const h = a.RightHand; box(g, h.x - 0.04, h.y + 0.02, h.z + 0.02, h.x + 0.04, h.y + 0.16, h.z + 0.035, [0.08, 0.08, 0.1]);
     box(g, h.x - 0.035, h.y + 0.03, h.z + 0.036, h.x + 0.035, h.y + 0.15, h.z + 0.038, [0.5, 0.75, 1.0]);
   } },
+  torch: { slot: 1, design: 'torch', build(g, a) { // along the forearm, bright end out
+    const h = a.RightHand, e = a.RightForeArm, d = new V3().subVectors(h, e).normalize(), q = new Q4().setFromUnitVectors(new V3(0, 1, 0), d), at = (k) => h.clone().addScaledVector(d, k);
+    g.addGeo(new THREE.CylinderGeometry(0.02, 0.018, 0.2, 8), new M4().compose(at(0.12), q, new V3(1, 1, 1)), [0.1, 0.1, 0.11]); g.addGeo(new THREE.CylinderGeometry(0.034, 0.024, 0.05, 10), new M4().compose(at(0.24), q, new V3(1, 1, 1)), [1.5, 1.5, 1.3]);
+  } },
+  book: { slot: 4, design: 'read', build(g, a) { const h = a.LeftHand; box(g, h.x - 0.16, h.y + 0.05, h.z - 0.03, h.x + 0.05, h.y + 0.08, h.z + 0.2, [0.93, 0.9, 0.82]); box(g, h.x - 0.17, h.y + 0.035, h.z - 0.04, h.x + 0.06, h.y + 0.05, h.z + 0.21, [0.45, 0.16, 0.13]); } },
+  cup: { slot: 1, design: 'drink', build(g, a) { const h = a.RightHand; g.addGeo(new THREE.CylinderGeometry(0.036, 0.03, 0.1, 10), new M4().makeTranslation(h.x, h.y + 0.05, h.z + 0.06), [0.9, 0.88, 0.84]); } },
+  broom: { slot: 1, design: 'sweep', build(g, a) { // through both hands, down to the floor
+    const h = a.RightHand, l = a.LeftHand, up = h.y > l.y ? h : l, lo = up === h ? l : h, d = new V3().subVectors(lo, up).normalize(); if (d.y > -0.5) { d.y = -0.8; d.normalize(); }
+    const n = (up.y - 0.06) / -d.y, q = new Q4().setFromUnitVectors(new V3(0, 1, 0), d), at = (k) => up.clone().addScaledVector(d, k);
+    g.addGeo(new THREE.CylinderGeometry(0.014, 0.014, n + 0.2, 6), new M4().compose(at(n / 2 - 0.1), q, new V3(1, 1, 1)), [0.62, 0.47, 0.3]); g.addGeo(new THREE.BoxGeometry(0.32, 0.12, 0.06), new M4().makeTranslation(at(n).x, 0.07, at(n).z), [0.75, 0.62, 0.35]);
+  } },
 };
 
 // --------------------------------------------------------------------------------------
@@ -557,7 +635,12 @@ export function bakeCharacters(extra = null) {
   let total = 0;
   for (const c of CLIPS) { c.nf = Math.max(1, Math.round(c.dur * c.fps)); c.start = total; total += c.nf; CLIP[c.name] = c; }
   const meshes = [decodeMesh(CD.lod0), decodeMesh(CD.lod1)];
-  const texData = meshes.map((m) => new Float32Array(TEXW * Math.ceil((m.nv * total) / TEXW) * 4));
+  // positions to an eighth of a millimetre and directions in two bytes: 8 bytes a vertex a frame
+  const texData = meshes.map((m) => new Int16Array(TEXW * Math.ceil((m.nv * total) / TEXW) * 4));
+  for (const m of meshes) { // only the bones that actually pull on each vertex
+    const st = new Uint32Array(m.nv + 1), bi = [], bw = []; for (let i = 0; i < m.nv; i++) { st[i] = bi.length; for (let k = 0; k < 4; k++) { const w = m.ww[i * 4 + k] / 255; if (w > 0) { bi.push(m.jj[i * 4 + k] * 12); bw.push(w); } } } st[m.nv] = bi.length; m.st = st; m.bi = Uint16Array.from(bi); m.bw = Float32Array.from(bw);
+  }
+  const flat = new Float32Array(NB * 12);
   const propData = new Float32Array(TEXW * Math.ceil((total * SLOTS.length * 3) / TEXW) * 4);
   const skin = BONES.map(() => new Float32Array(12));
   const mtx = new M4();
@@ -579,31 +662,28 @@ export function bakeCharacters(extra = null) {
         propData.set(s, o);
       }
       // vertices
-      meshes.forEach((m, li) => {
-        const out = texData[li], base = frame * m.nv;
-        for (let vi = 0; vi < m.nv; vi++) {
-          const px = m.pos[vi * 3], py = m.pos[vi * 3 + 1], pz = m.pos[vi * 3 + 2];
-          const nx = m.nor[vi * 3] / 127, ny = m.nor[vi * 3 + 1] / 127, nz = m.nor[vi * 3 + 2] / 127;
+      for (let i = 0; i < NB; i++) flat.set(skin[i], i * 12);
+      for (let li = 0; li < meshes.length; li++) {
+        const m = meshes[li], out = texData[li], nv = m.nv, pos = m.pos, nor = m.nor, st = m.st, bi = m.bi, bw = m.bw; let o = frame * nv * 4;
+        for (let vi = 0, v3 = 0; vi < nv; vi++, v3 += 3, o += 4) {
+          const px = pos[v3], py = pos[v3 + 1], pz = pos[v3 + 2], nx = nor[v3], ny = nor[v3 + 1], nz = nor[v3 + 2];
           let X = 0, Y = 0, Z = 0, NX = 0, NY = 0, NZ = 0;
-          for (let k = 0; k < 4; k++) {
-            const w = m.ww[vi * 4 + k] / 255; if (w <= 0) continue;
-            const s = skin[m.jj[vi * 4 + k]];
-            X += w * (s[0] * px + s[1] * py + s[2] * pz + s[3]);
-            Y += w * (s[4] * px + s[5] * py + s[6] * pz + s[7]);
-            Z += w * (s[8] * px + s[9] * py + s[10] * pz + s[11]);
-            NX += w * (s[0] * nx + s[1] * ny + s[2] * nz); NY += w * (s[4] * nx + s[5] * ny + s[6] * nz); NZ += w * (s[8] * nx + s[9] * ny + s[10] * nz);
+          for (let k = st[vi], e = st[vi + 1]; k < e; k++) {
+            const w = bw[k], s = bi[k], a0 = flat[s], a1 = flat[s + 1], a2 = flat[s + 2], b0 = flat[s + 4], b1 = flat[s + 5], b2 = flat[s + 6], c0 = flat[s + 8], c1 = flat[s + 9], c2 = flat[s + 10];
+            X += w * (a0 * px + a1 * py + a2 * pz + flat[s + 3]); Y += w * (b0 * px + b1 * py + b2 * pz + flat[s + 7]); Z += w * (c0 * px + c1 * py + c2 * pz + flat[s + 11]);
+            NX += w * (a0 * nx + a1 * ny + a2 * nz); NY += w * (b0 * nx + b1 * ny + b2 * nz); NZ += w * (c0 * nx + c1 * ny + c2 * nz);
           }
-          const nl = Math.hypot(NX, NY, NZ) || 1; NX /= nl; NY /= nl; NZ /= nl;
-          const qx = Math.round((NX * 0.5 + 0.5) * 1023), qy = Math.round((NY * 0.5 + 0.5) * 1023);
-          const o = (base + vi) * 4;
-          out[o] = X; out[o + 1] = Y; out[o + 2] = Z; out[o + 3] = qx + qy * 1024 + (NZ < 0 ? 1048576 : 0);
+          const l = 1 / ((NX < 0 ? -NX : NX) + (NY < 0 ? -NY : NY) + (NZ < 0 ? -NZ : NZ) || 1); let ex = NX * l, ey = NY * l; // the direction, folded flat
+          if (NZ < 0) { const fx = (1 - (ey < 0 ? -ey : ey)) * (ex < 0 ? -1 : 1), fy = (1 - (ex < 0 ? -ex : ex)) * (ey < 0 ? -1 : 1); ex = fx; ey = fy; }
+          out[o] = X * 8192; out[o + 1] = Y * 8192; out[o + 2] = Z * 8192; out[o + 3] = (((ex * 0.5 + 0.5) * 255 + 0.5) | 0) * 256 + (((ey * 0.5 + 0.5) * 255 + 0.5) | 0) - 32768;
         }
-      });
+      }
     }
   }
   const mkTex = (data) => {
     const h = data.length / 4 / TEXW;
-    const t = new THREE.DataTexture(data, TEXW, h, THREE.RGBAFormat, THREE.FloatType);
+    const t = data instanceof Int16Array ? new THREE.DataTexture(data, TEXW, h, THREE.RGBAIntegerFormat, THREE.ShortType) : new THREE.DataTexture(data, TEXW, h, THREE.RGBAFormat, THREE.FloatType);
+    if (data instanceof Int16Array) t.internalFormat = 'RGBA16I';
     t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true;
     return t;
   };
@@ -646,11 +726,11 @@ export function bakeCharacters(extra = null) {
 // Materials
 // --------------------------------------------------------------------------------------
 const VAT_HEAD = `
-uniform highp sampler2D uVat; uniform float uNV;
+uniform highp isampler2D uVat; uniform float uNV;
 attribute float vid; attribute float region;
 attribute vec4 aAnimA; attribute vec4 aAnimB;
-vec4 vatF(float frame) { float idx = frame * uNV + vid; return texelFetch(uVat, ivec2(int(mod(idx, 4096.0)), int(floor(idx / 4096.0))), 0); }
-vec3 decN(float w) { float s = 1.0; if (w >= 1048576.0) { s = -1.0; w -= 1048576.0; } float ny = floor(w / 1024.0); float nx = w - ny * 1024.0; vec2 xy = vec2(nx, ny) / 1023.0 * 2.0 - 1.0; return vec3(xy, s * sqrt(max(0.0, 1.0 - dot(xy, xy)))); }
+vec4 vatF(float frame) { float idx = frame * uNV + vid; ivec4 q = texelFetch(uVat, ivec2(int(mod(idx, 4096.0)), int(floor(idx / 4096.0))), 0); return vec4(vec3(q.xyz) / 8192.0, float(q.w) + 32768.0); }
+vec3 decN(float w) { float a = floor(w / 256.0); vec2 e = vec2(a, w - a * 256.0) / 255.0 * 2.0 - 1.0; vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y)); float t = max(-n.z, 0.0); n.x += n.x >= 0.0 ? -t : t; n.y += n.y >= 0.0 ? -t : t; return normalize(n); }
 `;
 const VAT_POS = `
 vec4 qa0 = vatF(aAnimA.x), qa1 = vatF(aAnimA.y), qb0 = vatF(aAnimB.x), qb1 = vatF(aAnimB.y);

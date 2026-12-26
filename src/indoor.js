@@ -350,7 +350,7 @@ function stepBuilding(b, sc, dt) {
   const L = b.lay; sc.t += dt; if (sc.doorT > 0) sc.doorT -= dt;
   // the ones who died in here get up again
   for (const d of sc.dead.slice()) {
-    d.ct += dt; if (!(d.rise > 0)) continue; d.rise -= dt; d.clip = d.rise < 1.5 ? 'getup' : d.clip; if (d.rise > 0) continue;
+    d.ct += dt; if (!(d.rise > 0)) continue; d.rise -= dt; if (d.rise > 0) continue;
     cut(sc.dead, d); d.dead = false; if (!d.wasZ) W.stats.turned++; infect(d); d.stun = 0.3; lifeEv(d.pid, 'turned', { x: d.x, z: d.z, inside: b.id }); if (P.has(d.pid)) { P.get(d.pid).turnedIn = b.id; knewThem(P.get(d.pid), b.id); }
     if (W.outbreakT < 0) { W.outbreakT = W.t; W.outbreakClock = W.clock; }
     if (d.up) { d.up = false; sc.upZ.push(d); } else sc.zom.push(d);

@@ -69,12 +69,14 @@ npm run build     # bundles src/ with esbuild and writes index.html
 
 Full walkthrough, code map and troubleshooting: [INSTALL.md](INSTALL.md).
 
-`tools/blender/` holds the Blender scripts that build all the models in `src/model_data.js`. The rest of `tools/` holds the one-off scripts that generated `src/char_data.js`, `src/ual_data.js` and
-`src/sound_data.js` (they expect the original asset downloads and are kept for reference).
+`tools/blender/` holds the Blender scripts that build all the models in `src/model_data.js`. The rest of `tools/` holds the one-off scripts that generated `src/char_data.js`, `src/ual_data.js`,
+`src/cmu_data.js` and `src/sound_data.js` (they expect the original asset downloads and are kept for reference). `node tools/check_moves.mjs` lists everything people do in the game and fails if any of it has no animation.
 
 ## Credits
 - [three.js](https://threejs.org) (MIT)
 - Animations: Quaternius Universal Animation Library 1 & 2 (CC0); character rig: three.js examples "Xbot" (Mixamo)
+- About 80 more animations (ways of walking, limping, shuffling, sitting, cooking, talking, falling, getting up…) come from recordings of real people: the CMU Graphics Lab Motion Capture Database, which allows use in any product as long as the recordings themselves aren't resold. "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217." BVH conversion by Bruce Hahne (cgspeed.com).
+- The remaining animations were made for this game
 - Sound effects (from the CDDA "CC-Sounds" soundpack, freesound.org authors):
 - Sound effects from the CDDA "CC-Sounds" soundpack (github.com/Fris0uman/CDDA-Soundpacks), recordings via freesound.org / soundbible:
 - GoodSoundForYou (9mm, CC-BY 3.0) · DoctorBoomstick (5.56 rifle, rifle reload, CC-BY 4.0) · FST180081 (brass, CC-BY 4.0)
