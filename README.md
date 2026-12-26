@@ -13,7 +13,11 @@ Three.js, the character animations and all sound effects are built in — no dow
 
 ## What's in the city
 
-- **Interiors**: apartments, houses, offices, shops, restaurants, warehouses, churches, clinics and St. Vincent Medical Center (waiting room, ER bays, wards). Use X-ray to look inside.
+- **It begins with one person**: every run opens on patient zero. You see their name, age, job, family, how it happened, and how long they have left.
+- **Interiors**: homes with several different layouts, offices, grocery stores, clothes and book shops, laundromats, diners, cafés, bars, warehouses, churches, clinics, police stations and St. Vincent Medical Center. No two floor plans are the same. Rest the cursor on a building and it opens up.
+- **Collapse, object by object**: every tree, car, lamp, bench and bus stop has its own stages, from ordinary to neglected, wrecked and burnt out. Barricades, covered bodies, tents and HELP signs on roofs turn up as it gets worse, and blood and bloody tyre tracks stay on the road.
+- **Police stations**: patrol cars and SWAT trucks come from the six stations. If the infected take a station, it stops answering. Lose them all and no more police come.
+- **The army arrives by air**: soldiers rope down from helicopters, and cargo helicopters set Humvees down on the street.
 - **Barricades from real furniture**: people carry chairs, drag dressers backwards, and push sofas and fridges (two of them for the heaviest). It all gets stacked against the door, then they nail boards across.
 - **Windows**: lit at night, and light draws the infected. Windows get smashed. People board them up (loud, strong, and they break up furniture for planks) or brace them with wardrobes and shelves (quiet, weaker). Some windows are left as they are.
 - **Hospital**: ambulances and families bring the bitten to the ER, and they turn in the beds. Some staff stay with their patients. If the wards hold, they call in a medevac.
@@ -34,7 +38,7 @@ Three.js, the character animations and all sound effects are built in — no dow
 
 ## AI characters (optional, off by default)
 
-Click **AI** in the toolbar to let a language model run people: the person you follow, civilians and police/soldiers near the camera, an incident commander (sends units, rules of engagement, evacuation, airstrikes), and extra radio/news lines. Presets: Gemini, Claude, ChatGPT, Grok, Groq, or any OpenAI-compatible server (Ollama, LM Studio). The model only picks from moves the simulation already offers each person; if it is slow, fails, or hits the per-minute cap, people fall back to the normal dice. AI lines are marked `[AI]`.
+Click **More**, then **AI** in the toolbar to let a language model run people: the person you follow, civilians and police/soldiers near the camera, an incident commander (sends units, rules of engagement, evacuation, airstrikes), and extra radio/news lines. Presets: Gemini, Claude, ChatGPT, Grok, Groq, or any OpenAI-compatible server (Ollama, LM Studio). The model only picks from moves the simulation already offers each person; if it is slow, fails, or hits the per-minute cap, people fall back to the normal dice. AI lines are marked `[AI]`.
 
 Your API key is stored only in your browser's localStorage. It is never written into the game file or this repo. Paid providers charge per request; set a low requests-per-minute cap. Ollama needs `OLLAMA_ORIGINS=*` so the browser can reach it.
 
@@ -44,9 +48,13 @@ Your API key is stored only in your browser's localStorage. It is never written 
 | Click | Select a person (civilian, officer, soldier, zombie) and follow them |
 | Esc | Stop following / close their dossier |
 | [ and ] | Cycle through featured people (★ People menu) |
-| Drag / WASD | Pan the camera |
+| Drag / WASD | Move the camera |
 | Wheel / Q E | Zoom |
-| X | X-ray: see inside buildings |
+| Right-drag / Z C | Turn the camera |
+| V | Look straight down |
+| I | Show or hide the numbers and the radio |
+| H | Hide everything for a clean picture |
+| X | See inside buildings: under the cursor, all, or off |
 | F | Director camera |
 | O | Zoom out to the whole city |
 | Space | Pause · 1–4 speed |
@@ -61,7 +69,7 @@ npm run build     # bundles src/ with esbuild and writes index.html
 
 Full walkthrough, code map and troubleshooting: [INSTALL.md](INSTALL.md).
 
-`tools/` holds the one-off scripts that generated `src/char_data.js`, `src/ual_data.js` and
+`tools/blender/` holds the Blender scripts that build all the models in `src/model_data.js`. The rest of `tools/` holds the one-off scripts that generated `src/char_data.js`, `src/ual_data.js` and
 `src/sound_data.js` (they expect the original asset downloads and are kept for reference).
 
 ## Credits

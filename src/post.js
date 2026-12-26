@@ -21,7 +21,7 @@ void main(){
     float h = (l + r - 2.0 * d) * toM, v = (u + b - 2.0 * d) * toM;
     float pw = z * k;                       // metres covered by one pixel here
     float e = max(max(h, v), max(-h, -v) * 0.45);
-    float sm = clamp((z - 45.0) / 70.0, 0.0, 1.0) * 1.7; // small things keep their colour from further off
+    float sm = clamp((z - 30.0) / 45.0, 0.0, 1.0) * 1.8; // small things keep their colour from further off
     float edge = smoothstep(1.6 * pw + 0.10 + sm, 4.0 * pw + 0.42 + sm, e);
     edge *= ink * (1.0 - smoothstep(fadeA, fadeB, z));
     c = mix(c, c * vec3(0.16, 0.13, 0.15), edge);

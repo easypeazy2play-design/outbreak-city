@@ -156,8 +156,9 @@ export function spawnZombie(x, z, fromIdx = -1) {
   A.fast[i] = CFG.zspeed === 'runners' ? 1 : CFG.zspeed === 'mixed' ? (Math.random() < 0.3 ? 1 : 0) : 0;
   A.spd[i] = A.fast[i] ? R(4.7, 5.8) : R(0.8, 1.25); A.stam[i] = 1;
   A.kr[i] = R(0.5, 0.6); A.kg[i] = R(0.6, 0.68); A.kb[i] = R(0.45, 0.52);
-  A.cr[i] = A.cr[i] * 0.5 + 0.16; A.cg[i] = A.cg[i] * 0.42; A.cb[i] = A.cb[i] * 0.42;
-  A.pr[i] *= 0.6; A.pg[i] *= 0.55; A.pb[i] *= 0.55;
+  // the turned are drained of colour: filthy clothes, ashen skin
+  { const g = (A.cr[i] + A.cg[i] + A.cb[i]) / 3, q = Math.random() * 0.06; A.cr[i] = A.cr[i] * 0.45 + g * 0.2 + 0.14 + q; A.cg[i] = A.cg[i] * 0.42 + g * 0.2 + 0.1 + q; A.cb[i] = A.cb[i] * 0.4 + g * 0.2 + 0.09 + q; }
+  A.pr[i] = A.pr[i] * 0.7 + 0.07; A.pg[i] = A.pg[i] * 0.66 + 0.06; A.pb[i] = A.pb[i] * 0.62 + 0.055;
   A.unit[i] = -1; A.shield[i] = 0; A.weap[i] = 0;
   return i;
 }
@@ -2034,14 +2035,14 @@ export function updateBuildingsTick(dt) {
     if (b.knock > 0) b.knock -= step; if (b.bang > 0) b.bang -= step;
     if (b.inf > 0) {
       if (b.occ > 0) {
-        const conv = Math.min(b.occ, Math.random() < Math.min(0.3, 0.04 + b.inf * 0.025) ? 1 + Math.floor(b.inf * 0.02 * Math.random()) : 0);
+        const conv = Math.min(b.occ, Math.random() < Math.min(0.38, 0.04 + b.inf * 0.025) ? 1 + Math.floor(b.inf * 0.05 * Math.random()) : 0);
         b.occ -= conv; b.inf += conv; W.stats.turned += conv; W.stats.killed += conv;
         if (Math.random() < 0.35 && b.occ > 0) { const n = Math.min(b.occ, RI(1, 3)); for (let k = 0; k < n; k++) civOut(b, 1); b.occ -= n; }
         if (!b.overrunMsg && b.inf >= 6) { b.overrunMsg = true; onBuildingOverrun(b); }
       }
       const spill = (b.occ === 0 ? 0.6 : 0.08) * (b.dst === 1 ? 1 : 0.35 * (1 - b.barr * 0.8));
       if (Math.random() < spill) {
-        if (b.dst === 0) breakDoor(b); const n = Math.min(b.inf, b.occ === 0 ? RI(1, 4) : 1); for (let k = 0; k < n; k++) zedOut(b); b.inf -= n; }
+        if (b.dst === 0) breakDoor(b); const n = Math.min(b.inf, b.occ === 0 ? RI(2, 3 + Math.min(9, b.inf >> 3)) : 1); for (let k = 0; k < n; k++) zedOut(b); b.inf -= n; }
     }
     indoor += b.occ; indoorZ += b.inf;
     if (b.shelter) shelter += b.occ;

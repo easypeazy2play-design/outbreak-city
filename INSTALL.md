@@ -29,8 +29,8 @@ and it needs no server, no account, and no internet once you have the file.
 ## 1. Play in the browser (no install)
 
 1. Open **<https://easypeazy2play-design.github.io/outbreak-city/>**.
-2. The page is about 4 MB, so give it a few seconds on a slow connection.
-3. Click **Start with sound**. (Browsers only allow sound after you click something on the page.)
+2. The page is about 17 MB, so give it a few seconds on a slow connection.
+3. Read who it begins with, then click anywhere to begin. (Browsers only allow sound after you click something on the page.)
 
 That's it. To play an updated version later, reload the page with **Ctrl + F5** (Windows/Linux)
 or **Cmd + Shift + R** (Mac) so the browser doesn't use an old cached copy.
@@ -49,7 +49,7 @@ or **Cmd + Shift + R** (Mac) so the browser doesn't use an old cached copy.
 4. **Double-click the file.** It opens in your default browser.
    - If it opens in a browser you don't want, right-click the file, choose
      **Open with**, then pick Chrome or Edge.
-5. Click **Start with sound**.
+5. Click anywhere to begin.
 
 > **Windows SmartScreen / "this file can't be opened safely"**: you may see a warning because the
 > file came from the internet. It's a plain web page with no executable code outside the browser.
@@ -59,7 +59,7 @@ or **Cmd + Shift + R** (Mac) so the browser doesn't use an old cached copy.
 
 1. Download `index.html` the same way (steps 1–3 above). It lands in **Downloads**.
 2. Double-click it, or right-click it and choose **Open With → Google Chrome** (or Safari).
-3. Click **Start with sound**.
+3. Click anywhere to begin.
 
 > Safari works, but Chrome is noticeably faster with this many characters on screen.
 
@@ -127,7 +127,7 @@ folder (about 40 MB). You only do this once.
 ```bash
 npm run build
 ```
-You should see something like `index.html written (4.3 MB) in 0.5 s`. Open `index.html` in your
+You should see something like `index.html written (16.6 MB) in 0.5 s`. Open `index.html` in your
 browser to play your build. Run `npm run build` again after every change you make in `src/`.
 
 (On macOS/Linux, `./build.sh` does the same thing.)
@@ -158,10 +158,17 @@ then open the address it prints (usually <http://localhost:3000>).
 | `src/quarantine.js` | The quarantine wall and its gates |
 | `src/broadcast.js` | News ticker stages and radio chatter |
 | `src/audio.js` | Positional sound |
+| `src/opening.js` | The opening card: who the outbreak begins with, their family and the countdown |
+| `src/stations.js`, `src/airlift.js` | Police stations, and troops and Humvees arriving by helicopter |
+| `src/decay.js`, `src/scenery.js` | How far gone each spot is, and the stage every tree, car, lamp and bench is at |
+| `src/floorplan.js`, `src/interiors.js` | Floor plans for every kind of building, and drawing them |
+| `src/view.js`, `src/post.js` | The angled camera, buildings opening up, outlines and picture grading |
 | `src/render.js`, `src/draw.js`, `src/people.js` | Graphics: city, vehicles, characters and animation |
 | `src/state.js` | Shared state and the default **settings** (`CFG`) |
 | `template.html` | The page layout and styling the bundle is inserted into |
 | `src/char_data.js`, `src/ual_data.js`, `src/sound_data.js` | Generated data (character, animations, sounds); don't edit by hand |
+| `src/model_data.js` | Every model, exported from Blender; don't edit by hand |
+| `tools/blender/` | The Blender scripts that build the models. `python make_models.py --blend models.blend` (needs `pip install bpy`) rewrites `src/model_data.js` and saves a Blender file you can open |
 | `tools/` | One-off scripts that generated that data from the original asset downloads (kept for reference; they won't run without those downloads) |
 
 **A good first change:** open `src/state.js` and change a default, e.g. `brutal: 1.7` (zombie
@@ -208,12 +215,12 @@ After you rebuild, commit and push the new `index.html`; Pages updates automatic
 - Zooming out to the whole-city "dots" view is the cheapest view to draw.
 
 **No sound**
-- Click **Start with sound** on the title screen, or the **Sound** button in the toolbar.
+- Click **More**, then the **Sound** button in the toolbar.
 - Check the tab isn't muted (right-click the tab → **Unmute site**) and the volume in **Settings**.
 - Zoom in: many sounds are positional and only audible near the camera.
 
 **The page is blank or only half loads**
-- The file must be complete (about 4.3 MB). If you copied it out of an email or chat app, it may
+- The file must be complete (about 17 MB). If you copied it out of an email or chat app, it may
   have been cut off; download it again from GitHub.
 
 **"npm is not recognized" / "node: command not found"**

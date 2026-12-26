@@ -262,7 +262,7 @@ const BLD_F_BODY = `
   { float dl = decayLv(vWp.xz), g0 = vN0.y < 0.5 ? dn(vec2(vWp.x + vWp.z, vWp.y * 0.6) * 0.35) : dn(vWp.xz * 0.13) * 0.6 + dn(vWp.xz * 0.6) * 0.4;
     c = mix(c, c * vec3(0.70, 0.65, 0.58), smoothstep(0.6, 2.4, dl) * (0.4 + 0.6 * smoothstep(0.3, 0.8, g0)));
     if (vN0.y < 0.5) { float hi = 2.6 - vWp.y; if (hi > 0.0) c = stains(c, vec2(vWp.x + vWp.z, vWp.y * 1.4), clamp((dl - 1.7) * 0.42, 0.0, 0.8) * min(1.0, hi)); }
-    else c = stains(c, vWp.xz, clamp((dl - 2.6) * 0.35, 0.0, 0.4)); }
+    else c = mix(c, vec3(0.13, 0.12, 0.115), smoothstep(0.62, 0.95, dn(vWp.xz * 0.12 + 31.0) * 0.7 + dn(vWp.xz * 0.5) * 0.3) * clamp((dl - 2.0) * 0.45, 0.0, 0.8)); } // roofs only take soot
   float sn = vnoise(vLoc.xz * 0.3 + vLoc.y * 0.25 + sd);
   c = mix(c, vec3(0.05, 0.045, 0.04), clamp(soot * (0.5 + 0.7 * sn), 0.0, 0.96));
   diffuseColor.rgb = c;
@@ -418,7 +418,7 @@ export function buildStatic() {
   const lam = (map, extra = {}) => { const { kind, ...o } = extra; return groundMat(new THREE.MeshLambertMaterial(Object.assign({ map, vertexColors: true }, o)), kind ?? 0); };
   const roads = new GB(), side = new GB(), plaza = new GB(), grass = new GB(), dirt = new GB(), conc = new GB(), water = new GB(), marks = new GB();
   const Y_ROAD = 0, Y_SIDE = 0.02, Y_FILL = 0.03, Y_MARK = 0.045;
-  const W1 = [1, 1, 1], YEL = [0.95, 0.78, 0.2], WHT = [0.92, 0.92, 0.9], GRN = [0.25, 0.6, 0.35];
+  const W1 = [1, 1, 1], YEL = [0.8, 0.65, 0.27], WHT = [0.8, 0.79, 0.75], GRN = [0.33, 0.42, 0.33];
 
   // roads per edge (excluding intersection boxes) + intersections
   for (const e of C.edges) {
@@ -512,12 +512,17 @@ const gh = (a, b) => { a = Math.imul((a | 0) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.im
 function dressGround(lot, G, y) {
   const edge = [0.62, 0.55, 0.47], hits = (x0, z0, x1, z1, p) => lot.buildings.some((b) => b.draw && x0 < b.x1 + p && x1 > b.x0 - p && z0 < b.z1 + p && z1 > b.z0 - p);
   if (lot.ground === 'plaza') {
-    const n = Math.max(2, Math.round((lot.ix1 - lot.ix0) / 16)), m = Math.max(2, Math.round((lot.iz1 - lot.iz0) / 16)), w = (lot.ix1 - lot.ix0) / n, d = (lot.iz1 - lot.iz0) / m;
-    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
-      const x0 = lot.ix0 + i * w + 2, x1 = lot.ix0 + (i + 1) * w - 2, z0 = lot.iz0 + j * d + 2, z1 = lot.iz0 + (j + 1) * d - 2;
-      if (gh(lot.id * 71 + i, j) > 0.72 || hits(x0, z0, x1, z1, 3)) continue;
-      G.side.rect(x0 - 0.35, z0 - 0.35, x1 + 0.35, z1 + 0.35, y + 0.008, edge, 1 / 8); G.grass.rect(x0, z0, x1, z1, y + 0.016, [1, 1, 1], 1 / 9);
-    }
+    // cut the square into lawns and paths, differently every time: split it in two over and over until the pieces are the right size
+    let k = 0; const rr = () => gh(lot.id * 71 + 3, k++), min = 9 + rr() * 9, path = 1.6 + rr() * 1.6, green = 0.5 + rr() * 0.35, bed = [0.86, 0.82, 0.76];
+    const cut = (x0, z0, x1, z1, deep) => {
+      const w = x1 - x0, d = z1 - z0; if (w < 4 || d < 4) return; const hit = hits(x0, z0, x1, z1, 2.5), big = Math.max(w, d);
+      if (deep < 7 && ((hit && big > 8) || big > min * 2.3 || (big > min * 1.5 && rr() < 0.55))) {
+        const t = 0.32 + rr() * 0.36, g = (deep < 2 ? path * 1.5 : path) / 2; if (w > d) { cut(x0, z0, x0 + w * t - g, z1, deep + 1); cut(x0 + w * t + g, z0, x1, z1, deep + 1); } else { cut(x0, z0, x1, z0 + d * t - g, deep + 1); cut(x0, z0 + d * t + g, x1, z1, deep + 1); } return;
+      }
+      if (hit) return; const q = rr();
+      if (q < green) { G.side.rect(x0, z0, x1, z1, y + 0.008, edge, 1 / 8); G.grass.rect(x0 + 0.35, z0 + 0.35, x1 - 0.35, z1 - 0.35, y + 0.016, [1, 1, 1], 1 / 9); } else if (q < green + 0.16) G.side.rect(x0, z0, x1, z1, y + 0.008, bed, 1 / 5);
+    };
+    cut(lot.ix0 + 1.5, lot.iz0 + 1.5, lot.ix1 - 1.5, lot.iz1 - 1.5, 0);
   }
   for (const b of lot.buildings) {
     const d = b.door; if (!b.draw || !d || d.wx === undefined || lot.ground !== 'yards') continue;
@@ -655,14 +660,14 @@ function buildStadium(grp) {
   const g = new GB();
   const segs = 64;
   const tiers = [[1.0, 0.62, 18, 3], [0.62, 0.5, 6, 0]]; // outer->inner ring, heights
-  const cols = [[0.25, 0.42, 0.75], [0.85, 0.78, 0.35], [0.75, 0.3, 0.28], [0.3, 0.55, 0.8]];
+  const cols = [[0.33, 0.38, 0.45], [0.5, 0.47, 0.41], [0.42, 0.31, 0.28], [0.4, 0.43, 0.46]];
   for (let s = 0; s < segs; s++) {
     const a0 = (s / segs) * Math.PI * 2, a1 = ((s + 1) / segs) * Math.PI * 2;
     const P = (a, f, y) => [cx + Math.cos(a) * rx * f, y, cz + Math.sin(a) * rz * f];
     // outer wall
     const o0 = P(a0, 1, 0), o1 = P(a1, 1, 0), t0 = P(a0, 1, 22), t1 = P(a1, 1, 22);
     const nx = Math.cos((a0 + a1) / 2), nz = Math.sin((a0 + a1) / 2);
-    g.quad([o0, o1, t1, t0], [nx, 0, nz], [0.82, 0.8, 0.76]);
+    g.quad([o0, o1, t1, t0], [nx, 0, nz], [0.62, 0.6, 0.56]);
     // seating bowl: slopes from top rim (22) down to inner (4)
     const bands = 5;
     for (let b = 0; b < bands; b++) {
@@ -672,7 +677,7 @@ function buildStadium(grp) {
       g.quad([P(a0, f0, y0), P(a1, f0, y0), P(a1, f1, y1), P(a0, f1, y1)], [-nx * 0.5, 0.85, -nz * 0.5], c);
     }
     // field
-    g.tri([cx, 0.06, cz], P(a0, 0.64, 0.06), P(a1, 0.64, 0.06), [0, 1, 0], [0.32, 0.6, 0.28]);
+    g.tri([cx, 0.06, cz], P(a0, 0.64, 0.06), P(a1, 0.64, 0.06), [0, 1, 0], s % 8 < 4 ? [0.36, 0.42, 0.27] : [0.33, 0.39, 0.25]);
   }
   // rim cap
   for (let s = 0; s < segs; s++) {
@@ -681,7 +686,7 @@ function buildStadium(grp) {
   }
   // diamond
   const d = Math.min(rx, rz) * 0.32;
-  g.quad([[cx, 0.08, cz + d * 0.9], [cx + d, 0.08, cz], [cx, 0.08, cz - d * 1.1], [cx - d, 0.08, cz]], [0, 1, 0], [0.7, 0.5, 0.35]);
+  g.quad([[cx, 0.08, cz + d * 0.9], [cx + d, 0.08, cz], [cx, 0.08, cz - d * 1.1], [cx - d, 0.08, cz]], [0, 1, 0], [0.5, 0.41, 0.31]);
   const m = new THREE.Mesh(g.geo(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
   m.castShadow = true; m.receiveShadow = true;
   grp.add(m);
@@ -733,10 +738,11 @@ function buildProps(grp) {
   // gas station canopies + pumps
   const gp = new GB();
   for (const s of C.pumps) {
-    gp.box(s.x0 + 2, 5.2, s.z0 + 6, s.x0 + 24, 5.8, s.z1 - 6, [0.92, 0.92, 0.9]);
-    gp.box(s.x0 + 2, 5.2, s.z0 + 6, s.x0 + 24, 5.5, s.z0 + 6.6, [0.85, 0.15, 0.12]);
-    for (let a = 0; a < 2; a++) for (let b = 0; b < 3; b++) gp.box(s.x0 + 7 + a * 10, 0, s.z0 + 10 + b * 7, s.x0 + 8.4 + a * 10, 1.6, s.z0 + 11 + b * 7, [0.8, 0.2, 0.15]);
-    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) gp.box(s.x0 + 6 + a * 12, 0, s.z0 + 10 + b * 12, s.x0 + 6.5 + a * 12, 5.2, s.z0 + 10.5 + b * 12, [0.8, 0.8, 0.8]);
+    gp.box(s.x0 + 2, 5.2, s.z0 + 6, s.x0 + 24, 5.8, s.z1 - 6, [0.6, 0.58, 0.54]);
+    for (let q = s.z0 + 8; q < s.z1 - 7; q += 2.4) gp.box(s.x0 + 2.4, 5.8, q, s.x0 + 23.6, 5.84, q + 0.12, [0.46, 0.45, 0.42]); gp.box(s.x0 + 10, 5.8, s.z0 + 9, s.x0 + 12.4, 6.5, s.z0 + 11, [0.5, 0.5, 0.48]);
+    gp.box(s.x0 + 2, 5.2, s.z0 + 6, s.x0 + 24, 5.5, s.z0 + 6.6, [0.55, 0.2, 0.16]);
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 3; b++) gp.box(s.x0 + 7 + a * 10, 0, s.z0 + 10 + b * 7, s.x0 + 8.4 + a * 10, 1.6, s.z0 + 11 + b * 7, [0.52, 0.22, 0.18]);
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) gp.box(s.x0 + 6 + a * 12, 0, s.z0 + 10 + b * 12, s.x0 + 6.5 + a * 12, 5.2, s.z0 + 10.5 + b * 12, [0.6, 0.6, 0.58]);
   }
   const gm = new THREE.Mesh(gp.geo(), new THREE.MeshLambertMaterial({ vertexColors: true }));
   gm.castShadow = true; gm.receiveShadow = true; grp.add(gm);
@@ -867,9 +873,9 @@ export function updateLighting(tx, tz, viewHalf) {
   // how dark night really gets: 'real' is moonlight only - you see what the lamps, headlights and flashlights show you
   const dk = CFG.darkness === 'bright' ? 0 : CFG.darkness === 'dim' ? 0.5 : 1;
   const nk = W.night * dk;
-  sun.intensity = (0.62 + 1.5 * day) * (1 - 0.8 * nk);
+  sun.intensity = (0.62 + 1.5 * day) * (1 - 0.6 * nk);
   sun.color.setRGB(1.02, 0.95 - dusk * 0.25, 0.86 - dusk * 0.4);
-  hemi.intensity = (1.3 + 0.12 * day) * (1 - 0.68 * nk);
+  hemi.intensity = (1.3 + 0.12 * day) * (1 - 0.38 * nk);
   hemi.color.setRGB(0.84 + 0.1 * day, 0.86 + 0.05 * day, 0.97);
   hemi.groundColor.setRGB(0.38 + 0.26 * day, 0.34 + 0.2 * day, 0.36 + 0.12 * day);
   if (W.night > 0.5) { hemi.color.setRGB(0.6, 0.66, 0.82); hemi.groundColor.setRGB(0.36, 0.36, 0.42); sun.color.setRGB(0.66, 0.74, 0.95); }

@@ -25,17 +25,17 @@
   #phaseT { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; margin: 1px 0 5px; }
   #ctl { display: flex; gap: 4px; justify-content: center; }
   #ctl button { padding: 4px 10px; min-width: 38px; }
-  #lastMsg { position: fixed; top: 116px; left: 50%; transform: translateX(-50%); font-size: 12px; text-shadow: 0 1px 3px #000, 0 0 6px #000; z-index: 4; white-space: nowrap; max-width: 80vw; overflow: hidden; text-overflow: ellipsis; color: #f0f0f0; }
+  #lastMsg { position: fixed; top: 132px; left: 50%; transform: translateX(-50%); font-size: 12px; text-shadow: 0 1px 3px #000, 0 0 6px #000; z-index: 4; white-space: nowrap; max-width: 80vw; overflow: hidden; text-overflow: ellipsis; color: #f0f0f0; }
   #mini { font-size: 12px; color: var(--dim); margin: 0 0 6px; font-variant-numeric: tabular-nums; } #mini b { color: #dfe6ec; font-weight: 700; } #mini b.z { color: #ff6b60; }
-  #p0chip { position: fixed; top: 138px; left: 50%; transform: translateX(-50%); z-index: 5; display: none; font-size: 12.5px; padding: 5px 12px; border-radius: 14px; background: rgba(70,8,8,0.82); color: #ffd3cd; border: 1px solid rgba(255,90,80,0.45); cursor: pointer; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #p0chip { position: fixed; top: 156px; left: 50%; transform: translateX(-50%); z-index: 5; display: none; font-size: 12.5px; padding: 5px 12px; border-radius: 14px; background: rgba(70,8,8,0.82); color: #ffd3cd; border: 1px solid rgba(255,90,80,0.45); cursor: pointer; font-variant-numeric: tabular-nums; white-space: nowrap; }
   #lastMsg { transition: opacity 0.8s; }
   /* the picture comes first: numbers, radio and the rarer buttons stay away until they are asked for */
   #extra { display: none; gap: 4px; flex-wrap: wrap; } body.more #extra { display: flex; }
   body:not(.info) #stats, body:not(.info) #radio { display: none; }
   body.opening #tl, body.opening #clock, body.opening #globe, body.opening #stats, body.opening #radio, body.opening #lastMsg, body.opening #ticker, body.opening #toolhint { display: none !important; }
   body.clean #tl, body.clean #clock, body.clean #globe, body.clean #stats, body.clean #radio, body.clean #lastMsg, body.clean #ticker, body.clean #p0chip, body.clean #dossier { display: none !important; }
-  @media (max-width: 1760px) { body.more #clock { top: 60px; } body.more #lastMsg { top: 172px; } body.more #p0chip { top: 194px; } #tl { flex-wrap: wrap; max-width: calc(100vw - 80px); } }
-  @media (max-width: 820px) { #clock { top: 60px; } #lastMsg { top: 172px; } #p0chip { top: 194px; } #radio { width: calc(100vw - 20px); } }
+  @media (max-width: 1760px) { body.more #clock { top: 60px; } body.more #lastMsg { top: 182px; } body.more #p0chip { top: 206px; } #tl { flex-wrap: wrap; max-width: calc(100vw - 80px); } }
+  @media (max-width: 820px) { #clock { top: 60px; } #lastMsg { top: 182px; } #p0chip { top: 206px; } #radio { width: calc(100vw - 20px); } }
   #globe { position: fixed; top: 10px; right: 10px; width: 42px; height: 42px; z-index: 5; display: grid; place-items: center; padding: 0; font-size: 22px; }
   #stats { position: fixed; top: 60px; right: 10px; width: 250px; padding: 10px 12px; z-index: 5; font-size: 12px; }
   #stats h3 { margin: 0 0 6px; font-size: 11px; letter-spacing: 1.4px; color: var(--dim); font-weight: 700; }

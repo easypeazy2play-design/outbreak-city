@@ -679,8 +679,8 @@ const BODY_COLOR = `
   if (vC1.a > 0.5 && r > 0.9 && r < 4.0) { float n = n3(vRest * 7.0) + 0.5 * n3(vRest * 17.0); c *= n > 0.85 ? 0.62 : (n > 0.6 ? 1.18 : 0.9); }
   if (r > 0.9 && r < 4.0) c *= 0.93 + 0.14 * n3(vRest * 40.0);
   float bl = vC3.a;
-  if (bl > 0.01) { float n = n3(vRest * 9.0 + vec3(vC0.r * 13.0)); float m = step(1.0 - bl * 0.55, n); c = mix(c, vec3(0.3, 0.015, 0.015), m); if (r < 1.0) c = mix(c, vec3(0.55, 0.62, 0.48), 0.0); }
-  diffuseColor.rgb = c;
+  if (bl > 0.01) { float n = n3(vRest * 9.0 + vec3(vC0.r * 13.0)); float m = step(1.0 - bl * 0.55, n); c = mix(c, vec3(0.34, 0.045, 0.04), m); if (r < 1.0) c = mix(c, vec3(0.55, 0.62, 0.48), 0.0); }
+  diffuseColor.rgb = c * 1.18 + 0.035; // lifted a touch so people read against the road
 }
 `;
 

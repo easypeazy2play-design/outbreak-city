@@ -36,8 +36,9 @@ function roofMat(mat, shingles) {
       .replace('#include <color_fragment>', `
         if (vColor.g < 0.5) diffuseColor.rgb = vWl * (0.9 + 0.1 * step(0.12, fract(vLp.y * 2.6)));
         else {
-          float s = length(vec2(vLp.z, vLp.y)) * 2.1, r = floor(s), fw = fwidth(s) + fwidth(vLp.x * 1.8);
-          float n = hh(vec2(floor(vLp.x * 1.8 + 0.5 * mod(r, 2.0)), r));
+          vec3 fn = abs(cross(dFdx(vLp), dFdy(vLp))); float end = step(fn.z, fn.x), al = mix(vLp.x, vLp.z, end); // the short ends of a hipped roof run the other way
+          float s = mix(length(vec2(vLp.z, vLp.y)) * 2.1, vLp.y * 3.0, end), r = floor(s), fw = fwidth(s) + fwidth(al * 1.8);
+          float n = hh(vec2(floor(al * 1.8 + 0.5 * mod(r, 2.0)), r));
           float row = smoothstep(0.0, 0.18, fract(s)), keep = clamp(1.4 - fw * 1.6, 0.0, 1.0);
           diffuseColor.rgb = vColorI * mix(0.94, (0.84 + 0.22 * n) * (0.72 + 0.28 * row), keep);
         }`)
@@ -247,7 +248,7 @@ export function buildScenery(grp, uniforms) {
       const roofPut = (name, x, z, yaw, s, rad) => { if (Math.abs(x - cx) > inX || Math.abs(z - cz) > inZ || !clear(x, z, rad, used)) return; used.push({ x, z }); put(name, item(x, -0.61, z, yaw, s, { b, y: b.h })); };
       if (inX > 1.5 && inZ > 1.5 && !b.hospital && b !== C.special.hqB) {
         const n = Math.min(9, Math.round((w * d) / 130) + 1), brick = b.style === 2 || b.style === 6;
-        if (b.style !== 3 && r(13) < 0.13 && w > 12 && d > 12) { const ex = D.nx ? D.nx * (w / 2 - 2.4) : 0, ez = D.nz ? D.nz * (d / 2 - 2.4) : 0; used.push({ x: cx + ex, z: cz + ez }); put('billboard', item(cx + ex, -0.61, cz + ez, face, 1, { b, y: b.h })); }
+        if (b.style !== 3 && !b.station && r(13) < 0.13 && w > 12 && d > 12) { const ex = D.nx ? D.nx * (w / 2 - 2.4) : 0, ez = D.nz ? D.nz * (d / 2 - 2.4) : 0; used.push({ x: cx + ex, z: cz + ez }); put('billboard', item(cx + ex, -0.61, cz + ez, face, 1, { b, y: b.h })); }
         if (brick && b.h > 9 && r(14) < 0.4) roofPut('watertower', cx + (r(15) - 0.5) * inX * 1.5, cz + (r(16) - 0.5) * inZ * 1.5, r(17) * 1.5, 0.95, 5);
         if (b.style !== 3) roofPut('stairhut', cx + (r(18) - 0.5) * inX * 1.6, cz + (r(19) - 0.5) * inZ * 1.6, ((r(40) * 4) | 0) * Math.PI / 2, 1, 4.5);
         for (let k = 0; k < n; k++) {

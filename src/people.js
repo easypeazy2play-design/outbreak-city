@@ -204,7 +204,7 @@ export function drawPeople(dt, vx0, vz0, vx1, vz1, dotMode) {
       c2[0] = A.kr[i]; c2[1] = A.kg[i]; c2[2] = A.kb[i]; c2[3] = role === RO.SOLDIER ? 1 : 0;
       c3[0] = A.hr[i]; c3[1] = A.hg[i]; c3[2] = A.hb[i];
       let blood = 0;
-      if (s === ST.ZOMBIE) blood = 0.55 + 0.25 * hash(i);
+      if (s === ST.ZOMBIE) blood = 0.28 + 0.36 * hash(i);
       else if (s === ST.CORPSE) blood = A.burn[i] ? 0 : 0.5;
       else if (A.hp[i] < 70) blood = (70 - A.hp[i]) / 100;
       c3[3] = blood;
