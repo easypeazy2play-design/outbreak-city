@@ -13,6 +13,7 @@ import { fatigueOf, tire, shakeAround, resetFatigueAt } from './fatigue.js';
 import { GUNNER } from './humvee.js';
 import { CAR } from './cars.js';
 import { ACT, toolClip } from './acts.js';
+import { initAround, forget, wayRound, clearWay, covered, heading } from './around.js';
 const WIN = new Int16Array(65536).fill(-1), WINB = new Int32Array(65536).fill(-1);
 import { BARS, BTYPE, barsAt, barsNear, local, knockOver, markDirty } from './barriers.js';
 
@@ -64,7 +65,7 @@ export function setLooks(i, shirt, pants, hair, skin) {
 }
 // ---------------- setup ----------------
 export function resetSim() {
-  A.n = 0; free.length = 0; permDead.length = 0; V.length = 0; pending.length = 0;
+  initAround(MAXA); A.n = 0; free.length = 0; permDead.length = 0; V.length = 0; pending.length = 0;
   A.st.fill(0);
   pedHash = new Grid(MAP, 30, C.ped.length + 10);
   pedHash.clear();
@@ -100,7 +101,7 @@ function alloc() {
   else if (A.n < MAXA) i = A.n++;
   else if (permDead.length) { i = permDead.shift(); if (A.st[i] !== ST.CORPSE) return alloc(); }
   else return -1;
-  A.st[i] = 0; A.tgt[i] = -1; A.nd[i] = -1; A.pv[i] = -1; A.unit[i] = -1; A.bus[i] = -1;
+  forget(i); WX[i] = -1; A.st[i] = 0; A.tgt[i] = -1; A.nd[i] = -1; A.pv[i] = -1; A.unit[i] = -1; A.bus[i] = -1;
   A.vx[i] = A.vz[i] = 0; A.panic[i] = 0; A.bite[i] = 0; A.tm[i] = 0; A.cd[i] = 0; A.stun[i] = 0; A.rise[i] = 0;
   A.per[i] = Math.random() * 0.3; A.say[i] = 0; A.sx[i] = A.sz[i] = 0; A.age[i] = 0; A.hid[i] = 0; A.fast[i] = 0;
   A.shield[i] = 0; A.field[i] = 0; A.burn[i] = 0; A.seen[i] = 0; A.weap[i] = 0; A.hp[i] = 100; A.anim[i] = Math.random() * 6; A.stam[i] = R(0.5, 1);
@@ -222,7 +223,7 @@ function pushOut(i) {
   const sp2 = A.vx[i] * A.vx[i] + A.vz[i] * A.vz[i];
   const cell = SOLID.get(((x / 16) | 0) * 4096 + ((z / 16) | 0));
   if (cell && !W.noSolid && (sp2 > 6 || (i + frameNo) % 4 === 0) && !GUNNER.has(i) && !CAR.has(i) && !ACT.has(i)) for (const v of cell) {
-    if (v.flip && v.flip.t < v.flip.dur) continue;
+    if (!v.firm || v.flip && v.flip.t < v.flip.dur) continue;
     const sn = Math.sin(v.yaw), cs = Math.cos(v.yaw), dx = x - v.x, dz = z - v.z;
     const f = dx * sn + dz * cs, r = dx * cs - dz * sn, hf = v.L / 2 + 0.28, hr = v.W / 2 + 0.28;
     if (f > -hf && f < hf && r > -hr && r < hr) {
@@ -243,10 +244,15 @@ function pushOut(i) {
 }
 
 export function steerTo(i, tx, tz, sp, dt) { return steer(i, tx, tz, sp, dt, 0.3); }
+const inWall = (x, z) => !!insideBuilding(x, z, 0.35);
 function steer(i, tx, tz, sp, dt, stopAt = 0.1) {
   const dx = tx - A.x[i], dz = tz - A.z[i], d = Math.hypot(dx, dz);
   let dvx = 0, dvz = 0;
-  if (d > stopAt) { dvx = (dx / d) * sp; dvz = (dz / d) * sp; }
+  if (d > stopAt) {
+    if (d > 0.5 && sp > 0 && !W.noSolid && wayRound(i, A.x[i], A.z[i], tx, tz, d, SOLID, inWall, W.t, (i + frameNo) % 5 === 0)) {
+      const hx = heading.x - A.x[i], hz = heading.z - A.z[i], l = Math.hypot(hx, hz) || 1; dvx = (hx / l) * sp * heading.k; dvz = (hz / l) * sp * heading.k;
+    } else { dvx = (dx / d) * sp; dvz = (dz / d) * sp; }
+  }
   const k = Math.min(1, dt * 7);
   A.vx[i] += (dvx + A.sx[i] - A.vx[i]) * k; A.vz[i] += (dvz + A.sz[i] - A.vz[i]) * k;
   return d;
@@ -260,13 +266,28 @@ function move(i, dt, face = null) {
   pushOut(i);
 }
 
+// Crossing the road with the lights. From corner nd to corner q: is it a crossing, and is there still time to walk it?
+const WX = new Int32Array(8000).fill(-1), WN = new Int32Array(8000); // waiting to cross to / from
+function mustWait(nd, q, i) {
+  const a = C.ped[nd], b = C.ped[q], n = a.jn; if (!n || n !== b.jn || !n.sig) return false;
+  const road = a.sx === b.sx ? 'H' : 'V'; if (sigState(n, road) === 3) return false;
+  const t = (W.t + n.sigOff + (road === 'H' ? 0 : 15)) % 30, d = (i % 9) * 0.2; // (not everybody steps off at once)
+  return t < 0.3 + d || t > 6;
+}
+const midRoad = (i) => { const a = C.ped[A.nd[i]], b = C.ped[A.pv[i]]; return !!(a && b && a.jn && a.jn === b.jn); };
+const inHurry = (i) => A.panic[i] > 0.3 || (W.phase >= 2 && A.fear[i] > 0.5);
 // graph walking; returns false if despawned
 function walkGraph(i, dt, sp) {
   let nd = A.nd[i];
+  if (WX[i] >= 0) {
+    const q = WX[i]; if (WN[i] !== nd) WX[i] = -1;
+    else if (!inHurry(i) && mustWait(nd, q, i)) { steer(i, A.x[i], A.z[i], 0, dt); const Q = C.ped[q]; A.h[i] += angDiff(A.h[i], Math.atan2(Q.x - A.x[i], Q.z - A.z[i])) * Math.min(1, dt * 3); return true; }
+    else { WX[i] = -1; A.pv[i] = nd; nd = A.nd[i] = q; }
+  }
   if (nd < 0) { nd = A.nd[i] = nearPed(A.x[i], A.z[i]); }
   const P = C.ped[nd];
   const d = steer(i, P.x, P.z, sp, dt, 0.05);
-  if (d < 1.3) {
+  if (d < 1.3 || d < 3.8 && covered(i) || P.jn && d < 1.3 + (i % 8) * 0.22) {
     if (P.exit && (A.field[i] === FIELD.EXIT || A.mode[i] === MD.WALK)) {
       if (A.mode[i] !== MD.WALK) W.stats.escaped++;
       leave(i, A.mode[i] !== MD.WALK ? 'ESCAPED THE CITY' : 'LEFT THE AREA'); return false;
@@ -297,6 +318,7 @@ function walkGraph(i, dt, sp) {
       else { for (let t = 0; t < 4; t++) { next = nb[(Math.random() * nb.length) | 0]; if (next !== A.pv[i]) break; } }
       if (A.mode[i] === MD.WALK && C.ped[next].exit && Math.random() < 0.7) next = A.pv[i] >= 0 ? A.pv[i] : next;
     }
+    if (!inHurry(i) && mustWait(nd, next, i)) { WX[i] = next; WN[i] = nd; return true; }
     A.pv[i] = nd; A.nd[i] = next;
   }
   return true;
@@ -343,7 +365,7 @@ function navGraph(i, field, sp, dt) {
   if (nd < 0 || nd >= C.ped.length) nd = A.nd[i] = nearPed(A.x[i], A.z[i]);
   const P = C.ped[nd];
   const d = steer(i, P.x, P.z, sp, dt, 0.05);
-  if (d < 1.5) {
+  if (d < 1.5 || d < 3.8 && covered(i)) {
     let best = -1, bv = field[nd];
     for (const q of P.nb) if (field[q] < bv - 0.01) { bv = field[q]; best = q; }
     if (best >= 0) A.nd[i] = best;
@@ -840,7 +862,7 @@ function updateCiv(i, dt, perceive, sight) {
       if (perceive && Math.random() < 0.004 && W.phase < 3) {
         const b = nearestDoor(A.x[i], A.z[i], 25, i);
         if (b) { A.mode[i] = MD.HIDE; A.tgt[i] = b.id; }
-      } else if (perceive && Math.random() < 0.003) { A.mode[i] = MD.IDLE; A.tm[i] = R(3, 15); }
+      } else if (perceive && Math.random() < 0.003 && !midRoad(i)) { A.mode[i] = MD.IDLE; A.tm[i] = R(3, 15); }
       break;
     }
     case MD.IDLE: case MD.INJ: {
@@ -1499,13 +1521,15 @@ function abandon(v) {
   v.occ = 0; v.alarm = Math.random() < 0.3 ? R(20, 60) : 0;
 }
 
+const minds = (j) => A.st[j] === ST.ALIVE && A.downT[j] <= 0 && !GUNNER.has(j) && !CAR.has(j) && !ACT.has(j);
 function hitAgents(v) {
   const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw), rx = fz, rz = -fx;
   grid.query(v.x, v.z, v.L / 2 + 1.5, (j) => {
     const s = A.st[j]; if (s !== ST.ALIVE && s !== ST.ZOMBIE && s !== ST.CORPSE) return;
     const dx = A.x[j] - v.x, dz = A.z[j] - v.z;
     const f = dx * fx + dz * fz, l = dx * rx + dz * rz;
-    if (Math.abs(f) > v.L / 2 + 0.3 || Math.abs(l) > v.W / 2 + 0.3) return;
+    const by = s === ST.ALIVE ? 0.05 : 0.3; // (a car going past somebody's elbow isn't an accident)
+    if (Math.abs(f) > v.L / 2 + by || Math.abs(l) > v.W / 2 + by) return;
     if (v.sp > 1.5) v.gore = Math.max(v.gore || 0, s === ST.CORPSE ? 16 : 34); // metres of bloody tyre tracks still to come
     if (s === ST.CORPSE) { if (v.armored && A.rise[j] > 0 && v.sp > 3) { A.rise[j] = -1; permDead.push(j); fx_blood(A.x[j], A.z[j]); } return; }
     if (v.sp < 2.5) { A.x[j] += rx * Math.sign(l || 1) * 0.6; A.z[j] += rz * Math.sign(l || 1) * 0.6; return; }
@@ -1599,8 +1623,8 @@ export function updateVehicles(dt) {
   SOLID.clear();
   for (const v of V) {
     if (v.state === 'gone' || v.state === 'air' || v.kind === 'barrier' || v.sp > 1.5) continue;
-    // a car stopped in traffic (at a light, or waiting for someone to cross) isn't a wall: people walk round/past it as before
-    if (!(v.state === 'aband' || v.state === 'wreck' || v.state === 'static' || (v.kind === 'unit' && v.state === 'stop') || v.type === 'humvee')) continue;
+    // cars stopped in traffic count too: people walk round them, but aren't pushed about when they pull away
+    v.firm = v.state === 'aband' || v.state === 'wreck' || v.state === 'static' || (v.kind === 'unit' && v.state === 'stop') || v.type === 'humvee' || v.sp < 0.15;
     const r = Math.max(v.L, v.W) / 2 + 0.5;
     for (let cx = ((v.x - r) / 16) | 0; cx <= ((v.x + r) / 16) | 0; cx++) for (let cz = ((v.z - r) / 16) | 0; cz <= ((v.z + r) / 16) | 0; cz++) {
       const key = cx * 4096 + cz; let a = SOLID.get(key); if (!a) SOLID.set(key, a = []); a.push(v);
@@ -1707,6 +1731,7 @@ export function updateVehicles(dt) {
     if ((v.kind === 'bus' || v.kind === 'amb' || v.kind === 'unit') && v.stuck > 9 && !(v.ghostT > 0)) { v.ghostT = 7; v.stuck = 0; if (v.kind === 'bus' && v.onStuck && Math.random() < 0.3) v.onStuck(v); }
     if ((v.kind === 'bus' || v.kind === 'amb') && v.ghostT > 0 && v.sp < 3) { v.sp = Math.max(v.sp, 2.2); shovePeople(v); }
     // collisions
+    if (v.sp > 2 && (k + frameNo) % 3 === 0) clearWay(v, grid, A, W.t, minds);
     if (v.sp > 2 || v.ghostT > 0) { if (v.sp > 2.5) hitAgents(v); collideVehicles(v); nearPump(v); }
   }
   S.cars = civCars;

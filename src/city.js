@@ -434,7 +434,7 @@ function buildPed() {
   for (const n of C.nodes) {
     if (n.exit) continue;
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      n.corners[sx + ',' + sz] = add(n.x + sx * (hwV[n.i] + 2.6), n.z + sz * (hwH[n.j] + 2.6));
+      const c = n.corners[sx + ',' + sz] = add(n.x + sx * (hwV[n.i] + 2.6), n.z + sz * (hwH[n.j] + 2.6)); P[c].jn = n; P[c].sx = sx; P[c].sz = sz; // which junction it's a corner of
     }
   }
   const cor = (n, sx, sz) => n.corners[sx + ',' + sz];

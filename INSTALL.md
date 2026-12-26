@@ -162,11 +162,14 @@ then open the address it prints (usually <http://localhost:3000>).
 | `src/stations.js`, `src/airlift.js` | Police stations, and troops and Humvees arriving by helicopter |
 | `src/decay.js`, `src/scenery.js` | How far gone each spot is, and the stage every tree, car, lamp and bench is at |
 | `src/floorplan.js`, `src/interiors.js` | Floor plans for every kind of building, and drawing them |
+| `src/indoor.js`, `src/routine.js`, `src/looks.js` | Everyone inside buildings: coming and going, hiding, being caught; what they do all day; what each person looks like |
+| `src/moves.js`, `src/chars.js` | Which animation each person uses for what they're doing, and the animations themselves |
+| `src/around.js` | Walking around vehicles and getting out of their way |
 | `src/view.js`, `src/post.js` | The angled camera, buildings opening up, outlines and picture grading |
 | `src/render.js`, `src/draw.js`, `src/people.js` | Graphics: city, vehicles, characters and animation |
 | `src/state.js` | Shared state and the default **settings** (`CFG`) |
 | `template.html` | The page layout and styling the bundle is inserted into |
-| `src/char_data.js`, `src/ual_data.js`, `src/sound_data.js` | Generated data (character, animations, sounds); don't edit by hand |
+| `src/char_data.js`, `src/ual_data.js`, `src/cmu_data.js`, `src/sound_data.js` | Generated data (character, animations, sounds); don't edit by hand |
 | `src/model_data.js` | Every model, exported from Blender; don't edit by hand |
 | `tools/blender/` | The Blender scripts that build the models. `python make_models.py --blend models.blend` (needs `pip install bpy`) rewrites `src/model_data.js` and saves a Blender file you can open |
 | `tools/` | One-off scripts that generated that data from the original asset downloads (kept for reference; they won't run without those downloads) |
