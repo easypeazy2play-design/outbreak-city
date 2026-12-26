@@ -249,7 +249,7 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
 }
 
 const HASDOOR = new Set(['sedan', 'taxi', 'hatch', 'suv', 'pickup', 'police']);
-const BAR = { police: [1.52, -0.2], swat: [2.62, -0.9], amb: [2.82, 1.05] };
+const BAR = { police: [1.52, -0.2], swat: [2.62, -0.9], engine: [3.12, 3.4], amb: [2.82, 1.05] };
 function lampPower(l) {
   const lot = C.lots[l.lot];
   // a district about to go: the lights stutter for a few seconds first
@@ -263,6 +263,7 @@ function defaultCol(t) {
     case 'swat': return [0.1, 0.1, 0.11];
     case 'amb': return [0.95, 0.95, 0.95];
     case 'bus': return [0.85, 0.45, 0.15];
+    case 'engine': return [0.55, 0.1, 0.08];
     case 'truck': case 'tank': return [0.33, 0.36, 0.22];
     case 'humvee': return [0.4, 0.4, 0.3];
     case 'barrier': return [0.82, 0.82, 0.8];

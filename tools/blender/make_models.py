@@ -5,7 +5,7 @@
 import sys, os, time
 here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, here)
 from kit import Model, bake, Pack, save_blend
-import vehicles, furniture, props, stages
+import vehicles, furniture, props, stages, places
 args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
 only = args[args.index('--only') + 1].split(',') if '--only' in args else None
 pack = Pack(); keep = []; t0 = time.time()
@@ -18,6 +18,8 @@ for n, f in vehicles.VEH.items():
 for n, f in furniture.FURN.items(): go('f_' + n, f, reach=0.9)
 for n, (f, kw) in props.PROPS.items(): go(n, f, **kw)
 for n, (f, kw) in stages.STAGES.items(): go(n, f, **kw)
+for n, (f, kw) in places.PLACES.items(): go(n, f, **kw)
+if not only or 'engine_lo' in only: go('engine_lo', places.engine, lod=1, reach=1.1, grime=0.35)
 out = os.path.join(here, '..', '..', 'src', 'model_data.js')
 if not only: pack.write(out)
 print('%d models, %d triangles, %.2f MB, %.1f s' % (len(pack.dir), sum(pack.stats.values()), len(pack.buf) / 1048576, time.time() - t0))

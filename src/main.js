@@ -39,6 +39,9 @@ import { updateDecay, resetDecay, pokeDecay, D as DECAY, decayAt } from './decay
 import { resetStages } from './scenery.js';
 import { stations, liveStations } from './stations.js';
 import { updateHordes, resetHordes, addLure } from './hordes.js';
+import { resetPlaces, updatePlaces, places } from './places.js';
+import { resetRuin, updateRuin } from './ruin.js';
+import { initMarks, updateMarks } from './marks.js';
 import { updateStrongholds, resetStrongholds, rescueAt } from './strongholds.js';
 import { updateQuarantine, resetQuarantine } from './quarantine.js';
 import { initLife, updateLife, clickSelect, deselect, unfollow, select as selectPerson, updateFeatured, featuredStep, findInteresting, L as LIFE } from './life.js';
@@ -76,7 +79,7 @@ function freshWorld() {
   seedRandom(CFG.seed * 104729 + 7); // the people of the city: same seed, same people, same places
   resetSim();
   resetHordes(); resetDecay(); resetStages();
-  resetStrongholds(); resetHospital(); resetIndoor(); resetWeather(); resetUnrest(); resetHumvees(); resetCars(); resetActs(); resetAICmd();
+  resetStrongholds(); resetPlaces(); resetRuin(); resetHospital(); resetIndoor(); resetWeather(); resetUnrest(); resetHumvees(); resetCars(); resetActs(); resetAICmd();
   resetBrains();
   W.featured = []; LIFE.feat = [];
   seedRandom(W.dice);
@@ -527,6 +530,8 @@ function updateLabels(vx0, vz0, vx1, vz1) {
   for (; k < labels.length; k++) labels[k].style.display = 'none';
 }
 
+initMarks({ root: $('bubbles'), cam, canvas, go: (it) => { W.director = false; updDirBtn(); unfollow(); cam.tx = { x: it.x, z: it.z, h: Math.min(cam.h, it.kind === 'fort' ? 130 : 95) }; if (it.pick) it.pick(); } });
+function onScreen(x, y, z) { pv.set(x, y, z).project(RD.camera); const sx = ((pv.x + 1) / 2) * canvas.clientWidth, sy = ((1 - pv.y) / 2) * canvas.clientHeight; return pv.z > 1 || sx < -30 || sy < -10 || sx > canvas.clientWidth + 30 || sy > canvas.clientHeight + 60 ? null : [sx, sy]; }
 function flashHint(t) { const h = $('toolhint'); h.style.display = 'block'; h.textContent = t; setTimeout(() => { if (!W.tool) h.style.display = 'none'; }, 2500); }
 // stronghold markers
 const slabs = [];
@@ -586,7 +591,7 @@ let last = performance.now(), dirT = 0;
 let errShown = 0;
 function simStep(dt) {
   W.t += dt; W.clock += dt * W.clockRate;
-  updateAgents(dt); updateVehicles(dt); updateWorldTick(dt); updateBarriers(dt); updateBuildingsTick(dt); updateIndoor(dt); updateHordes(dt); updateStrongholds(dt); updateQuarantine(dt); updateWindows(dt); updateHospital(dt); updateWeather(dt); updateUnrest(dt); updateHumvees(dt); updateFatigue(dt); updateCars(dt); updateActs(dt); updateBrains(dt, W.camView, LIFE.sel, W.featured); updateResponse(dt); updateDecay(dt); updateAICmd(dt); pumpAI();
+  updateAgents(dt); updateVehicles(dt); updateWorldTick(dt); updateBarriers(dt); updateBuildingsTick(dt); updateIndoor(dt); updateHordes(dt); updatePlaces(dt); updateRuin(dt); updateStrongholds(dt); updateQuarantine(dt); updateWindows(dt); updateHospital(dt); updateWeather(dt); updateUnrest(dt); updateHumvees(dt); updateFatigue(dt); updateCars(dt); updateActs(dt); updateBrains(dt, W.camView, LIFE.sel, W.featured); updateResponse(dt); updateDecay(dt); updateAICmd(dt); pumpAI();
 }
 function frame(now) {
   requestAnimationFrame(frame);
@@ -663,7 +668,7 @@ function frameBody(now) {
   updateLabels(vx0, vz0, vx1, vz1);
   W.camView = { x0: vx0, z0: vz0, x1: vx1, z1: vz1, cx: cam.x, cz: cam.z, h: cam.h };
   updateHordeLabels(vx0, vz0, vx1, vz1);
-  updateStrongLabels(vx0, vz0, vx1, vz1);
+  updateStrongLabels(vx0, vz0, vx1, vz1); updateMarks(onScreen, []);
   setListener(cam.x, cam.z, F.half, cam.h);
   if (!W.paused) updateAudio(rdt, audioWorld(vx0, vz0, vx1, vz1));
   {
@@ -676,5 +681,5 @@ function frameBody(now) {
 }
 updSpeed();
 requestAnimationFrame(frame);
-window.__sendUnit = sendUnit; window.__BARS = BARS; window.__barLine = barrierLineAt; window.__setHide = (i, b) => { A.mode[i] = 3; A.tgt[i] = b; A.panic[i] = 0.5; }; window.__setZD = (i, b) => { A.mode[i] = 14; A.nd[i] = b; A.tm[i] = 60; }; window.__W = W; window.__S = S; window.__cam = cam; window.__A = A; window.__V = V; window.__C = C; window.__U = UNITS;
+window.__sendUnit = sendUnit; window.__decayAt = decayAt; window.__BARS = BARS; window.__barLine = barrierLineAt; window.__setHide = (i, b) => { A.mode[i] = 3; A.tgt[i] = b; A.panic[i] = 0.5; }; window.__setZD = (i, b) => { A.mode[i] = 14; A.nd[i] = b; A.tm[i] = 60; }; window.__W = W; window.__S = S; window.__cam = cam; window.__A = A; window.__V = V; window.__C = C; window.__U = UNITS;
 window.__ignite = igniteBuilding; window.__CH = CH; window.__CLIPS = CLIPS; window.__clipOf = debugClip; window.__INS = INS; window.__dbg = { CAR: CAR_, GUNNER, ACT, spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill, BD: () => BODIES }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__useOf = useOf; window.__CAR = CAR_; window.__horde = hordeAt; window.__wreck = wreckV; window.__music = musicState; window.__formCrew = formCrew; window.__LOOT = LOOT; window.__winsOf = winsOf; window.__hitWindow = hitWindow; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__DECAY = DECAY; window.__DECAYT = pokeDecay; window.__RD = RD; window.__run = (sec, dt = 0.05) => { const t0 = performance.now(); for (let t = 0; t < sec; t += dt) simStep(dt); return performance.now() - t0; }; window.__stations = stations; window.__report = showReport;

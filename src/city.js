@@ -3,7 +3,7 @@
 // a stadium, hospital, park, industrial east side.
 import { setSeed, srand, SR, SRI, spick, clamp } from './util.js';
 import { CFG } from './state.js';
-import { pickStations } from './stations.js';
+import { pickStations, pickPlaces } from './stations.js';
 
 export const PITCH = 126, N = 14, MAP = PITCH * N; // 1764 m
 export const RP = (k) => 63 + PITCH * k;
@@ -574,7 +574,7 @@ export function buildCity() {
   buildLots();
   assignKinds();
   genBuildings();
-  pickStations(MAP);
+  pickStations(MAP); pickPlaces(MAP);
   genTrees();
   buildPed();
   // ped node for special places

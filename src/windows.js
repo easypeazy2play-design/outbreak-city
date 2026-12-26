@@ -39,6 +39,7 @@ export function winsOf(b) {
     for (let q = 0; q < n; q++) {
       const t = (off + q * s.gap) / L, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
       if ((x - d.x) ** 2 + (z - d.z) ** 2 < (s.w / 2 + 1.6) ** 2) continue;
+      if (b.place && b.place.kind === 'fire' && nx === d.nx && nz === d.nz) continue; // that wall is all engine doors
       // walls up against another building have no windows
       if (insideBuilding(x + nx * 0.8, z + nz * 0.8, 0)) continue;
       if (hash(b.id * 977 + q * 31 + Math.round(nx * 3 + nz * 7)) < 0.3) continue; // not every bay has one

@@ -1356,6 +1356,7 @@ export const VT = {
   amb: { L: 6.4, W: 2.3, H: 2.8, vmax: 15, bar: true },
   bus: { L: 12, W: 2.55, H: 3.1, vmax: 10 },
   truck: { L: 7.6, W: 2.5, H: 2.9, vmax: 12 },
+  engine: { L: 8.6, W: 2.5, H: 3.0, vmax: 13, bar: true, heavy: true },
   tank: { L: 8.0, W: 3.7, H: 2.5, vmax: 7, heavy: true },
   humvee: { L: 4.9, W: 2.3, H: 1.9, vmax: 15, heavy: true },
   heli: { L: 12, W: 3, H: 3, vmax: 30, air: true },

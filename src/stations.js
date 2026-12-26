@@ -47,3 +47,30 @@ export function checkStations() {
   for (const b of stations()) if (!b.station.lost && ((b.inf > 0 && b.occ <= 0) || b.collapsed || b.dst === 2)) { b.station.lost = true; out.push(b); }
   return out;
 }
+
+// ---------- fire stations, gun shops and supermarkets ----------
+// Only the choosing happens here (the city is still being built); places.js runs them.
+const PICK = {
+  fire: { at: [[0.1, 0.52], [0.4, 0.34], [0.44, 0.68], [0.9, 0.24]], names: ['Engine Company 4', 'Engine Company 9', 'Engine Company 12', 'Engine Company 21'], kinds: ['lowrise', 'midrise'], min: 18, max: 1700, set: { use: 'station', style: 2, h: 7.6, h0: 7.6, wall: [0.56, 0.36, 0.29], occ: 12 } },
+  guns: { at: [[0.3, 0.3], [0.52, 0.58]], names: ['Kessler Arms', 'the Olive St Gun Shop'], kinds: ['lowrise', 'midrise'], min: 11, max: 800, set: { use: 'shop', style: 6, h: 5.2, h0: 5.2, wall: [0.5, 0.47, 0.4], occ: 5 } },
+  market: { at: [[0.24, 0.56], [0.6, 0.4], [0.4, 0.14], [0.9, 0.74]], names: ['Valencia Market', 'Pacific Foods', 'Grand Ave Market', 'Eastside Market'], kinds: ['lowrise', 'midrise', 'warehouse'], min: 19, max: 2600, set: { use: 'shop', style: 6, h: 6.4, h0: 6.4, wall: [0.74, 0.71, 0.63], occ: 26 } },
+};
+// chosen while the city is being built, after the police stations
+export function pickPlaces(map) {
+  const S = C.special, out = [];
+  for (const [kind, K] of Object.entries(PICK)) K.at.forEach(([u, v], n) => {
+    let best = null, bd = 1e18;
+    for (const b of C.buildings) {
+      const lot = C.lots[b.lot], w = b.x1 - b.x0, d = b.z1 - b.z0;
+      if (!b.draw || !b.door || b.door.wx === undefined || b.channel || b.hospital || b.shelter || b.noOcc || b.station || b.place || b === S.hqB || b === S.conventionB || !K.kinds.includes(lot.kind)) continue;
+      const front = b.door.nx ? d : w; if (Math.min(w, d) < Math.min(K.min, 16) || front < K.min || w * d > K.max) continue;
+      const q = (b.x0 - u * map) ** 2 + (b.z0 - v * map) ** 2 - (kind === 'market' ? w * d * 25 : 0); if (q < bd) { bd = q; best = b; }
+    }
+    if (best) { Object.assign(best, K.set, { name: K.names[n], place: { kind, lost: false } }); out.push(best); }
+  });
+  for (const b of S.stations || []) b.place = { kind: b.station.hq ? 'hq' : 'police', lost: false };
+  if (S.hospitalB) S.hospitalB.place = { kind: 'hospital', lost: false };
+  if (S.stadiumB) S.stadiumB.place = { kind: 'shelter', lost: false };
+  const cc = C.buildings.find((b) => b.name === 'Convention Center'); if (cc) cc.place = { kind: 'shelter', lost: false };
+  S.places = [S.hospitalB, ...(S.stations || []), S.stadiumB, cc, ...out].filter(Boolean);
+}

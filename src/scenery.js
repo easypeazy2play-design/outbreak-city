@@ -11,6 +11,7 @@ import { decayAt, ver as decayVer } from './decay.js';
 import { winsOf } from './windows.js';
 
 const hs = (a, b = 0) => { a = Math.imul((a | 0) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul((b | 0) + 0x51ed27, 0xc2b2ae35); a ^= a >>> 13; a = Math.imul(a, 0xc2b2ae35); a ^= a >>> 16; return (a >>> 0) / 4294967296; };
+const fr = (v) => v - Math.floor(v);
 const hp = (x, z, k = 0) => hs(Math.round(x * 13), Math.round(z * 17) + k * 7919);
 
 export const COMP_GLSL = `
@@ -151,6 +152,22 @@ function signTex() {
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
 }
 
+// fire stations, gun shops and supermarkets look the part from the street and from the air
+function placeFront(b, put, f, clear) {
+  const D = b.door, k = b.place.kind; if (!D || D.wx === undefined || !['fire', 'guns', 'market'].includes(k)) return;
+  const tx = D.nz, tz = -D.nx, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, half = (Math.abs(D.nx) ? b.z1 - b.z0 : b.x1 - b.x0) / 2, lot = C.lots[b.lot], c0 = Math.abs(D.nx) ? cz : cx, d0 = (Math.abs(D.nx) ? D.wz : D.wx) - c0;
+  const at = (s, o, y = 0) => [D.wx + tx * s + D.nx * o, y, D.wz + tz * s + D.nz * o], fits = (s, r) => Math.abs((Math.abs(D.nx) ? tz : tx) * s + d0) < half - r, open = (x, z, r) => x > lot.x0 + 1 && x < lot.x1 - 1 && z > lot.z0 + 1 && z < lot.z1 - 1 && !insideBuilding(x, z, r);
+  const add = (name, s, o, y, yaw, sc, extra) => { const [x, yy, z] = at(s, o, y); put(name, item(x, yy, z, yaw, sc, extra)); };
+  if (k === 'fire') {
+    add('firesign', 0, 0.02, 3.05, f, 1, { b }); b.bays = [];
+    for (const s of [-10.4, -5.6, 5.6, 10.4]) if (fits(s, 2.3)) { b.bays.push(s); add('firebay', s, 0.02, 0, f, 1, { b }); }
+    const out = b.bays.length ? b.bays[b.bays.length - 1] : 7, [x, , z] = at(out, 5.4); if (open(x, z, 1) && open(x + D.nx * 4.5, z + D.nz * 4.5, 0)) put('car:engine', item(x, 0, z, f, 1, { c: [0.55, 0.1, 0.08] }));
+    put('flagpole', item(...at(-2.9, 2.2), f)); put('fireroof', item(cx, 0.02, cz, f, Math.min(1.5, half / 6), { b, y: b.h - 0.55 }));
+  } else {
+    put(k === 'guns' ? 'gunsign' : 'marketsign', item(D.wx - D.nx * 0.5, -0.05, D.wz - D.nz * 0.5, f, k === 'guns' ? 1.15 : 1.5, { b, y: b.h }));
+    if (k === 'market') { for (const s of [-4.6, 4.6]) if (fits(s, 1)) add(s < 0 ? 'cartrow' : 'fruitstand', s, 1.3, 0, s < 0 ? f + Math.PI / 2 : f, 1); if (fits(8.5, 1.6)) add('fruitstand', 8.5, 1.2, 0, f, 1); for (let q = 0; q < 3; q++) { const s = -9 - q * 3.2, [x, , z] = at(s, 4.6); if (open(x, z, 1.2) && open(x + D.nx * 2.7, z + D.nz * 2.7, 0)) put('car:' + ['sedan', 'suv', 'hatch'][q], item(x, 0, z, f + (q % 2 ? Math.PI : 0), 1, { c: [[0.5, 0.51, 0.52], [0.34, 0.38, 0.32], [0.46, 0.18, 0.15]][q] })); } }
+  }
+}
 export function buildScenery(grp, uniforms) {
   U = uniforms; sets = []; lastV = null; dirty = true; staged = []; farT = []; seen = -1;
   const G = {}; // model name -> items
@@ -257,13 +274,14 @@ export function buildScenery(grp, uniforms) {
           roofPut(name, x, z, yaw, name === 'dish' ? 0.9 : name === 'ac' ? 1.15 : 1, name === 'vent' || name === 'turbine' ? 1.8 : 3.4);
         }
       }
+      if (b.place) placeFront(b, put, face, clear);
       // shopfronts: awnings over the windows and door, a sign above
       if ((use === 'shop' || use === 'restaurant') && D && D.wx !== undefined) {
         const col = AWN[(r(60) * AWN.length) | 0];
         const aw = (x, z, nx, nz, wd) => put('awning', { x, z, m: mat4(x + nx * 0.02, 2.62, z + nz * 0.02, Math.atan2(nx, nz), wd, 1, 1), b, c: col });
         aw(D.wx, D.wz, D.nx, D.nz, 2.3);
         for (const q of winsOf(b)) if (q.w > 2) aw(q.x, q.z, q.nx, q.nz, q.w + 0.5);
-        if (b.h > 4.4) { const L = use === 'shop' ? 0 : SHOP.length, k = L + ((r(61) * (use === 'shop' ? SHOP.length : FOOD.length)) | 0); signs.push({ x: D.wx, z: D.wz, m: mat4(D.wx + D.nx * 0.06, 4.0, D.wz + D.nz * 0.06, face, 3.6, 0.9, 1), b, k }); }
+        if (b.h > 4.4 && !b.place) { const L = use === 'shop' ? 0 : SHOP.length, k = L + ((r(61) * (use === 'shop' ? SHOP.length : FOOD.length)) | 0); signs.push({ x: D.wx, z: D.wz, m: mat4(D.wx + D.nx * 0.06, 4.0, D.wz + D.nz * 0.06, face, 3.6, 0.9, 1), b, k }); }
       }
       if (use === 'warehouse' && r(62) < 0.8) { const x = D.x + D.nz * 6, z = D.z - D.nx * 6; if (!insideBuilding(x, z, 1.4)) put('dumpster', item(x, 0, z, face, 1)); }
     }
@@ -297,9 +315,19 @@ export function buildScenery(grp, uniforms) {
       const q = (h(200 + k * 4) * 4) | 0, t = 20 + h(201 + k * 4) * ((q < 2 ? W_ : H_) - 40), o = -(1.5 + h(202 + k * 4) * 6), x = q < 2 ? lot.x0 + t : q === 2 ? lot.x0 + o : lot.x1 - o, z = q < 2 ? (q ? lot.z1 - o : lot.z0 + o) : lot.z0 + t, u = h(203 + k * 4);
       if (k < 6) ap(u < 0.6 ? 'bodies_a' : 'bodies_b', x, z, u * 6.28, 1, 2.0 + u * 1.4);
     }
+    for (let k = 0; k < 40; k++) { // rubbish nobody collects: thick along the kerb, some of it blown into the road
+      const q = (h(400 + k * 5) * 4) | 0, t = 9 + h(401 + k * 5) * ((q < 2 ? W_ : H_) - 18), road = h(402 + k * 5) < 0.42, o = road ? -(0.6 + h(403 + k * 5) * 5.4) : 0.7 + h(403 + k * 5) * 4.4, x = q < 2 ? lot.x0 + t : q === 2 ? lot.x0 + o : lot.x1 - o, z = q < 2 ? (q ? lot.z1 - o : lot.z0 + o) : lot.z0 + t, u = h(404 + k * 5), r = fr(u * 9.7), from = 0.8 + fr(u * 31.3) * 1.5;
+      if (!road && !free(x, z, 1.6)) continue;
+      ap(road ? (r < 0.42 ? 'trash_b' : r < 0.72 ? 'carparts' : r < 0.82 ? 'carttip' : r < 0.92 ? 'luggage' : 'doorfall') : r < 0.36 ? 'trash_a' : r < 0.66 ? 'trash_b' : r < 0.76 ? 'bikes' : r < 0.84 ? 'carttip' : r < 0.93 ? 'smashfront' : 'rubble', x, z, u * 6.28, 0.9 + u * 0.3, from);
+    }
     const sd = (h(300) * 4) | 0, bx = sd < 2 ? lot.cx + (h(301) - 0.5) * W_ * 0.4 : sd === 2 ? lot.x0 + 2.6 : lot.x1 - 2.6, bz = sd < 2 ? (sd ? lot.z1 - 2.6 : lot.z0 + 2.6) : lot.cz + (h(301) - 0.5) * H_ * 0.4, byaw = sd < 2 ? Math.PI / 2 : 0;
     if (h(302) < 0.6 && free(bx, bz, 2.4)) { const f0 = 0.9 + h(303) * 0.5, f1 = 2.0 + h(304) * 0.8; ap('blockade', bx, bz, byaw, 1, f0, f1); ap('blockade_x', bx, bz, byaw, 1, f1); }
     for (let k = 0; k < 4; k++) { const x = lot.ix0 + 5 + h(320 + k * 3) * (lot.ix1 - lot.ix0 - 10), z = lot.iz0 + 5 + h(321 + k * 3) * (lot.iz1 - lot.iz0 - 10), r = h(322 + k * 3); if (!free(x, z, 4.2)) continue; if (lot.ground === 'plaza' || lot.ground === 'grass') ap(r < 0.35 ? 'triage' : 'tentcamp', x, z, r * 6.28, r < 0.35 ? 1.2 : 1, 1.0 + r * 0.6, 2.7 + r); else ap(r < 0.5 ? 'tapeline' : 'qsign', x, z, r * 6.28, 1, 0.6 + r * 0.7, 2.9); }
+  }
+  for (const b of C.buildings) { // what comes out of a broken front
+    if (!b.draw || b.channel || !b.door || b.door.wx === undefined) continue; const r = (k) => hs(b.id * 59 + 3, k), D = b.door, f = Math.atan2(D.nx, D.nz);
+    if (r(1) < 0.6) ap(r(2) < 0.5 ? 'doorfall' : 'trash_b', D.wx + D.nx * 2.3 + D.nz * (r(3) - 0.5) * 2, D.wz + D.nz * 2.3 - D.nx * (r(3) - 0.5) * 2, f + (r(4) - 0.5), 1, 1.9 + r(5) * 0.8);
+    winsOf(b).forEach((w, k) => { if (r(k + 10) < (w.w > 2 ? 0.75 : 0.3)) ap('smashfront', w.x + w.nx * 0.35, w.z + w.nz * 0.35, Math.atan2(w.nx, w.nz), w.w > 2 ? 1 : 0.7, 1.35 + r(k + 40) * 1.1); });
   }
   for (const b of C.buildings) { // boards over the windows, and a call for help from the roof
     if (!b.draw || b.channel) continue; const r = (k) => hs(b.id * 77 + 9, k);
@@ -308,8 +336,8 @@ export function buildScenery(grp, uniforms) {
   }
 
   // ---- hand it all to the renderer ----
-  const ROOF = new Set(['ac', 'vent', 'turbine', 'watertower', 'stairhut', 'skylight', 'dish', 'antenna', 'solar', 'billboard', 'chimney', 'radiomast', 'helpsheet', 'policeroof']);
-  const FARH = { tree_a: 430, tree_b: 430, tree_c: 430, tree_d: 430, tree_e: 430, palm: 430, cypress: 430, streetlamp: 430, watertower: 430, billboard: 430, stairhut: 430, ac: 430, pool: 430, shed: 430, busstop: 430, porch: 430, dumpster: 400, helpsheet: 600, pdsign: 430, radiomast: 430, blockade: 430, blockade_x: 430, triage: 430 };
+  const ROOF = new Set(['ac', 'vent', 'turbine', 'watertower', 'stairhut', 'skylight', 'dish', 'antenna', 'solar', 'billboard', 'chimney', 'radiomast', 'helpsheet', 'policeroof', 'fireroof', 'gunsign', 'marketsign']);
+  const FARH = { tree_a: 430, tree_b: 430, tree_c: 430, tree_d: 430, tree_e: 430, palm: 430, cypress: 430, streetlamp: 430, watertower: 430, billboard: 430, stairhut: 430, ac: 430, pool: 430, shed: 430, busstop: 430, porch: 430, dumpster: 400, helpsheet: 600, pdsign: 430, radiomast: 430, blockade: 430, blockade_x: 430, triage: 430, trash_a: 330, trash_b: 330, firesign: 430, firebay: 430, gunsign: 430, marketsign: 430, fireroof: 600, policeroof: 600 };
   for (const name in G) {
     for (const it of G[name]) { it.j = hp(it.x + 3.3, it.z - 1.7); it.st = 0; if (it.from !== undefined) staged.push(it); }
     const car = name.startsWith('car:'), base = car ? name.slice(4) : name;
@@ -317,7 +345,7 @@ export function buildScenery(grp, uniforms) {
       for (const it of G[name]) if (it.from === undefined) staged.push(it);
       for (let n = 0; n < 4; n++) {
         const m = n === 0 ? base : hasModel(base + '_s' + n) ? base + '_s' + n : n === 3 ? base + '_s2' : base, parts = [];
-        const lo = car && n === 0; if (hasModel(m, 'P')) parts.push({ g: meshGeo(m, 'P'), gl: lo ? meshGeo(base + '_lo', 'P') : null, paint: true }); if (hasModel(m, 'D')) parts.push({ g: meshGeo(m, 'D'), gl: lo ? meshGeo(base + '_lo', 'D') : null });
+        const lo = car && n === 0 && hasModel(base + '_lo', 'D'); if (hasModel(m, 'P')) parts.push({ g: meshGeo(m, 'P'), gl: lo ? meshGeo(base + '_lo', 'P') : null, paint: true }); if (hasModel(m, 'D')) parts.push({ g: meshGeo(m, 'D'), gl: lo ? meshGeo(base + '_lo', 'D') : null });
         sets.push(new Scatter(grp, G[name], parts, { stage: n, maxH: car ? 430 : FARH[name] || 260, loH: car ? 130 : undefined }));
       }
       continue;

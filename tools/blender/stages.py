@@ -53,7 +53,7 @@ def litter(m, seed, n=5, rad=0.9):
     r = random.Random(seed)
     for k in range(n):
         a = r.random() * 6.28; d = rad * (0.5 + r.random() * 0.5); x, z = math.cos(a) * d, math.sin(a) * d; y = r.random() * 6.28; c, s = math.cos(y) * 0.13, math.sin(y) * 0.13
-        m.quad([(x - c + s, 0.02, z - s - c), (x + c + s, 0.035, z + s - c), (x + c - s, 0.02, z + s + c), (x - c - s, 0.045, z - s + c)], PAPER if k % 3 else (0.5, 0.42, 0.32), two=False)
+        m.quad([(x - c + s, 0.02, z - s - c), (x + c + s, 0.035, z + s - c), (x + c - s, 0.02, z + s + c), (x - c - s, 0.045, z - s + c)], PAPER if k % 3 else (0.5, 0.42, 0.32), two=True)
 def binbag(m, x, z, s, seed): m.blob(0.3 * s, x, 0.22 * s, z, BAG, sub=2, sq=(1, 0.8, 1), noise=0.09, seed=seed, top=(0.25, 0.25, 0.28), smooth=50); m.cyl(0.05 * s, 0.4 * s, 0.52 * s, x, z, BAG, seg=5, r2=0.09 * s)
 
 S = {}

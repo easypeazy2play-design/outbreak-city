@@ -3,7 +3,7 @@
 import { GB } from './gb.js';
 import { meshGeo, hasModel } from './meshes.js';
 
-const CAPS = { sedan: 700, taxi: 200, hatch: 420, suv: 420, pickup: 360, van: 260, police: 260, swat: 80, amb: 60, bus: 60, truck: 80, tank: 16, humvee: 40, heli: 26, cheli: 16, jet: 8, barrier: 80 };
+const CAPS = { sedan: 700, taxi: 200, hatch: 420, suv: 420, pickup: 360, van: 260, police: 260, swat: 80, amb: 60, bus: 60, truck: 80, engine: 24, tank: 16, humvee: 40, heli: 26, cheli: 16, jet: 8, barrier: 80 };
 export const VMODELS = {};
 for (const k in CAPS) {
   const m = k === 'cheli' ? 'chinook' : k;

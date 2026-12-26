@@ -13,6 +13,7 @@ import { deliverPatients } from './hospital.js';
 import { pressAt } from './unrest.js';
 import { nearestStation, routeFrom, checkStations, liveStations, stations, resetStations } from './stations.js';
 import { airlift, resetAirlift } from './airlift.js';
+import { engineRoute, fireLost } from './places.js';
 import { startAct } from './acts.js';
 import { updateBroadcast, resetBroadcast } from './broadcast.js';
 import { BARS, BTYPE, addBarrier, markDirty, resetBarriers, setYaw } from './barriers.js';
@@ -418,13 +419,12 @@ function sendEms() {
 
 // ---------------- fire department ----------------
 function sendFire(b) {
-  const S0 = spawnNodeFor('patrol', b.door.x, b.door.z), tgt = nearestNode(b.door.x, b.door.z);
-  if (!S0 || tgt < 0) return;
-  const path = roadPath(S0.id, tgt); if (!path || !path.length) return;
-  const v = makeVehicle('truck', 'amb', S0.x, S0.z, 0); v.siren = true; v.col = [0.72, 0.07, 0.05]; v.fire = true;
-  startVehicleOnPath(v, S0, path);
+  const tgt = nearestNode(b.door.x, b.door.z); if (tgt < 0) return false;
+  const from = engineRoute(b.door.x, b.door.z, tgt); if (!from) return false;
+  const st = from.b, r = from.r, v = makeVehicle('engine', 'amb', st.door.x, st.door.z, 0); v.siren = true; v.col = [0.55, 0.1, 0.08]; v.fire = true; v.home = st;
+  v.path = r.path; v.pi = 0; v.lane = 1; placeOnEdge(v, r.e, r.dir, r.s); v.from = { x: st.door.x + st.door.nx * 2.5 + st.door.nz * 6, z: st.door.z + st.door.nz * 2.5 - st.door.nx * 6, t: 0 };
   b.engine = v;
-  radio('DISP', `Engine company responding to a structure fire at ${locName(b.door.x, b.door.z)}.`, true);
+  radio('DISP', `${st.name} responding to a structure fire at ${locName(b.door.x, b.door.z)}.`, true);
   v.onArrive = (vv) => {
     vv.state = 'stop'; vv.lights = true; vv.hoseT = 0;
     if (b.burn > 0 && !b.hoseT) b.hoseT = b.collapsed ? 18 : 32;
@@ -437,6 +437,7 @@ function sendFire(b) {
       if ((b.burn <= 0 && t.hoseT > 6) || t.hoseT > 60) { t.onStop = null; b.engine = null; driveOff(t); }
     };
   };
+  return true;
 }
 function driveOff(v) {
   v.lights = false; v.siren = false; v.onArrive = null; v.onStop = null;
@@ -446,6 +447,8 @@ function driveOff(v) {
   const exits = C.nodes.filter((n) => n.exit);
   let best = null, bd = 1e18;
   for (const n of exits) { const d = (n.x - v.x) ** 2 + (n.z - v.z) ** 2; if (d < bd) { bd = d; best = n; } }
+  // an engine goes back to its own station while there is one
+  const home = v.home && !v.home.place.lost ? nearestNode(v.home.door.x, v.home.door.z) : -1; if (home >= 0) { best = C.nodes[home]; v.onArrive = (vv) => { vv.state = 'gone'; }; }
   const p = best ? roadPath(edgeTo(v).id, best.id) : null;
   if (!p) { v.state = 'aband'; return; }
   v.path = [{ e: v.e, dir: v.dir }, ...p]; v.pi = 0; v.nxt = null; v.state = 'road'; v.stuck = 0;
@@ -460,7 +463,7 @@ function fireTick() {
     let zn = 0;
     for (const i of zlist) if ((A.x[i] - b.door.x) ** 2 + (A.z[i] - b.door.z) ** 2 < 70 * 70) { zn++; if (zn > 2) break; }
     if (zn > 2 || (W.phase >= 4 && !W.ended)) continue;
-    sendFire(b); engines++;
+    if (sendFire(b)) engines++; else if (fireLost()) { if (W.t - (W.noFireT || -999) > 120) { W.noFireT = W.t; radio('DISP', `Structure fire at ${locName(b.door.x, b.door.z)}. There is nobody left to send.`, true); } break; }
   }
 }
 function nearFire(x, z) {

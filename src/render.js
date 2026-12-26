@@ -140,8 +140,8 @@ function groundMat(mat, kind) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGw = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGw;\n' + DECAY_GLSL).replace('#include <color_fragment>', `#include <color_fragment>
       { float dl = decayLv(vGw.xz) + (dn(vGw.xz * 0.05) - 0.5) * 0.5; vec3 c = diffuseColor.rgb; float n = dn(vGw.xz * 0.22), l = dot(c, vec3(0.3, 0.59, 0.11));
-        ${kind ? 'c = mix(c, mix(vec3(0.50, 0.42, 0.26), vec3(0.34, 0.27, 0.19), n) * (0.55 + l), smoothstep(0.5, 1.9, dl + n * 0.5 - 0.25) * 0.88);' : 'c = mix(c, mix(vec3(l), vec3(0.36, 0.31, 0.26), 0.45) * 0.88, smoothstep(0.4, 2.2, dl) * (0.35 + 0.5 * smoothstep(0.35, 0.75, n)));'}
-        diffuseColor.rgb = stains(c, vGw.xz, clamp((dl - 1.2) / 2.2, 0.0, 1.0)); }`);
+        ${kind ? 'c = mix(c, mix(vec3(0.50, 0.42, 0.26), vec3(0.34, 0.27, 0.19), n) * (0.55 + l), smoothstep(0.5, 1.9, dl + n * 0.5 - 0.25) * 0.88);' : 'c = mix(c, mix(vec3(l), vec3(0.36, 0.31, 0.26), 0.45) * 0.88, smoothstep(0.4, 2.2, dl) * (0.35 + 0.5 * smoothstep(0.35, 0.75, n))); c *= 1.0 - 0.24 * smoothstep(1.0, 2.6, dl);'}
+        diffuseColor.rgb = litter(stains(c, vGw.xz, clamp((dl - 1.0) / 1.9, 0.0, 1.0)), vGw.xz, ${kind ? 'min(dl, 0.8 + (dl - 0.8) * 0.3)' : 'dl'}); }`);
   };
   return mat;
 }
@@ -162,6 +162,19 @@ float vnoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
   return mix(mix(a,b,f.x),mix(c,d,f.x),f.y); }
 // 1 inside [a,b], with soft edges w wide
 float band(float x, float a, float b, float w){ return smoothstep(a - w, a + w, x) * (1.0 - smoothstep(b - w, b + w, x)); }
+// what is left of one window: h its own luck, dl how far gone the street is, q where in the pane (-1..1)
+vec3 ruin(vec3 gl, float h, float dl, vec2 q, float k, inout float lit){
+  float go = clamp(dl * 0.36 - 0.36, 0.0, 0.92), s = fract(h * 7.31 + 0.13), t = fract(h * 13.7);
+  lit *= 1.0 - smoothstep(1.4 + t * 0.6, 1.9 + t * 0.6, dl);
+  gl *= 1.0 - 0.45 * smoothstep(0.9, 2.2, dl);                                                     // filthy glass
+  if (s > go) return gl;
+  lit = 0.0;
+  if (t < 0.3) { float y = q.y * 2.3 + q.x * (t - 0.15) * 1.6; return mix(mix(vec3(0.07), vec3(0.47, 0.37, 0.26) * (0.72 + 0.5 * fract(floor(y) * 0.37 + h * 5.0)), step(0.16, fract(y))), vec3(0.36, 0.29, 0.21), k); }
+  float a = atan(q.y, q.x), r = max(abs(q.x), abs(q.y)), teeth = 0.62 + 0.36 * abs(fract(a * 1.75 + h * 9.0) * 2.0 - 1.0) * fract(h * 31.0 + floor(a * 1.75 + h * 9.0) * 0.37);
+  return mix(mix(vec3(0.03, 0.03, 0.035), gl * 1.5 + 0.05, step(teeth, r)), vec3(0.05), k);
+}
+// smoke and fire came out of this one: black up the wall above it. fc = across (-1..1), up = metres above the window
+float scorch(float h, float dl, float fc, float up){ float s = fract(h * 7.31 + 0.13), on = step(s, clamp(dl * 0.30 - 0.42, 0.0, 0.8)) * step(0.62, fract(h * 13.7)); return on * (1.0 - smoothstep(0.55, 1.25, abs(fc) + up * 0.12)) * (1.0 - smoothstep(0.2, 1.7, up)) * step(0.0, up); }
 vec3 bricks(vec3 wc, vec2 q, float sd, float fw){
   float row = floor(q.y / 0.26), x = q.x / 0.62 + 0.5 * mod(row, 2.0);
   float n = hash12(vec2(floor(x), row) + sd);
@@ -177,6 +190,7 @@ const BLD_F_BODY = `
   float st = vB.x; float sd = vB.y * 97.0; float soot = vB.z; float pw = vB.w;
   vec3 c = roofC; float lit = 0.0;
   float fw = max(fwidth(vLoc.x) + fwidth(vLoc.z), fwidth(vLoc.y));
+  float dlv = decayLv(vWp.xz), dfar = smoothstep(0.10, 0.5, fw);
   if (vN0.y > 0.5) {
     vec2 p = vLoc.xz;
     float n = vnoise(p * 0.22 + sd) * 0.6 + vnoise(p * 1.6 + sd) * 0.4;
@@ -209,8 +223,8 @@ const BLD_F_BODY = `
       float pane = hash12(floor(vec2(u / bay, fl)) + sd);
       vec3 gl = mix(wc * 0.62, wc * 1.25 + vec3(0.05, 0.08, 0.10), clamp(v / max(top, 1.0), 0.0, 1.0)) * (0.80 + 0.34 * pane);
       gl += 0.10 * smoothstep(0.45, 0.5, fract((u * 0.7 + v) * 0.09 + sd));           // reflected sky
+      lit = step(0.62, pane) * (1.0 - max(fin, slab)); gl = ruin(gl, pane, dlv, vec2(fu / bay * 2.0 - 1.0, (fv - 0.34) / (fh - 0.34) * 2.0 - 1.0), dfar, lit);
       c = mix(gl, vec3(0.80, 0.79, 0.75), max(fin * 0.8, slab));
-      lit = step(0.62, pane) * (1.0 - max(fin, slab));
       if (v < g0) { c = mix(vec3(0.15, 0.19, 0.22) + 0.05 * pane, vec3(0.78, 0.76, 0.71), max(1.0 - band(fract(u / 3.8) * 3.8, 0.26, 3.78, w), step(2.85, v))); lit = 0.5 * band(v, 0.3, 2.8, 0.05); }
     } else if (st < 1.5) { // concrete frame with strip windows
       c = wc * (0.93 + 0.10 * vnoise(vec2(u, v) * 0.5 + sd));
@@ -221,7 +235,8 @@ const BLD_F_BODY = `
         vec3 gl = vec3(0.17, 0.21, 0.26) + 0.10 * h + 0.10 * smoothstep(0.9, 2.5, fv);
         gl = mix(gl, vec3(0.74, 0.70, 0.60), step(0.72, h) * step(1.35 + h * 0.6, fv));  // blinds
         gl *= 1.0 - 0.5 * (1.0 - smoothstep(0.03, 0.05 + w, abs(fu - bay * 0.55)));
-        c = mix(c, gl, win); lit = win * step(0.60, h);
+        lit = win * step(0.60, h); gl = ruin(gl, h, dlv, vec2((fu - bay * 0.55) / (bay * 0.45), (fv - 1.7) / 0.75), dfar, lit);
+        c = mix(c, vec3(0.06, 0.055, 0.05), 0.9 * max(scorch(h, dlv, (fu - bay * 0.55) / (bay * 0.4), fv - 2.4), 0.0)); c = mix(c, gl, win);
         c = mix(c, wc * 1.10, band(fv, 0.78, 0.94, w) * band(fu, 0.25, bay, w));        // sill
         c *= 1.0 - 0.16 * band(fv, 2.45, 2.62, w);
       } else if (v < g0) c = mix(c, wc * 0.80, step(v, 0.6));
@@ -238,7 +253,8 @@ const BLD_F_BODY = `
         float cur = step(0.45, h) * (1.0 - band(fu, a + 0.32, b - 0.32, 0.03));
         gl = mix(gl, mix(vec3(0.80, 0.74, 0.62), vec3(0.62, 0.40, 0.34), step(0.75, h)), cur);
         gl *= 1.0 - 0.55 * max(band(fu, bay * 0.5 - 0.04, bay * 0.5 + 0.04, w), band(fv, 1.62, 1.70, w));
-        c = mix(c, trim, fr); c = mix(c, gl, win); lit = win * step(0.52, h);
+        lit = win * step(0.52, h); gl = ruin(gl, h, dlv, vec2((fu - bay * 0.5) / 0.62, (fv - 1.65) / 0.8), dfar, lit);
+        c = mix(c, trim, fr); c = mix(c, vec3(0.06, 0.055, 0.05), 0.9 * scorch(h, dlv, (fu - bay * 0.5) / 0.85, fv - 2.4)); c = mix(c, gl, win);
         c *= 1.0 - 0.22 * band(fv, 0.52, 0.70, w) * band(fu, a - 0.2, b + 0.2, w);
       }
       if (v < 0.55) c *= 0.74;
@@ -260,9 +276,10 @@ const BLD_F_BODY = `
     if (st < 3.5 || st > 4.5) { c *= 1.0 - 0.20 * band(v, top - 0.75, top - 0.42, w); c = mix(c, mix(wc, vec3(0.80, 0.77, 0.71), 0.5), smoothstep(top - 0.44, top - 0.40, v)); } // cornice
   }
   { float dl = decayLv(vWp.xz), g0 = vN0.y < 0.5 ? dn(vec2(vWp.x + vWp.z, vWp.y * 0.6) * 0.35) : dn(vWp.xz * 0.13) * 0.6 + dn(vWp.xz * 0.6) * 0.4;
-    c = mix(c, c * vec3(0.70, 0.65, 0.58), smoothstep(0.6, 2.4, dl) * (0.4 + 0.6 * smoothstep(0.3, 0.8, g0)));
+    c = mix(c, c * vec3(0.60, 0.55, 0.48), smoothstep(0.7, 2.3, dl) * (0.5 + 0.5 * smoothstep(0.3, 0.8, g0)));
+    if (vN0.y < 0.5) c *= 1.0 - 0.30 * smoothstep(1.0, 2.6, dl) * smoothstep(0.42, 0.72, dn(vec2((vWp.x + vWp.z) * 1.1, vWp.y * 0.13)));  // long dirty runs down the walls
     if (vN0.y < 0.5) { float hi = 2.6 - vWp.y; if (hi > 0.0) c = stains(c, vec2(vWp.x + vWp.z, vWp.y * 1.4), clamp((dl - 1.7) * 0.42, 0.0, 0.8) * min(1.0, hi)); }
-    else c = mix(c, vec3(0.13, 0.12, 0.115), smoothstep(0.62, 0.95, dn(vWp.xz * 0.12 + 31.0) * 0.7 + dn(vWp.xz * 0.5) * 0.3) * clamp((dl - 2.0) * 0.45, 0.0, 0.8)); } // roofs only take soot
+    else c = mix(c, vec3(0.13, 0.12, 0.115), smoothstep(0.62, 0.95, dn(vWp.xz * 0.12 + 31.0) * 0.7 + dn(vWp.xz * 0.5) * 0.3) * clamp((dl - 1.3) * 0.5, 0.0, 0.85)); } // roofs only take soot
   float sn = vnoise(vLoc.xz * 0.3 + vLoc.y * 0.25 + sd);
   c = mix(c, vec3(0.05, 0.045, 0.04), clamp(soot * (0.5 + 0.7 * sn), 0.0, 0.96));
   diffuseColor.rgb = c;
