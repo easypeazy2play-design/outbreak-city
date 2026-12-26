@@ -83,7 +83,7 @@ export function pidForStreet() {
 }
 // somebody steps out of building b: a visitor who came in earlier, or one of the people who live there
 // a known person who turned or died can't walk out of a door alive
-const usable = (pid) => { const p = P.get(pid); return !p || (!p.turnedAt && !p.diedAt && !p.gone && !(p.biteEnd > 0)); };
+const usable = (pid) => { if (W.p0plan && pid === W.p0plan.pid) return false; const p = P.get(pid); return !p || (!p.turnedAt && !p.diedAt && !p.gone && !(p.biteEnd > 0)); };
 export function pidFromBuilding(b) {
   const popVis = () => { for (let k = b.vis.length - 1; k >= 0; k--) if (usable(b.vis[k])) { const pid = b.vis.splice(k, 1)[0]; where.set(pid, { b: -1 }); return pid; } return -1; };
   if (b.vis && b.vis.length && Math.random() < b.vis.length / Math.max(1, b.occ + 1)) { const pid = popVis(); if (pid >= 0) return pid; }

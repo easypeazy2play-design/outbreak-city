@@ -2,9 +2,9 @@
 // Infected smash the glass, then tear at whatever is behind it. People inside board them up (planks, loud,
 // strong) or brace them with tall furniture (quiet, weaker) - or leave them and pull back.
 import * as THREE from 'three';
-import { GB } from './gb.js';
 import { C, insideBuilding } from './city.js';
-import { W, addNoise } from './state.js';
+import { W, addNoise, nearWall } from './state.js';
+import { meshGeo } from './meshes.js';
 import { sfx } from './audio.js';
 import { useOf } from './interiors.js';
 import { zombiesNear, A, ST, RO } from './sim.js';
@@ -143,25 +143,13 @@ export function planFor(b, w) {
 let frameM, glassM, litM, holeM, plankM, braceM, shardM;
 const CAP = 3200;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color(), _e = new THREE.Euler();
-function frameGeo() {
-  // unit window 1.6 x 1.3, frame faces +z, centred on x, bottom at y=0
-  const g = new GB(), c = [0.82, 0.82, 0.8], cd = [0.55, 0.55, 0.53], w = 0.8, h = 1.3, t = 0.07;
-  g.box(-w - t, -t, 0, w + t, 0, 0.1, cd);               // sill
-  g.box(-w - t, -0.03, 0, w + t, 0.02, 0.16, cd);           // sill lip
-  g.box(-w - t, h, 0, w + t, h + t, 0.06, c);               // head
-  g.box(-w - t, 0, 0, -w, h, 0.06, c); g.box(w, 0, 0, w + t, h, 0.06, c); // jambs
-  g.box(-0.025, 0, 0, 0.025, h, 0.04, c);                  // mullion
-  g.box(-w, h * 0.62, 0, w, h * 0.62 + 0.04, 0.04, c);       // transom
-  return g.geo();
-}
 function mk(geo, mat, grp) {
   const m = new THREE.InstancedMesh(geo, mat, CAP);
   m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, _c.setRGB(1, 1, 1));
   m.frustumCulled = false; m.count = 0; m.receiveShadow = true; grp.add(m); return m;
 }
 export function initWindows(grp, furnGeo) {
-  const fg = frameGeo();
-  frameM = mk(fg, new THREE.MeshLambertMaterial({ vertexColors: true }), grp);
+  frameM = mk(meshGeo('window'), new THREE.MeshLambertMaterial({ vertexColors: true }), grp);
   const pane = new THREE.BoxGeometry(1, 1, 0.03); pane.translate(0, 0.5, 0);
   glassM = mk(pane, new THREE.MeshLambertMaterial({ color: 0xffffff }), grp);
   litM = mk(pane, new THREE.MeshBasicMaterial({ color: 0xffffff }), grp);
@@ -176,7 +164,7 @@ function put(M, x, y, z, yaw, sx, sy, sz, r, g, b, roll = 0) {
   _m.compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz));
   M.setMatrixAt(M.count, _m); if (r !== undefined) M.setColorAt(M.count, _c.setRGB(r, g, b)); M.count++;
 }
-export function drawWindows(vx0, vz0, vx1, vz1, cut) {
+export function drawWindows(vx0, vz0, vx1, vz1) {
   if (!frameM) return;
   for (const M of [frameM, glassM, litM, holeM, plankM, braceM, shardM]) M.count = 0;
   if (W.camH > 420) { for (const M of [frameM, glassM, litM, holeM, plankM, braceM, shardM]) M.instanceMatrix.needsUpdate = true; return; }
@@ -187,8 +175,9 @@ export function drawWindows(vx0, vz0, vx1, vz1, cut) {
     const ws = winsOf(b); if (!ws.length) continue;
     const pw = C.lots[b.lot] ? C.lots[b.lot].power : 1, gen = !!(b.strong || b.hospital);
     const lit = night > 0.3 && b.occ > 0 && !b.dark && b.dst === 0 && (pw > 0 || gen);
-    const xr = cut && cut.r > 0 && ((b.x0 + b.x1) / 2 - cut.x) ** 2 + ((b.z0 + b.z1) / 2 - cut.z) ** 2 < (cut.r + 6) ** 2;
+    const op = b.open > 0.4;
     for (const w of ws) {
+      if (op && nearWall(w.nx, w.nz)) continue; // that wall is cut low while the building is open
       const yaw = Math.atan2(w.nx, w.nz), ox = w.x + w.nx * 0.02, oz = w.z + w.nz * 0.02;
       const sx = w.w / 1.6, sy = w.h / 1.3;
       put(frameM, ox, w.y, oz, yaw, sx, sy, 1, 1, 1, 1);
@@ -197,11 +186,11 @@ export function drawWindows(vx0, vz0, vx1, vz1, cut) {
         const v = 0.72 + 0.25 * w.r;
         if (w.brace) put(glassM, gx, w.y, gz, yaw, w.w, w.h, 1, 0.26, 0.2, 0.15);
         else if (lit && w.r > 0.25) put(litM, gx, w.y, gz, yaw, w.w, w.h, 1, (1.0 * v + 0.1) * night, 0.78 * v * night + 0.05, 0.45 * v * night + 0.05);
-        else put(glassM, gx, w.y, gz, yaw, w.w, w.h, 1, 0.16 + 0.1 * v, 0.2 + 0.1 * v, 0.24 + 0.12 * v);
+        else put(glassM, gx, w.y, gz, yaw, w.w, w.h, 1, op ? 0.62 : 0.2 + 0.12 * v, op ? 0.76 : 0.27 + 0.13 * v, op ? 0.82 : 0.32 + 0.14 * v);
       } else {
-        put(holeM, w.x + w.nx * 0.025, w.y, w.z + w.nz * 0.025, yaw, w.w, w.h, 1);
+        if (!op) put(holeM, w.x + w.nx * 0.025, w.y, w.z + w.nz * 0.025, yaw, w.w, w.h, 1);
         // glass on the pavement under it
-        if (!xr) put(shardM, w.x + w.nx * 0.6, 0.01, w.z + w.nz * 0.6, yaw + w.r * 3, w.w * 0.8, 0.5, 1, 0.75, 0.85, 0.9);
+        put(shardM, w.x + w.nx * 0.6, 0.01, w.z + w.nz * 0.6, yaw + w.r * 3, w.w * 0.8, 0.5, 1, 0.75, 0.85, 0.9);
       }
       // braced: the back of a wardrobe / shelf / fridge filling the hole, pushed in as it gives
       if (w.brace && w.st === 1) {

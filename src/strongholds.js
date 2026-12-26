@@ -90,7 +90,7 @@ function heliUpd(v, dt) {
   const sp = Math.min(34, d * 0.7 + 2);
   v.x += (dx / d) * sp * dt; v.z += (dz / d) * sp * dt;
   if (d > 3) v.yaw += angDiff(v.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 1.5);
-  v.y = W.cap * 1.05 + 12;
+  v.y = W.cap + 14;
   if (Math.random() < dt * 0.8) addNoise(v.x, v.z, 120, 2, 0);
   if (v.phase === 'out') { if (v.x > MAP + 300) v.state = 'gone'; return; }
   if (d < 6) {

@@ -136,7 +136,7 @@ export function updateAudio(dt, world) {
     if (v.state === 'gone') continue;
     if (v.siren && !v.wreck) { const s = spatial(v.x, v.z); if (s) sir.push({ s, d: s.g }); }
     if (v.alarm > 0) { const s = spatial(v.x, v.z); if (s) alm.push({ s, d: -s.g }); }
-    if (v.type === 'heli' && v.state === 'air') { const s = spatial(v.x, v.z); if (s) hel.push({ s, d: -s.g }); else hel.push({ s: { g: 0.05, pan: 0, lp: 1500 }, d: 0 }); }
+    if ((v.type === 'heli' || v.type === 'cheli') && v.state === 'air') { const s = spatial(v.x, v.z); if (s) hel.push({ s, d: -s.g }); else hel.push({ s: { g: 0.05, pan: 0, lp: 1500 }, d: 0 }); }
   }
   for (const l of world.lures || []) { const s = spatial(l.x, l.z); if (s) alm.push({ s, d: -s.g }); }
   for (const s of sir) s.d = -s.s.g;

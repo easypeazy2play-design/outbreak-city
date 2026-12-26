@@ -10,7 +10,7 @@ export const NM = 28, NCELL = MAP / NM; // noise memory cells (63 m)
 const HC = 70, HN = Math.ceil(MAP / HC);   // clustering cells for spotting new hordes
 const cnt = new Int32Array(HN * HN), csx = new Float32Array(HN * HN), csz = new Float32Array(HN * HN);
 const MIN_NEW = 26, MIN_KEEP = 10;
-const capN = () => Math.max(MIN_KEEP + 5, CFG.hordeSize || 150), capH = () => Math.max(0, CFG.hordeMax ?? 6);
+const capN = () => Math.max(MIN_KEEP + 5, CFG.hordeSize || 400), capH = () => Math.max(0, CFG.hordeMax ?? 9);
 let tick = 0, nid = 1, trapT = 0, lureT = 0;
 
 export function resetHordes() {

@@ -1,7 +1,7 @@
 // Agent + vehicle simulation: civilians, panic, zombies, responders, traffic, crashes, fires, explosions.
 import { initPeople, pidForStreet, pidFromBuilding, pidForResponder, noteEnter, setSlot, pidSlot, ident, P, lifeEv } from './persons.js';
 import { C, MAP, RP, N, hwV, hwH, FWY_Z, FWY_Y, FWY_HW, FW_LANES, LANES, RIVER, edgeBox, lotAt, insideBuilding, pedField, roadField, nearestPed, locName, cellOf } from './city.js';
-import { W, CFG, addEvent, addNoise } from './state.js';
+import { W, CFG, addEvent, addNoise, roofY } from './state.js';
 import { Grid, R, RI, pick, clamp, angDiff, rnd } from './util.js';
 import { RD, fx_blood, fx_bloodPool, fx_spurt, fx_tracer, fx_explosion, fx_fire, fx_smoke, fx_dust, fx_glass, updateBuilding } from './render.js';
 import { radio, call911, onCopDown, onRise, onBuildingOverrun, unitOf, UNITS, updateTask } from './response.js';
@@ -62,8 +62,8 @@ function setLooks(i, shirt, pants, hair, skin) {
   A.hr[i] = hair[0]; A.hg[i] = hair[1]; A.hb[i] = hair[2];
   A.kr[i] = skin[0]; A.kg[i] = skin[1]; A.kb[i] = skin[2];
 }
-const SHIRT = [[0.85, 0.85, 0.85], [0.15, 0.17, 0.2], [0.2, 0.35, 0.65], [0.7, 0.18, 0.18], [0.3, 0.55, 0.35], [0.9, 0.75, 0.3], [0.55, 0.4, 0.6],
-  [0.95, 0.55, 0.45], [0.35, 0.6, 0.75], [0.55, 0.55, 0.5], [0.95, 0.95, 0.9], [0.25, 0.25, 0.28], [0.75, 0.6, 0.45]];
+const SHIRT = [[0.85, 0.85, 0.85], [0.15, 0.17, 0.2], [0.3, 0.39, 0.55], [0.6, 0.27, 0.25], [0.38, 0.5, 0.38], [0.76, 0.66, 0.42], [0.5, 0.42, 0.52],
+  [0.76, 0.54, 0.46], [0.42, 0.54, 0.62], [0.55, 0.55, 0.5], [0.95, 0.95, 0.9], [0.25, 0.25, 0.28], [0.75, 0.6, 0.45]];
 
 // ---------------- setup ----------------
 export function resetSim() {
@@ -590,7 +590,7 @@ export function civOut(b, panic = 1, pid = -1) {
 function zedOut(b) {
   if (!b.door || b.door.wx === undefined) return spawnZombie(b.door.x + R(-2, 2), b.door.z + R(-2, 2));
   const i = spawnZombie(b.door.x, b.door.z); if (i < 0) return -1;
-  assignPid(i, pidFromBuilding(b));
+  if (b.firstZ >= 0) { assignPid(i, b.firstZ); b.firstZ = -1; } else assignPid(i, pidFromBuilding(b));
   startExit(i, b); return i;
 }
 function updateDoorway(i, dt) {
@@ -1259,27 +1259,33 @@ function updateResponder(i, dt, perceive) {
 }
 
 // ---------------- vehicles ----------------
+// real-world size of each vehicle in metres (H = height) and its top speed
 export const VT = {
-  sedan: { L: 4.5, W: 1.9, vmax: 12, b: [4.5, 1.9, 0.78, 0.72, 0], c: [2.3, 1.72, 0.56, 1.38, -0.15], r: [1.9, 1.62, 0.06, 1.68, -0.15] },
-  suv: { L: 4.9, W: 2.0, vmax: 12, b: [4.9, 2.0, 1.0, 0.85, 0], c: [3.0, 1.85, 0.6, 1.62, -0.3], r: [2.7, 1.8, 0.06, 1.95, -0.3] },
-  pickup: { L: 5.4, W: 2.0, vmax: 12, b: [5.4, 2.0, 0.9, 0.8, 0], c: [1.8, 1.85, 0.62, 1.55, 0.6], r: [1.5, 1.8, 0.06, 1.88, 0.6] },
-  police: { L: 4.7, W: 1.95, vmax: 17, b: [4.7, 1.95, 0.78, 0.72, 0], c: [2.3, 1.75, 0.56, 1.38, -0.2], r: [1.9, 1.65, 0.06, 1.68, -0.2], bar: true },
-  swat: { L: 6.2, W: 2.4, vmax: 14, b: [6.2, 2.4, 1.5, 1.2, 0], c: [3.2, 2.2, 0.7, 2.25, -0.4], r: [3.0, 2.2, 0.08, 2.62, -0.4], bar: true, heavy: true },
-  amb: { L: 6.4, W: 2.3, vmax: 15, b: [6.4, 2.3, 1.2, 1.0, 0], c: [1.3, 2.1, 0.7, 1.85, 2.2], r: [4.6, 2.3, 1.3, 2.25, -0.8], bar: true },
-  bus: { L: 12, W: 2.55, vmax: 10, b: [12, 2.55, 1.9, 1.35, 0], c: [11.6, 2.45, 0.85, 2.6, 0], r: [11.4, 2.3, 0.12, 3.06, 0] },
-  truck: { L: 7.6, W: 2.5, vmax: 12, b: [7.6, 2.5, 1.2, 1.0, 0], c: [2.0, 2.3, 0.9, 2.0, 2.6], r: [5.0, 2.5, 1.9, 2.6, -1.2] },
-  tank: { L: 8.0, W: 3.7, vmax: 7, b: [8.0, 3.7, 1.3, 0.95, 0], c: [3.6, 2.9, 0.9, 2.05, -0.6], r: [5.5, 0.34, 0.34, 2.1, 3.2], heavy: true },
-  humvee: { L: 4.9, W: 2.3, vmax: 15, b: [4.9, 2.3, 1.15, 0.9, 0], c: [2.0, 2.15, 0.75, 1.9, -0.4], r: [1.8, 2.1, 0.06, 1.9, -0.4], heavy: true },
-  heli: { L: 12, W: 3, vmax: 30, b: [9, 2.3, 2.0, 0, 0], c: [3, 2, 1.0, 0.7, 2.5], r: [12, 0.4, 0.08, 1.3, 0], air: true },
-  jet: { L: 15, W: 10, vmax: 140, b: [15, 1.6, 1.4, 0, 0], c: [3, 1.2, 0.6, 0.7, 3], r: [6, 11, 0.15, 0, -2], air: true },
-  barrier: { L: 1, W: 1, vmax: 0, b: [1, 1, 0.9, 0.45, 0] },
+  sedan: { L: 4.5, W: 1.9, H: 1.4, vmax: 12 },
+  taxi: { L: 4.5, W: 1.9, H: 1.6, vmax: 13 },
+  hatch: { L: 4.0, W: 1.8, H: 1.45, vmax: 12 },
+  suv: { L: 4.9, W: 2.0, H: 1.8, vmax: 12 },
+  pickup: { L: 5.4, W: 2.0, H: 1.8, vmax: 12 },
+  van: { L: 5.4, W: 2.0, H: 2.3, vmax: 11 },
+  police: { L: 4.7, W: 1.95, H: 1.5, vmax: 17, bar: true },
+  swat: { L: 6.2, W: 2.4, H: 2.6, vmax: 14, bar: true, heavy: true },
+  amb: { L: 6.4, W: 2.3, H: 2.8, vmax: 15, bar: true },
+  bus: { L: 12, W: 2.55, H: 3.1, vmax: 10 },
+  truck: { L: 7.6, W: 2.5, H: 2.9, vmax: 12 },
+  tank: { L: 8.0, W: 3.7, H: 2.5, vmax: 7, heavy: true },
+  humvee: { L: 4.9, W: 2.3, H: 1.9, vmax: 15, heavy: true },
+  heli: { L: 12, W: 3, H: 3, vmax: 30, air: true },
+  cheli: { L: 16, W: 4, H: 5, vmax: 45, air: true },
+  jet: { L: 15, W: 10, H: 3, vmax: 140, air: true },
+  barrier: { L: 1, W: 1, H: 0.9, vmax: 0 },
 };
-const CARCOL = [[0.88, 0.88, 0.88], [0.12, 0.12, 0.13], [0.55, 0.56, 0.58], [0.72, 0.1, 0.13], [0.16, 0.28, 0.55], [0.93, 0.93, 0.95], [0.32, 0.33, 0.31],
-  [0.65, 0.78, 0.2], [0.85, 0.15, 0.25], [0.2, 0.2, 0.22], [0.75, 0.7, 0.6]];
+const CIVCARS = ['sedan', 'sedan', 'sedan', 'hatch', 'hatch', 'suv', 'suv', 'pickup', 'van', 'taxi'];
+const CARCOL = [[0.76, 0.75, 0.72], [0.12, 0.12, 0.13], [0.55, 0.56, 0.58], [0.47, 0.16, 0.15], [0.2, 0.27, 0.38], [0.8, 0.79, 0.76], [0.32, 0.33, 0.31],
+  [0.46, 0.48, 0.34], [0.5, 0.3, 0.24], [0.2, 0.2, 0.22], [0.66, 0.61, 0.52]];
 
 export function makeVehicle(type, kind, x, z, yaw) {
   const T = VT[type];
-  const c = kind === 'civ' || kind === 'fw' ? pick(CARCOL) : null;
+  const c = type === 'taxi' ? [0.78, 0.6, 0.22] : kind === 'civ' || kind === 'fw' ? pick(CARCOL) : null;
   const v = {
     id: vid++, type, kind, x, z, y: 0, yaw, sp: 0, state: 'road', L: T.L, W: T.W, vmax: T.vmax * R(0.9, 1.1),
     e: -1, dir: 1, lane: 0, s: 0, nxt: null, bz: null, panic: 0, stuck: 0, path: null, pi: 0, unit: -1, siren: false,
@@ -1307,7 +1313,7 @@ function edgePos(v) {
 }
 
 export function spawnCivCar(anywhere = false) {
-  const type = pick(['sedan', 'sedan', 'sedan', 'suv', 'suv', 'pickup']);
+  const type = pick(CIVCARS);
   let tries = 0;
   while (tries++ < 20) {
     let eid, dir, s;
@@ -1343,7 +1349,7 @@ export function spawnFwCar(anywhere = false, dirOverride = 0) {
   const lane = RI(0, 3);
   const x = anywhere ? R(0, MAP) : dir > 0 ? -5 : MAP + 5;
   for (const w of V) if (w.kind === 'fw' && w.lane === lane && w.dir === dir && Math.abs(w.x - x) < 10) return null;
-  const v = makeVehicle(pick(['sedan', 'sedan', 'suv', 'pickup', 'suv']), 'fw', x, FWY_Z + dir * FW_LANES[lane], dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+  const v = makeVehicle(pick(CIVCARS), 'fw', x, FWY_Z + dir * FW_LANES[lane], dir > 0 ? Math.PI / 2 : -Math.PI / 2);
   v.state = 'fw'; v.dir = dir; v.lane = lane; v.y = FWY_Y; v.sp = R(18, 26); v.vmax = R(22, 29); v.lz = v.z;
   return v;
 }
@@ -1465,7 +1471,7 @@ export function wreck(v, burn = false) {
   const vt = VT[v.type];
   if (sp0 > 11 && !(vt && vt.heavy) && v.kind !== 'barrier' && Math.random() < 0.45) {
     const side = Math.random() < 0.5 ? 1 : -1, ends = Math.random() < 0.55 ? Math.PI : Math.PI / 2;
-    v.flip = { t: 0, dur: 0.7 + ends * 0.18, roll: side * ends, vx: Math.cos(v.yaw) * side * R(3, 6), vz: -Math.sin(v.yaw) * side * R(3, 6), H: vt ? vt.b[2] + vt.c[2] : 1.4, Wd: v.W };
+    v.flip = { t: 0, dur: 0.7 + ends * 0.18, roll: side * ends, vx: Math.cos(v.yaw) * side * R(3, 6), vz: -Math.sin(v.yaw) * side * R(3, 6), H: vt ? vt.H : 1.4, Wd: v.W };
     for (let k = 0; k < 3; k++) fx_dust(v.x + R(-2, 2), v.z + R(-2, 2), 0.6);
   }
   // fuel leaking from a ruptured tank: a slick that can light later
@@ -1507,6 +1513,7 @@ function hitAgents(v) {
     const dx = A.x[j] - v.x, dz = A.z[j] - v.z;
     const f = dx * fx + dz * fz, l = dx * rx + dz * rz;
     if (Math.abs(f) > v.L / 2 + 0.3 || Math.abs(l) > v.W / 2 + 0.3) return;
+    if (v.sp > 1.5) v.gore = Math.max(v.gore || 0, s === ST.CORPSE ? 16 : 34); // metres of bloody tyre tracks still to come
     if (s === ST.CORPSE) { if (v.armored && A.rise[j] > 0 && v.sp > 3) { A.rise[j] = -1; permDead.push(j); fx_blood(A.x[j], A.z[j]); } return; }
     if (v.sp < 2.5) { A.x[j] += rx * Math.sign(l || 1) * 0.6; A.z[j] += rz * Math.sign(l || 1) * 0.6; return; }
     // police and military drivers don't run down their own people: shove them aside
@@ -1592,6 +1599,7 @@ export function snapToRoad(v) {
 }
 
 export function updateVehicles(dt) {
+  goreTracks(dt);
   vgrid.clear();
   V.forEach((v, k) => { if (v.state !== 'gone' && v.state !== 'air') vgrid.add(k, v.x, v.z); });
   // stopped / parked / wrecked vehicles, filed by 16 m cell (and every neighbouring cell they reach into) for people to bump against
@@ -1773,6 +1781,16 @@ function collideVehicles(v) {
   });
 }
 
+// tyres that went through somebody leave it on the road for a while
+function goreTracks(dt) {
+  for (const v of V) {
+    if (!(v.gore > 0) || v.state === 'gone' || v.air || v.sp < 0.8) continue; v.goreT = (v.goreT || 0) + v.sp * dt; if (v.goreT < 1.7) continue;
+    const L = Math.min(5, v.goreT) + 0.35, bx = Math.sin(v.yaw), bz = Math.cos(v.yaw), k = Math.min(1, v.gore / 22); v.gore -= v.goreT; v.goreT = 0;
+    for (const s of [-0.8, 0.8]) RD.scorch.add(v.x - bx * 1.4 + bz * s, v.z - bz * 1.4 - bx * s, 0.24, 0.14 + 0.2 * k, 0.02, 0.018, 0.054, v.yaw + Math.PI / 2, L / 0.24);
+  }
+  // the infected drip where they walk
+  if (zlist.length && Math.random() < Math.min(0.5, dt * 14)) { const i = zlist[(Math.random() * zlist.length) | 0]; if (A.st[i] === ST.ZOMBIE && A.entT[i] <= 0) RD.blood.add(A.x[i], A.z[i], R(0.3, 0.8), R(0.24, 0.36), 0.02, 0.02, 0.05); }
+}
 function skid(x, z, yaw, len) {
   RD.scorch.add(x, z, 0.35, 0.09, 0.09, 0.09, 0.052, yaw + Math.PI / 2, len / 0.35);
 }
@@ -1847,12 +1865,12 @@ function updateAir(v, dt) {
     const sp = Math.min(25, d * 0.6);
     v.x += (dx / d) * sp * dt; v.z += (dz / d) * sp * dt;
     v.yaw += angDiff(v.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 1.5);
-    v.y = W.cap * 1.05 + 12;
+    v.y = W.cap + 14;
     if (Math.random() < dt * 0.5) addNoise(v.x, v.z, 70, 2, 0);
     if (v.life !== undefined) { v.life -= dt; if (v.life <= 0) v.state = 'gone'; }
   } else if (v.type === 'jet') {
     v.x += Math.sin(v.yaw) * 140 * dt; v.z += Math.cos(v.yaw) * 140 * dt;
-    v.y = W.cap * 1.1 + 30;
+    v.y = W.cap + 34;
     if (v.drops) {
       for (const d of v.drops) {
         if (!d.done && !v.roar && (v.x - d.x) * Math.sin(v.yaw) + (v.z - d.z) * Math.cos(v.yaw) > -300) { v.roar = true; sfx('jet', d.x, d.z, 1); }
@@ -2059,7 +2077,7 @@ export function updateFireFx(dt, vx0, vz0, vx1, vz1) {
   for (const b of C.buildings) {
     if (b.burn <= 0 || b.x1 < vx0 - 60 || b.x0 > vx1 + 60 || b.z1 < vz0 - 60 || b.z0 > vz1 + 60) continue;
     const rate = Math.min(8, ((b.x1 - b.x0) * (b.z1 - b.z0)) / 300);
-    const hy = W.cap * (1 - Math.exp(-b.h / W.cap));
+    const hy = roofY(b.h);
     for (let k = 0; k < rate * dt * 4; k++) {
       const x = R(b.x0, b.x1), z = R(b.z0, b.z1);
       fx_fire(x, hy * R(0.5, 1), z, b.collapsed ? 1.2 : 1);

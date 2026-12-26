@@ -6,11 +6,12 @@ import { A, ST, RO, S } from './sim.js';
 import { UNITS, radio } from './response.js';
 import { sfx } from './audio.js';
 import { R, pick } from './util.js';
+import { calmNews } from './weather.js';
 
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 // headline pools per stage; functions get live numbers
 const NEWS = {
-  0: [() => 'San Aurelio: sunny, 24°C. Downtown traffic moving normally.', () => 'Arroyo Stadium sold out for Saturday night\'s game.', () => 'City council approves new Metro line extension.'],
+  0: [() => calmNews(), () => 'Arroyo Stadium sold out for Saturday night\'s game.', () => 'City council approves new Metro line extension.'],
   1: [(c) => `BREAKING: Reports of a violent disturbance downtown near ${c.loc}.`, (c) => `Police urge residents to avoid the area around ${c.loc}.`, () => 'Witnesses describe the attackers as "out of their minds", biting people.'],
   2: [() => 'LIVE: Police declare a tactical alert as rioting spreads through downtown San Aurelio.', (c) => `Hospitals report a surge of bite injuries. ${fmt(c.dead)} confirmed dead.`, () => 'Unconfirmed reports: attackers keep coming after being shot.', () => 'Mayor\'s office: "This is a public safety emergency. Stay home."'],
   3: [() => 'CONFIRMED: Officials say the attackers are infected and the dead are reanimating. Stay indoors.', (c) => `Death toll rises to ${fmt(c.dead)}. Authorities have lost count of the infected.`, () => 'Do not approach anyone who appears sick or injured. Lock your doors.', () => 'Freeways out of the city are at a standstill.'],

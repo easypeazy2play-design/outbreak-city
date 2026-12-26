@@ -21,6 +21,11 @@ function applyK() {
   W.rainK = x.kind === 'rain' ? k : 0;
   W.fogK = x.kind === 'fog' ? k : 0;
 }
+// what the weather segment says on an ordinary day: it has to match what is outside the window
+export function calmNews() {
+  const x = W.wx, k = x ? x.kind : 'clear', night = W.night > 0.5;
+  return 'San Aurelio: ' + ({ rain: 'rain through the day, 14°C. Roads are wet, allow extra time.', fog: 'fog across the city, 12°C. Drive slowly near the river.', heat: 'extreme heat, 38°C. Check on your neighbors.' }[k] || (night ? 'clear tonight, 17°C. Downtown traffic is light.' : 'sunny, 24°C. Downtown traffic moving normally.'));
+}
 export function weatherLabel() {
   const x = W.wx; if (!x) return '';
   return x.kind === 'clear' ? '' : (x.k < 0.5 ? 'light ' : '') + NAME[x.kind];

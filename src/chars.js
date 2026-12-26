@@ -427,6 +427,7 @@ export const CLIPS = [
   { name: 'open', dur: 0.6, fps: 20, loop: false, fn: (P, t) => P.once('u_interact', 0.25 + t * 1.2) },
   // bending down and lifting something heavy (real pick-up motion)
   // climbing up the side of a Humvee into the roof hatch (ClimbUp_1m, slowed and finished standing)
+  { name: 'ropeSlide', dur: 0.8, fps: 12, loop: true, fn: (P, t) => { P.once('u_climb', BASE.u_climb.dur * 0.36 + Math.sin(t * 7.85) * 0.03); } },
   { name: 'hatchClimb', dur: 1.3, fps: 22, loop: false, fn: (P, t) => { const c = BASE.u_climb.dur; P.once('u_climb', Math.min(c * 0.95, (t / 1.3) * c)); } },
   // dragged off a roof or out through a car window: knocked back and falling
   { name: 'dragDown', dur: 0.9, fps: 22, loop: false, fn: (P, t) => { P.once('u_knock', (t / 0.9) * BASE.u_knock.dur * 0.85); P.rot('Spine', L, -0.25 * (t / 0.9)); P.arm('Left', v(0.4, 0.8, 0.3), null, 0.6); P.arm('Right', v(-0.4, 0.8, 0.3), null, 0.6); } },

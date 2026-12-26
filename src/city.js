@@ -3,6 +3,7 @@
 // a stadium, hospital, park, industrial east side.
 import { setSeed, srand, SR, SRI, spick, clamp } from './util.js';
 import { CFG } from './state.js';
+import { pickStations } from './stations.js';
 
 export const PITCH = 126, N = 14, MAP = PITCH * N; // 1764 m
 export const RP = (k) => 63 + PITCH * k;
@@ -180,8 +181,8 @@ function assignKinds() {
 // ---------- buildings ----------
 // style: 0 glass tower, 1 concrete bands, 2 brick/punched, 3 warehouse, 4 house, 5 roof unit, 6 stucco
 const ROOF = {
-  concrete: [0.74, 0.73, 0.7], tar: [0.42, 0.42, 0.42], light: [0.83, 0.82, 0.79],
-  blue: [0.2, 0.47, 0.86], white: [0.88, 0.89, 0.9], rust: [0.55, 0.38, 0.3], terracotta: [0.66, 0.36, 0.26],
+  concrete: [0.6, 0.58, 0.54], tar: [0.37, 0.36, 0.36], light: [0.68, 0.65, 0.6],
+  blue: [0.36, 0.44, 0.48], white: [0.74, 0.72, 0.67], rust: [0.46, 0.33, 0.27], terracotta: [0.52, 0.35, 0.28],
 };
 function addBuilding(lot, x0, z0, x1, z1, h, style, roof, wall, extra = {}) {
   if (x1 - x0 < 3 || z1 - z0 < 3) return null;
@@ -209,12 +210,12 @@ function addBuilding(lot, x0, z0, x1, z1, h, style, roof, wall, extra = {}) {
 }
 const wallFor = (style) => {
   switch (style) {
-    case 0: return spick([[0.36, 0.45, 0.55], [0.3, 0.38, 0.46], [0.42, 0.5, 0.56], [0.25, 0.33, 0.4]]);
-    case 1: return spick([[0.86, 0.85, 0.82], [0.78, 0.77, 0.74], [0.9, 0.88, 0.84], [0.7, 0.7, 0.7]]);
-    case 2: return spick([[0.62, 0.42, 0.34], [0.7, 0.55, 0.42], [0.55, 0.4, 0.33], [0.76, 0.7, 0.6]]);
-    case 3: return spick([[0.7, 0.72, 0.74], [0.62, 0.64, 0.66], [0.8, 0.8, 0.78]]);
-    case 4: return spick([[0.9, 0.86, 0.76], [0.85, 0.8, 0.72], [0.8, 0.84, 0.86], [0.92, 0.9, 0.86]]);
-    default: return spick([[0.88, 0.82, 0.7], [0.84, 0.84, 0.82], [0.9, 0.78, 0.62]]);
+    case 0: return spick([[0.33, 0.47, 0.54], [0.27, 0.4, 0.45], [0.42, 0.5, 0.52], [0.28, 0.35, 0.44]]);
+    case 1: return spick([[0.7, 0.66, 0.59], [0.63, 0.59, 0.54], [0.73, 0.7, 0.65], [0.57, 0.55, 0.52]]);
+    case 2: return spick([[0.5, 0.32, 0.27], [0.58, 0.44, 0.35], [0.43, 0.3, 0.27], [0.62, 0.55, 0.46]]);
+    case 3: return spick([[0.66, 0.68, 0.66], [0.58, 0.64, 0.64], [0.8, 0.74, 0.62]]);
+    case 4: return spick([[0.74, 0.69, 0.58], [0.58, 0.64, 0.64], [0.66, 0.54, 0.46], [0.78, 0.76, 0.71]]);
+    default: return spick([[0.7, 0.63, 0.51], [0.7, 0.66, 0.59], [0.66, 0.52, 0.43]]);
   }
 };
 
@@ -573,6 +574,7 @@ export function buildCity() {
   buildLots();
   assignKinds();
   genBuildings();
+  pickStations(MAP);
   genTrees();
   buildPed();
   // ped node for special places

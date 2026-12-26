@@ -1,6 +1,6 @@
 // GPU-animated people: picks a clip for every visible agent from its sim state,
 // crossfades between clips, and writes instance attributes for body + props.
-import { beginFurniture, endFurniture, drawInterior, pushOutFurniture, layout, putFurniture, findPath, clearLine } from './interiors.js';
+import { beginFurniture, endFurniture, drawInterior, pushOutFurniture, layout, putFurniture, findPath, clearLine, standSpot } from './interiors.js';
 import { LOOT } from './unrest.js';
 import { GUNNER } from './humvee.js';
 import { CAR } from './cars.js';
@@ -15,7 +15,7 @@ import { A, ST, RO, MD, MAXA } from './sim.js';
 import { BARS } from './barriers.js';
 import { bakeCharacters, bodyMaterial, bodyDepthMaterial, propMaterial, propDepthMaterial, clipFrames, CLIP, CLIPS, CH, PROPS } from './chars.js';
 
-const SCALE = 1.35;
+let SCALE = 1.2; // people are drawn a little larger than life when the camera is far off, so they still read
 const IDX = {}; // clip name -> index
 // sized at buildPeople(): MAXA isn't available yet while the modules are still loading (import cycle)
 let cur, prv, ct, pt, bl, lastSt;
@@ -182,6 +182,7 @@ export function drawPeople(dt, vx0, vz0, vx1, vz1, dotMode) {
   for (const b of M.body) { b.n = 0; b.m.visible = false; }
   for (const p of Object.values(M.props)) p.n = 0;
   if (!dotMode) {
+    SCALE = Math.min(1.45, Math.max(1.12, 1.08 + (W.camH - 40) * 0.0016));
     const lod = W.camH < 150 ? 0 : 1;
     LODB = M.body[lod]; LODB.m.visible = true;
     const lethal = CFG.roe === 'lethal' ? true : CFG.roe === 'hold' ? false : W.lethal;
@@ -229,7 +230,6 @@ export function drawPeople(dt, vx0, vz0, vx1, vz1, dotMode) {
       } else if (s === ST.ALIVE && A.mode[i] === MD.WATCH) writeProp('phone', k, Af, Bf, 1, 1, 1);
     }
     // people inside buildings that the X-ray has cut open
-    const cut = W.cutCircle;
     beginFurniture();
     // looters running off with their arms full
     if (!dotMode && W.camH < 260) for (const [j, l] of LOOT) {
@@ -237,8 +237,8 @@ export function drawPeople(dt, vx0, vz0, vx1, vz1, dotMode) {
       const s = l.what === 'tv' ? 0.55 : l.what === 'crate' ? 0.5 : 0.45;
       putFurniture(l.what, A.x[j] + Math.sin(A.h[j]) * 0.42, l.what === 'tv' ? 0.55 : 0.75, A.z[j] + Math.cos(A.h[j]) * 0.42, A.h[j] + (l.what === 'tv' ? 0 : Math.PI / 2), 0, 0, null, s);
     }
-    if (cut && cut.r > 0 && W.camH < 340) drawFurnitureIn(cut, vx0, vz0, vx1, vz1);
-    if (cut && cut.r > 0) drawIndoor(cut, vx0, vz0, vx1, vz1, dt);
+    drawFurnitureIn(vx0, vz0, vx1, vz1);
+    drawIndoor(vx0, vz0, vx1, vz1, dt);
     endFurniture();
   }
   for (const b of M.body) {
@@ -264,7 +264,7 @@ function stepScene(b, dt) {
   const sc = b.sc || (b.sc = { civ: [], zom: [], init: false });
   const x0 = b.x0 + 0.9, x1 = b.x1 - 0.9, z0 = b.z0 + 0.9, z1 = b.z1 - 0.9;
   const d = b.door, dx = d.wx - d.nx * 1.1, dz = d.wz - d.nz * 1.1;
-  const rnd = () => [x0 + Math.random() * (x1 - x0), z0 + Math.random() * (z1 - z0)];
+  const rnd = () => standSpot(b);
   const big = b.hospital ? 2.2 : 1, tC = Math.max(0, Math.min(b.occ | 0, 30 * big)), tZ = Math.max(0, Math.min(b.inf | 0, 24 * big));
   if (!sc.init) { sc.init = true; b.arrC = []; b.arrZ = []; for (let k = 0; k < tC; k++) { const p = rnd(); sc.civ.push(sceneActor(b, p[0], p[1], false)); } for (let k = 0; k < tZ; k++) { const p = rnd(); sc.zom.push(sceneActor(b, p[0], p[1], true)); } }
   // people turned inside: the one nearest an infected becomes one, where they stand
@@ -385,27 +385,25 @@ function stepScene(b, dt) {
     }
   }
 }
-function drawFurnitureIn(cut, vx0, vz0, vx1, vz1) {
-  for (const b of C.buildings) {
+function drawFurnitureIn(vx0, vz0, vx1, vz1) {
+  for (const b of W.openB || []) {
+    if (b.open < 0.3) continue;
     if (!b.draw || b.collapsed || !b.door || b.door.wx === undefined || b.channel) continue;
     if (b.x1 < vx0 || b.x0 > vx1 || b.z1 < vz0 || b.z0 > vz1) continue;
-    if (cut.r < 1e5) { const nx = Math.max(b.x0, Math.min(b.x1, cut.x)), nz = Math.max(b.z0, Math.min(b.z1, cut.z)); if ((nx - cut.x) ** 2 + (nz - cut.z) ** 2 > cut.r * cut.r) continue; }
-    drawInterior(b, cut);
+    drawInterior(b);
   }
 }
-function drawIndoor(cut, vx0, vz0, vx1, vz1, dt) {
+function drawIndoor(vx0, vz0, vx1, vz1, dt) {
   dt = W.paused ? 0 : Math.min(dt || 0.016, 0.1) * Math.max(1, W.speed || 1);
   const tFrames = (name, t, sp = 1) => { clipFrames(name, t * sp, tmp, 0); Af[0] = tmp[0]; Af[1] = tmp[1]; Af[2] = tmp[2]; Af[3] = 1; Bf.set(Af); };
-  for (const b of C.buildings) {
+  for (const b of W.openB || []) {
+    if (b.open < 0.3) continue;
     if (!b.draw || b.collapsed || (b.occ <= 0 && b.inf <= 0) || !b.door || b.door.wx === undefined) { if (b.sc && (b.occ <= 0 && b.inf <= 0)) b.sc = null; continue; }
     if (b.x1 < vx0 || b.x0 > vx1 || b.z1 < vz0 || b.z0 > vz1) continue;
-    const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
-    if (cut.r < 1e5 && (cx - cut.x) ** 2 + (cz - cut.z) ** 2 > (cut.r + 25) ** 2) continue;
     stepScene(b, dt);
     drawWorkProps(b, b.sc);
     for (const a of b.sc.civ.concat(b.sc.zom)) {
       if (LODB.n >= LODB.cap) return;
-      if (cut.r < 1e5 && (a.x - cut.x) ** 2 + (a.z - cut.z) ** 2 > cut.r * cut.r) continue;
       c0[0] = a.sh[0]; c0[1] = a.sh[1]; c0[2] = a.sh[2]; c0[3] = a.role > 0.5 ? 1 : 0;
       c1[0] = 0.2; c1[1] = 0.22; c1[2] = 0.3; c1[3] = 0;
       c2[0] = a.sk[0]; c2[1] = a.sk[1]; c2[2] = a.sk[2]; c2[3] = 0;

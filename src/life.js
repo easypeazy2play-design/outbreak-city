@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { CAR } from './cars.js';
 import { musicLoss } from './music.js';
 import { W } from './state.js';
-import { C, locName } from './city.js';
+import { C, locName, insideBuilding } from './city.js';
 import { A, ST, MD, RO, S } from './sim.js';
 import { RD } from './render.js';
 import { P, track, ident, slotOf, insideOf, household, contacts, where } from './persons.js';
@@ -61,11 +61,9 @@ export function pickAt(px, py) {
     test(A.x[i], 0.9, A.z[i], { i });
   }
   // people seen through the X-ray cut
-  const cut = W.cutCircle;
-  if (cut && cut.r > 0) for (const b of C.buildings) {
-    if (!b.sc) continue;
+  for (const b of W.openB || []) {
+    if (!b.sc || b.open < 0.5) continue;
     for (const a of b.sc.civ.concat(b.sc.zom)) {
-      if (cut.r < 1e5 && (a.x - cut.x) ** 2 + (a.z - cut.z) ** 2 > cut.r * cut.r) continue;
       test(a.x, 0.9, a.z, { b, a });
     }
   }
@@ -111,10 +109,11 @@ export function select(pid, role = 0) {
   return p;
 }
 export function deselect() {
+  W.followAt = null;
   L.sel = -1; L.follow = false; ring.visible = false; tag.style.display = 'none';
   document.body.classList.remove('dossier-open');
 }
-export function unfollow() { if (L.follow) { L.follow = false; renderDossier(true); } }
+export function unfollow() { W.followAt = null; if (L.follow) { L.follow = false; renderDossier(true); } }
 
 // ---------- where is this person right now ----------
 function locate(p) {
@@ -211,7 +210,7 @@ export function updateLife(rdt) {
     cam.tx = { x: loc.x, z: loc.z, h: Math.max(h, 18) };
     W.director = false;
   }
-  W.followCut = L.follow && loc && loc.inside ? { x: loc.x, z: loc.z } : null;
+  W.followAt = L.follow && loc ? { x: loc.x, z: loc.z, b: loc.inside ? loc.b || insideBuilding(loc.x, loc.z, 0) : null } : null;
   // ring + tag
   const x = loc ? loc.x : p.lx, z = loc ? loc.z : p.lz;
   if (x !== undefined) {

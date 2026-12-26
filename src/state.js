@@ -16,8 +16,8 @@ export const CFG = {
   gas: 0.35,          // chance a crash causes a gas leak
   airstrikes: true,
   bridges: true,
-  hordeMax: 6,        // most hordes at once (0 = none)
-  hordeSize: 150,     // most infected in one horde
+  hordeMax: 9,        // most hordes at once (0 = none)
+  hordeSize: 400,     // most infected in one horde
   wind: false,        // Santa Ana winds: fire spreads faster
   autoP0: true,
   seed: 7,
@@ -64,9 +64,18 @@ export const W = {
   ended: null,
   tool: null,
   director: false,
-  cap: 60,             // building height compression cap (render)
+  cap: 60,             // drawn building heights level off towards this (render)
+  capK: 0, capS: 60,   // heights below capK are drawn true; above it they ease towards cap over capS metres
+  tilt: 1,             // 0 = straight down, 1 = fully angled
+  cdx: 0, cdz: 1,      // which way the camera sits from the spot it looks at
   camH: 300,
 };
+
+// how tall something this high is drawn: real near the ground, squashed further up so towers never hide the streets
+export function roofY(h) { return h <= W.capK ? h : W.capK + (W.cap - W.capK) * (1 - Math.exp(-(h - W.capK) / W.capS)); }
+
+// walls on the camera's side of an opened building are kept low so you can see in over them
+export const nearWall = (nx, nz) => W.tilt > 0.35 && nx * W.cdx + nz * W.cdz > 0.12;
 
 export function addEvent(x, z, w) {
   W.events.push({ x, z, w, t: W.t });

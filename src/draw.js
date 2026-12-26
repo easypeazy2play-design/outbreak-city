@@ -1,34 +1,15 @@
 // Writes sim state into instanced meshes every frame: jointed people, vehicle models, glows, signals.
 import { C, LANES } from './city.js';
 import { drawWindows } from './windows.js';
-import { W, CFG } from './state.js';
+import { W, CFG, nearWall } from './state.js';
 import { RD } from './render.js';
+import { drawRopes } from './airlift.js';
 import { A, ST, RO, MD, V, VT, sigState } from './sim.js';
 import { drawPeople, debugClip } from './people.js';
 window.__clip = debugClip;
 import { BARS } from './barriers.js';
 import * as THREE from 'three';
 
-const PS = 1.45; // stylised scale so people read at street zoom (like the references)
-const B = new Float32Array(12);
-function setBase(x, y, z, yaw, lean, s) {
-  const c = Math.cos(yaw), sn = Math.sin(yaw), cl = Math.cos(lean), sl = Math.sin(lean);
-  B[0] = c * s; B[1] = 0; B[2] = -sn * s;
-  B[3] = sn * sl * s; B[4] = cl * s; B[5] = c * sl * s;
-  B[6] = sn * cl * s; B[7] = -sl * s; B[8] = c * cl * s;
-  B[9] = x; B[10] = y; B[11] = z;
-}
-// part = Base * T(p) * Rx(a)
-function part(arr, o, px, py, pz, a) {
-  const ca = Math.cos(a), sa = Math.sin(a);
-  arr[o] = B[0]; arr[o + 1] = B[1]; arr[o + 2] = B[2]; arr[o + 3] = 0;
-  arr[o + 4] = B[3] * ca + B[6] * sa; arr[o + 5] = B[4] * ca + B[7] * sa; arr[o + 6] = B[5] * ca + B[8] * sa; arr[o + 7] = 0;
-  arr[o + 8] = -B[3] * sa + B[6] * ca; arr[o + 9] = -B[4] * sa + B[7] * ca; arr[o + 10] = -B[5] * sa + B[8] * ca; arr[o + 11] = 0;
-  arr[o + 12] = B[0] * px + B[3] * py + B[6] * pz + B[9];
-  arr[o + 13] = B[1] * px + B[4] * py + B[7] * pz + B[10];
-  arr[o + 14] = B[2] * px + B[5] * py + B[8] * pz + B[11];
-  arr[o + 15] = 1;
-}
 function tr(arr, o, x, y, z, yaw) {
   const c = Math.cos(yaw), s = Math.sin(yaw);
   arr[o] = c; arr[o + 1] = 0; arr[o + 2] = -s; arr[o + 3] = 0; arr[o + 4] = 0; arr[o + 5] = 1; arr[o + 6] = 0; arr[o + 7] = 0;
@@ -50,6 +31,14 @@ function trT(arr, o, x, y, z, yaw, pitch, roll) {
 
 function hash(a) { a = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b); a ^= a >>> 13; a = Math.imul(a, 0xc2b2ae35); a ^= a >>> 16; return (a >>> 0) / 4294967296; }
 
+// a little plate that always faces the camera, slid sideways by off
+function bar(arr, k, x, y, z, off, w, h, fwd) {
+  const e = RD.camera.matrixWorld.elements, o = k * 16;
+  arr[o] = e[0] * w; arr[o + 1] = e[1] * w; arr[o + 2] = e[2] * w; arr[o + 3] = 0;
+  arr[o + 4] = e[4] * h; arr[o + 5] = e[5] * h; arr[o + 6] = e[6] * h; arr[o + 7] = 0;
+  arr[o + 8] = e[8]; arr[o + 9] = e[9]; arr[o + 10] = e[10]; arr[o + 11] = 0;
+  arr[o + 12] = x + e[0] * off + e[8] * fwd; arr[o + 13] = y + e[1] * off + e[9] * fwd; arr[o + 14] = z + e[2] * off + e[10] * fwd; arr[o + 15] = 1;
+}
 let BEAM = null, beamSeen = null, beamFrame = 0, beamLast = 0, beamDt = 0.016;
 export function draw(dt, vx0, vz0, vx1, vz1) {
   const dotMode = W.camH > 430;
@@ -80,20 +69,16 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
     if (showBars && s !== ST.CORPSE && (A.hp[i] < hpMax - 1 || (A.bite[i] > 0 && !A.hid[i])) && nb < 398) {
       const hp = Math.max(0, Math.min(1, A.hp[i] / hpMax));
       const bk = Math.min(1.5, Math.max(0.28, (W.camH || 60) / 70));
-      const by = 2.8, w = 1.4 * bk, h = 0.22 * bk, zz = z - 0.55 - 0.6 * bk;
-      const bo = nb * 16;
-      bars.fill(0, bo, bo + 16); bars[bo] = w; bars[bo + 5] = 1; bars[bo + 10] = h; bars[bo + 12] = x; bars[bo + 13] = by; bars[bo + 14] = zz; bars[bo + 15] = 1;
-      setC(barc, nb, 0.1, 0.1, 0.1); nb++;
-      const fo = nb * 16;
-      bars.fill(0, fo, fo + 16); bars[fo] = w * hp; bars[fo + 5] = 1; bars[fo + 10] = h * 0.7; bars[fo + 12] = x - (w * (1 - hp)) / 2; bars[fo + 13] = by + 0.01; bars[fo + 14] = zz; bars[fo + 15] = 1;
+      const w = 1.4 * bk, h = 0.2 * bk, by = 2.15 + 0.35 * bk;
       const zc = s === ST.ZOMBIE;
-      setC(barc, nb, zc ? 0.85 : 1 - hp * 0.6, zc ? 0.15 : 0.3 + hp * 0.6, zc ? 0.1 : 0.2); nb++;
+      bar(bars, nb, x, by, z, 0, w, h, 0); setC(barc, nb, 0.08, 0.07, 0.08); nb++;
+      bar(bars, nb, x, by, z, -(w * (1 - hp)) / 2, w * hp, h * 0.62, 0.03); setC(barc, nb, zc ? 0.85 : 1 - hp * 0.6, zc ? 0.15 : 0.3 + hp * 0.6, zc ? 0.1 : 0.2); nb++;
     }
   }
   drawPeople(dt, vx0, vz0, vx1, vz1, dotMode);
   drawBarriers(vx0, vz0, vx1, vz1, dotMode);
   drawDoors(vx0, vz0, vx1, vz1, dotMode, dt);
-  drawWindows(vx0, vz0, vx1, vz1, W.cutCircle);
+  drawWindows(vx0, vz0, vx1, vz1);
   RD.bars.count = showBars && !dotMode ? nb : 0;
   RD.bars.instanceMatrix.needsUpdate = true; RD.bars.instanceColor.needsUpdate = true;
 
@@ -101,18 +86,21 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
   for (const k in RD.vm) RD.vm[k].n = 0;
   const vl = RD.vl.instanceMatrix.array, cl = RD.vl.instanceColor.array;
   const dm = RD.doors.instanceMatrix.array, dcol = RD.doors.instanceColor.array;
-  let nl = 0, ndoor = 0, nrot = 0, nturret = 0;
+  let nl = 0, ndoor = 0, nrot = 0, nbig = 0, nturret = 0;
   const glow = RD.glow, cones = RD.cones;
   glow.begin(); cones.begin();
   const night = W.night;
   const flick = (id) => ((W.t * 5 + id * 0.37) | 0) % 2;
   for (const v of V) {
     if (v.state === 'gone') continue;
-    const air = v.state === 'air';
+    const air = v.state === 'air'; let vx = v.x, vz = v.z;
     const marg = air ? 40 : 10;
     if (!dotMode && (v.x < vx0 - marg || v.x > vx1 + marg || v.z < vz0 - marg || v.z > vz1 + marg)) continue;
     if (dotMode && (v.kind === 'barrier' || v.kind === 'civ' || v.kind === 'fw')) continue;
     const M = RD.vm[v.type]; if (!M || M.n >= M.cap) continue;
+    const Bn = v.burned && RD.burnt[v.type]; if (Bn && Bn.n < 220 && !v.flip) { tr(Bn.instanceMatrix.array, Bn.n * 16, v.x, v.y || 0, v.z, v.yaw); setC(Bn.instanceColor.array, Bn.n++, 1, 1, 1); if (v.burn > 0 && !dotMode) glow.add(v.x, 0.3, v.z, 16, 16, 0, 1, 0.5, 0.15, 0.3 + 0.2 * night); continue; }
+    if (v.from) { // pulling out of the station yard into the lane
+      const F = v.from; F.t += dt / 1.7; if (F.t >= 1) v.from = null; else { const e = F.t * F.t * (3 - 2 * F.t); vx = F.x + (v.x - F.x) * e; vz = F.z + (v.z - F.z) * e; } }
     const k = M.n++;
     const y0 = v.y || 0, yaw = v.yaw;
     const col = v.col || defaultCol(v.type);
@@ -134,8 +122,8 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
       trT(M.paint.instanceMatrix.array, k * 16, v.x, yb, v.z, yaw, pitch, roll);
       trT(M.detail.instanceMatrix.array, k * 16, v.x, yb, v.z, yaw, pitch, roll);
     } else {
-      tr(M.paint.instanceMatrix.array, k * 16, v.x, y0, v.z, yaw);
-      tr(M.detail.instanceMatrix.array, k * 16, v.x, y0, v.z, yaw);
+      tr(M.paint.instanceMatrix.array, k * 16, vx, y0, vz, yaw);
+      tr(M.detail.instanceMatrix.array, k * 16, vx, y0, vz, yaw);
     }
     setC(M.paint.instanceColor.array, k, col[0] * dark, col[1] * dark, col[2] * dark);
     const dd = v.burned ? 0.15 : v.wreck ? 0.6 : 1;
@@ -146,11 +134,12 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
       tr(RD.turret.instanceMatrix.array, nturret * 16, v.x + bx, (yb || y0) + 2.02, v.z + bz, ty);
       const dc = v.burned ? 0.15 : v.wreck ? 0.6 : 1; setC(RD.turret.instanceColor.array, nturret, dc, dc, dc); nturret++;
     }
-    if (v.type === 'heli' && nrot < 12) { tr(RD.rotor.instanceMatrix.array, nrot * 16, v.x, y0 + 1.35, v.z, v.ry); setC(RD.rotor.instanceColor.array, nrot, 0.15, 0.15, 0.15); nrot++; }
+    if (v.type === 'cheli' && nbig < 33) { const c = Math.cos(yaw), s = Math.sin(yaw); for (const [o, y, d] of [[-6, 5.95, 1], [5, 4.55, -1]]) { tr(RD.bigrotor.instanceMatrix.array, nbig * 16, v.x + s * o, y0 + y - 0.15, v.z + c * o, d * (v.ry || 0) * 0.7); setC(RD.bigrotor.instanceColor.array, nbig++, 1, 1, 1); } }
+    if (v.type === 'heli' && nrot < 30) { tr(RD.rotor.instanceMatrix.array, nrot * 16, v.x, y0 + 1.35, v.z, v.ry); setC(RD.rotor.instanceColor.array, nrot, 0.15, 0.15, 0.15); nrot++; }
     // open doors on abandoned cars and parked units
     const doorsOpen = (v.state === 'aband' && !v.closed && (v.kind === 'civ' || v.kind === 'unit')) || (v.kind === 'unit' && v.state === 'stop' && v.parked);
     v.doorA = Math.max(0, Math.min(1, (v.doorA || 0) + (doorsOpen ? dt * 1.8 : -dt * 2.5)));
-    if (v.doorA > 0.01 && ndoor < 598 && (v.type === 'sedan' || v.type === 'suv' || v.type === 'pickup' || v.type === 'police')) {
+    if (v.doorA > 0.01 && ndoor < 598 && HASDOOR.has(v.type)) {
       const c = Math.cos(yaw), s = Math.sin(yaw), hz = v.L * 0.18;
       const ease = v.doorA * v.doorA * (3 - 2 * v.doorA);
       for (const side of [-1, 1]) {
@@ -187,8 +176,12 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
   }
   for (const k in RD.vm) {
     const M = RD.vm[k];
+    const lod = M.lo && W.camH > 135 ? M.lo : M.hi; if (lod) { M.paint.geometry = lod[0]; M.detail.geometry = lod[1]; }
     for (const mm of [M.paint, M.detail]) { mm.count = M.n; mm.instanceMatrix.needsUpdate = true; mm.instanceColor.needsUpdate = true; mm.castShadow = W.vehShadows; }
   }
+  for (const k in RD.burnt) { const m = RD.burnt[k]; m.count = m.n; m.n = 0; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+  RD.bigrotor.count = nbig; RD.bigrotor.instanceMatrix.needsUpdate = true; RD.bigrotor.instanceColor.needsUpdate = true;
+  { let n = 0; const a = RD.ropes.instanceMatrix.array; for (const [x0, y0, z0, x1, y1, z1] of drawRopes()) { if (n >= 160) break; const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, o = n * 16, w = 0.055; a.fill(0, o, o + 16); a[o] = w; a[o + 4] = dx; a[o + 5] = dy; a[o + 6] = dz; a[o + 10] = w; a[o + 12] = x0; a[o + 13] = y0; a[o + 14] = z0; a[o + 15] = 1; setC(RD.ropes.instanceColor.array, n++, 0.12, 0.12, 0.11); } RD.ropes.count = n; RD.ropes.instanceMatrix.needsUpdate = true; RD.ropes.instanceColor.needsUpdate = true; }
   RD.rotor.count = nrot; RD.rotor.instanceMatrix.needsUpdate = true; RD.rotor.instanceColor.needsUpdate = true;
   RD.turret.count = nturret; RD.turret.instanceMatrix.needsUpdate = true; RD.turret.instanceColor.needsUpdate = true;
   RD.doors.count = ndoor; RD.doors.instanceMatrix.needsUpdate = true; RD.doors.instanceColor.needsUpdate = true;
@@ -248,11 +241,14 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
       if (st === 0) { r = 0.1; gg = 1; b = 0.35; } else if (st === 1) { r = 1; gg = 0.75; b = 0.1; } else if (st === 2) { r = 1; gg = 0.08; b = 0.05; }
       else if (((W.t * 2) | 0) % 2) { r = 0.6; gg = 0.45; b = 0.05; }
       cs[k * 3] = r; cs[k * 3 + 1] = gg; cs[k * 3 + 2] = b;
+      const m = RD.sig.mesh.instanceMatrix.array, o = k * 16 + 12;
+      m[o] = g.x + g.dx * 0.2; m[o + 1] = 5.35 + (st === 0 ? -0.42 : st === 2 ? 0.42 : 0); m[o + 2] = g.z + g.dz * 0.2;
     });
-    RD.sig.mesh.instanceColor.needsUpdate = true;
+    RD.sig.mesh.instanceColor.needsUpdate = true; RD.sig.mesh.instanceMatrix.needsUpdate = true;
   }
 }
 
+const HASDOOR = new Set(['sedan', 'taxi', 'hatch', 'suv', 'pickup', 'police']);
 const BAR = { police: [1.52, -0.2], swat: [2.62, -0.9], amb: [2.82, 1.05] };
 function lampPower(l) {
   const lot = C.lots[l.lot];
@@ -315,8 +311,8 @@ export function drawBarriers(vx0, vz0, vx1, vz1, dotMode) {
 
 // ---------------- building doors and barricades ----------------
 export function drawDoors(vx0, vz0, vx1, vz1, dotMode, dt = 0.016) {
-  const M = RD.bdoor, m = M.instanceMatrix.array, c = M.instanceColor.array;
-  let n = 0;
+  const M = RD.bdoor, m = M.instanceMatrix.array, c = M.instanceColor.array, S = RD.slab, K = RD.knob;
+  let n = 0, ns = 0;
   const put = (x, y, z, sx, sy, sz, yaw, pitch, r, g, b) => {
     if (n >= M.cap) return;
     _m.makeTranslation(x, y, z); _r.makeRotationAxis(_y, yaw); _m.multiply(_r);
@@ -324,11 +320,21 @@ export function drawDoors(vx0, vz0, vx1, vz1, dotMode, dt = 0.016) {
     _t.makeScale(sx, sy, sz); _m.multiply(_t);
     _m.toArray(m, n * 16); c[n * 3] = r; c[n * 3 + 1] = g; c[n * 3 + 2] = b; n++;
   };
-  if (!dotMode && W.camH < 260) for (const bd of C.buildings) {
+  // the door itself: a panelled slab with a handle
+  const slab = (x, y, z, yaw, pitch, sy, col) => {
+    if (ns >= S.cap) return;
+    _m.makeTranslation(x, y, z); _r.makeRotationAxis(_y, yaw); _m.multiply(_r);
+    if (pitch) { _r.makeRotationAxis(_x, pitch); _m.multiply(_r); }
+    if (sy !== 1) { _t.makeScale(1, sy, 1); _m.multiply(_t); }
+    _m.toArray(S.instanceMatrix.array, ns * 16); _m.toArray(K.instanceMatrix.array, ns * 16);
+    S.instanceColor.array.set(col, ns * 3); K.instanceColor.array.fill(sy < 0.5 ? 0 : 1, ns * 3, ns * 3 + 3); ns++;
+  };
+  if (!dotMode && W.camH < 300) for (const bd of C.buildings) {
     const d = bd.door; if (!d || d.wx === undefined || !bd.draw || bd.collapsed) continue;
     if (d.wx < vx0 - 5 || d.wx > vx1 + 5 || d.wz < vz0 - 5 || d.wz > vz1 + 5) continue;
     const yaw = Math.atan2(d.nx, d.nz); // local z = outward normal, x = along the wall
-    const glass = bd.style === 0;
+    const col = bd._dc || (bd._dc = bd.style === 0 ? [0.3, 0.38, 0.44] : DOORC[(hash(bd.id * 13 + 5) * DOORC.length) | 0]);
+    const low = bd.open > 0.4 && nearWall(d.nx, d.nz) ? 0.2 : 1, op = bd.open > 0.4;
     if (bd.dst === 0) {
       const sh = bd.bang > 0 ? Math.sin(W.t * 45) * 0.03 : 0;
       // swing open on its hinge when someone goes through
@@ -338,22 +344,22 @@ export function drawDoors(vx0, vz0, vx1, vz1, dotMode, dt = 0.016) {
       const hx = d.wx + tx * 0.75, hz = d.wz + tz * 0.75;  // hinge
       const ang = -bd.dopen * 1.45;                         // swings inward
       const ca = Math.cos(ang), sa = Math.sin(ang);
-      // centre of the slab rotated about the hinge
-      const ox = -tx * 0.75, oz = -tz * 0.75;
+      const ox = -tx * 0.75, oz = -tz * 0.75;               // centre of the slab rotated about the hinge
       const rx = ox * ca + oz * sa, rz = -ox * sa + oz * ca;
-      put(hx + rx + d.nx * 0.05 + d.nz * sh, 0, hz + rz + d.nz * 0.05 + d.nx * sh, 1.5, 2.3, 0.1, yaw + ang, 0, glass ? 0.2 : 0.38, glass ? 0.26 : 0.25, glass ? 0.3 : 0.16);
-      if (bd.dopen > 0.05) put(d.wx + d.nx * 0.02, 0, d.wz + d.nz * 0.02, 1.5 * Math.min(1, bd.dopen * 1.3), 2.3, 0.04, yaw, 0, 0.04, 0.04, 0.04); // dark opening behind it
-      else put(d.wx + d.nx * 0.09, 1.0, d.wz + d.nz * 0.09, 0.08, 0.08, 0.04, yaw, 0, 0.8, 0.75, 0.5); // handle
+      slab(hx + rx + d.nx * 0.05 + d.nz * sh, 0, hz + rz + d.nz * 0.05 + d.nx * sh, yaw + ang, 0, low, col);
+      if (bd.dopen > 0.05 && !op) put(d.wx + d.nx * 0.02, 0, d.wz + d.nz * 0.02, 1.5 * Math.min(1, bd.dopen * 1.3), 2.3, 0.04, yaw, 0, 0.04, 0.035, 0.03); // dark opening behind it
       // boards nailed across the inside of the door
-      const pl = bd.doorPl || 0;
-      for (let q = 0; q < pl; q++) put(d.wx - d.nx * 0.08, 0.45 + q * 0.62, d.wz - d.nz * 0.08, 1.75, 0.15, 0.05, yaw + (hash(bd.id * 7 + q) - 0.5) * 0.06, 0, 0.55, 0.42, 0.27);
+      const pl = low < 1 ? 0 : bd.doorPl || 0;
+      for (let q = 0; q < pl; q++) put(d.wx - d.nx * 0.12, 0.45 + q * 0.62, d.wz - d.nz * 0.12, 1.75, 0.15, 0.05, yaw + (hash(bd.id * 7 + q) - 0.5) * 0.06, 0, 0.62, 0.46, 0.28);
     } else {
       // smashed in: dark doorway, door slab flat on the floor inside, splinters
-      put(d.wx + d.nx * 0.02, 0, d.wz + d.nz * 0.02, 1.5, 2.3, 0.06, yaw, 0, 0.03, 0.03, 0.03);
-      put(d.wx - d.nx * 0.15, 0.05, d.wz - d.nz * 0.15, 1.4, 2.1, 0.08, yaw + 0.2, -Math.PI / 2, glass ? 0.2 : 0.38, glass ? 0.26 : 0.25, glass ? 0.3 : 0.16);
-      put(d.wx + d.nx * 0.6, 0.02, d.wz + d.nz * 0.6, 0.3, 0.04, 0.1, yaw + 0.7, 0, 0.45, 0.32, 0.2);
-      put(d.wx + d.nx * 0.9 + d.nz * 0.4, 0.02, d.wz + d.nz * 0.9 + d.nx * 0.4, 0.4, 0.04, 0.08, yaw - 0.5, 0, 0.45, 0.32, 0.2);
+      if (!op) put(d.wx + d.nx * 0.02, 0, d.wz + d.nz * 0.02, 1.5, 2.3, 0.06, yaw, 0, 0.03, 0.025, 0.02);
+      slab(d.wx - d.nx * 0.35, 0.08, d.wz - d.nz * 0.35, yaw + 0.2, -Math.PI / 2, 1, col);
+      put(d.wx + d.nx * 0.6, 0.02, d.wz + d.nz * 0.6, 0.3, 0.04, 0.1, yaw + 0.7, 0, 0.5, 0.35, 0.2);
+      put(d.wx + d.nx * 0.9 + d.nz * 0.4, 0.02, d.wz + d.nz * 0.9 + d.nx * 0.4, 0.4, 0.04, 0.08, yaw - 0.5, 0, 0.5, 0.35, 0.2);
     }
   }
   M.count = n; M.instanceMatrix.needsUpdate = true; M.instanceColor.needsUpdate = true;
+  for (const q of [S, K]) { q.count = ns; q.instanceMatrix.needsUpdate = true; q.instanceColor.needsUpdate = true; }
 }
+const DOORC = [[0.45, 0.27, 0.16], [0.62, 0.18, 0.15], [0.16, 0.34, 0.3], [0.2, 0.3, 0.46], [0.36, 0.22, 0.14], [0.78, 0.74, 0.66], [0.55, 0.38, 0.2]];

@@ -10,6 +10,9 @@ import { RD, fx_explosion, fx_tracer, refreshPower, fx_smoke } from './render.js
 import { sfx } from './audio.js';
 import { deliverPatients } from './hospital.js';
 import { pressAt } from './unrest.js';
+import { nearestStation, routeFrom, checkStations, liveStations, stations, resetStations } from './stations.js';
+import { airlift, resetAirlift } from './airlift.js';
+import { startAct } from './acts.js';
 import { updateBroadcast, resetBroadcast } from './broadcast.js';
 import { BARS, BTYPE, addBarrier, markDirty, resetBarriers, setYaw } from './barriers.js';
 
@@ -19,7 +22,34 @@ const CELL = 147, NC = 12;
 const cw = new Float32Array(NC * NC);
 const lastSay = new Map();
 
+const POLICE = new Set(['patrol', 'swat', 'heavy']);
+// nobody left in a station: it stops answering, and nothing more leaves from it
+function stationTick() {
+  for (const b of checkStations()) {
+    const S_ = b.station, left = liveStations().length;
+    radio('DISP', S_.hq ? 'Headquarters is not responding. Repeat, headquarters is not responding. All units, you are on your own channel.' : `${S_.name} has stopped answering. Last call said they were inside the building. No more units from ${S_.name}.`);
+    W.timeline.push({ clock: W.clock, text: `${S_.name} overrun${left ? `, ${left} left` : ''}` });
+    W.banner = { text: S_.hq ? 'POLICE HQ LOST' : 'STATION LOST', sub: `${S_.name}. ${left ? `${left} police ${left === 1 ? 'station' : 'stations'} still answering.` : 'No police are coming any more.'}`, t: 5 };
+    W.news = left ? `Police station overrun: ${S_.name} is no longer answering calls.` : 'No police stations are answering. Callers are told that no help is coming.';
+    addEvent(b.door.x, b.door.z, 8);
+  }
+}
+// the army arrives from the air: troops down ropes, Humvees under a cargo helicopter
+function flyIn(u, tx, tz, k, delay) {
+  const p = streetAt(tx, tz), H = p.e.axis === 'H', along = (k - 0.5) * 17, x = p.px + (H ? along : 0), z = p.pz + (H ? 0 : along), yaw = H ? Math.PI / 2 : 0;
+  setTimeoutSim(() => {
+    if (u.dead) return;
+    if (k === 1) airlift({ x, z, yaw, cargo: 'humvee', unit: u.id, landed: (v) => { setupHumvee(v); v.armored = true; v.crewRole = 1; u.veh.push(v); deploy(v, false); } });
+    else airlift({ x, z, yaw, n: 10, drop: (dx, dz, y) => {
+      const i = spawnResponder(dx, dz, RO.SOLDIER, u.id, { weap: 2 }); if (i < 0) return; u.members.push(i);
+      if (u.state === 'enroute') { u.state = 'deployed'; setAnchor(u, u.ax, u.az); radio('AIR', `Troops on the ground at ${locName(dx, dz)}.`, true); }
+      startAct(i, { clip: 'ropeSlide', dur: 1.5, from: [dx, dz, Math.max(2, y - 1.4)], to: [dx, dz, 0], h: yaw, onDone: () => { if (A.st[i] === ST.ALIVE) spreadTo(i, u); } });
+    } });
+  }, delay);
+}
+
 export function resetResponse() {
+  resetStations(); resetAirlift();
   resetBarriers(); resetBroadcast();
   UNITS.length = 0; uidN = 1; cw.fill(0); lastSay.clear();
   W.radio = []; W.banner = null; W.p0 = false; W.lethalAnnounced = false;
@@ -189,7 +219,10 @@ function startVehicleOnPath(v, from, path) {
 
 export function sendUnit(type, tx, tz, delay = 0, opts = {}) {
   const u = { id: uidN++, type, call: CALLS[type] ? CALLS[type]() : type, ax: tx, az: tz, members: [], veh: [], state: 'enroute', t: W.t, fixed: !!opts.fixed, lastContact: W.t, dead: false, name: opts.name || '', post: opts.post || null, form: null };
+  const air = (type === 'guard' || type === 'mech') && !opts.here && !opts.ghost, st = POLICE.has(type) && !opts.here ? nearestStation(tx, tz) : null;
+  if (POLICE.has(type) && !opts.here && !st) { radio('DISP', 'No units available. No police stations are answering.', true); u.dead = true; return u; }
   UNITS.push(u);
+  if (air) { const d = (delay + R(2, 6)) * CFG.resp; if (type === 'guard') flyIn(u, tx, tz, 0, d); flyIn(u, tx, tz, 1, d + (type === 'guard' ? R(3, 8) : 0)); return u; }
   const S0 = opts.nearEdge ? C.nodes.filter((n) => n.exit).reduce((b, n) => (!b || (n.x - tx) ** 2 + (n.z - tz) ** 2 < (b.x - tx) ** 2 + (b.z - tz) ** 2 ? n : b), null) : spawnNodeFor(type, tx, tz);
   const target = nearestNode(tx, tz);
   const vcount = type === 'heavy' ? 2 : type === 'swat' ? 1 : 1;
@@ -199,13 +232,15 @@ export function sendUnit(type, tx, tz, delay = 0, opts = {}) {
     for (let k = 0; k < vcount + (type === 'swat' || type === 'guard' ? 1 : 0); k++) {
       const vt = type === 'swat' && k === 1 ? 'police' : type === 'guard' && k === 1 ? 'humvee' : vtype;
       setTimeoutSim(() => {
-        const path = !opts.here && S0 && target >= 0 ? roadPath(S0.id, target) : null;
+        const route = st && !st.station.lost && target >= 0 ? routeFrom(st, target) : null, path = route ? route.path : !opts.here && !st && S0 && target >= 0 ? roadPath(S0.id, target) : null;
+        if (st && !route) return;
         const v = makeVehicle(vt, 'unit', S0 ? S0.x : tx, S0 ? S0.z : tz, 0);
         v.unit = u.id; v.siren = vt !== 'humvee'; v.armored = vt === 'swat' || vt === 'humvee';
         if (vt === 'humvee') setupHumvee(v);
         v.crewRole = k; if (opts.ghost) v.ghostT = 1e6;
         u.veh.push(v);
-        if (path && path.length) startVehicleOnPath(v, S0, path);
+        if (route) { v.path = route.path; v.pi = 0; v.lane = 1; placeOnEdge(v, route.e, route.dir, route.s); v.from = { x: st.door.x + st.door.nx * 2.5, z: st.door.z + st.door.nz * 2.5, t: 0 }; sfx('carDoor', st.door.x, st.door.z, 0.7); }
+        else if (path && path.length) startVehicleOnPath(v, S0, path);
         else { v.x = tx + R(-10, 10); v.z = tz + R(-10, 10); v.state = 'stop'; deploy(v, false); return; }
         v.onArrive = (vv, stuck) => deploy(vv, stuck);
       }, k * 2.5);
@@ -477,7 +512,7 @@ export function updateResponse(dt) {
   for (let k = timers.length - 1; k >= 0; k--) { timers[k].t -= dt; if (timers[k].t <= 0) { const f = timers[k].fn; timers.splice(k, 1); f(); } }
   if (W.banner) { W.banner.t -= dt / Math.max(1, W.speed); if (W.banner.t <= 0) W.banner = null; }
   // auto patient zero
-  if (!W.p0 && CFG.autoP0 && W.t > 18) patientZero();
+  if (!W.p0 && CFG.autoP0 && W.t > 2) patientZero();
   // checkpoint screening (continuous)
   if (W.phase === 4) {
     for (const br of C.bridges) {
@@ -543,7 +578,7 @@ export function updateResponse(dt) {
     const Zc = held ? (W.q.zOut || 0) * 3 : Z;
     if ((inP > 330 && (Zc > S.westLiving + S.indoor * 0.05 || Zc > 1000)) || Zc > 2000) setPhase(5, held ? 'infected spreading outside the wall' : 'containment failing');
   }
-  updateBroadcast(step);
+  updateBroadcast(step); stationTick();
   // dispatch
   dispatchTick();
   if (W.t > (W.nextFire || 0)) { W.nextFire = W.t + 6; fireTick(); }
@@ -1054,6 +1089,11 @@ function tankFire(v, dt) {
 
 function patientZero() {
   W.p0 = true;
+  const plan = W.p0plan;
+  if (plan && plan.b && !plan.b.collapsed) { // the person we met at the start
+    const b = plan.b; b.pend.push(plan.left); plan.end = W.t + plan.left; W.p0pos = { x: b.door.x, z: b.door.z };
+    W.timeline.push({ clock: W.clock, text: `${plan.me.name}, ${plan.me.age}, falls ill near ${locName(b.door.x, b.door.z)}` }); addEvent(b.door.x, b.door.z, 5); return;
+  }
   if (Math.random() < 0.6) {
     // index case at home: an apartment block downtown goes dark first
     const cands = C.buildings.filter((b) => b.draw && !b.channel && !b.shelter && b.occ >= 25 && b.occ <= 90 && b.door.x > RP(2) && b.door.x < RP(9) && b.door.z > RP(2) && b.door.z < RP(9));

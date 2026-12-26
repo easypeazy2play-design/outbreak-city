@@ -10,14 +10,15 @@ import { updateFatigue } from './fatigue.js';
 import { pumpAI } from './ai.js';
 import { updateAICmd, resetAICmd } from './ai_cmd.js';
 import { initAIUI } from './ai_ui.js';
-import { resetWeather, updateWeather, initWeatherFx, drawWeatherFx, weatherLight, weatherLabel } from './weather.js';
+import { resetWeather, updateWeather, initWeatherFx, drawWeatherFx, weatherLight, weatherLabel, calmNews } from './weather.js';
 import { initWindows, updateWindows, winsOf, hitWindow } from './windows.js';
 import { furnGeo } from './furniture.js';
 import * as THREE from 'three';
 import { buildCity, C, MAP, RP, locName } from './city.js';
-import { W, CFG, PHASES } from './state.js';
+import { W, CFG, PHASES, roofY } from './state.js';
 import { clamp, fmtClock, R } from './util.js';
-import { initRender, buildStatic, buildDynamic, setCamera, updateLighting, updateFlashes, RD, U } from './render.js';
+import { initRender, buildStatic, buildDynamic, updateLighting, updateFlashes, updateScenery, updateSigns, renderPost, RD, U } from './render.js';
+import { view, initCam, placeCamera, footprint, updateOpen, resetOpen } from './view.js';
 import { wreck as wreckV, kill, startEnter, knockDown, spawnResponder, spawnZombie, spawnCiv, resetSim, updateAgents, updateVehicles, updateWorldTick, updateBuildingsTick, updateFireFx, updateBarriers, A, ST, RO, S, V, MAXA, MAXV, explode } from './sim.js';
 import { resetResponse, resetTimers, updateResponse, sendUnit, airstrike, infectAt, hordeAt, gasAt, skipTo, UNITS, barrierLineAt } from './response.js';
 import { draw } from './draw.js';
@@ -25,6 +26,10 @@ import { initAudio, setListener, updateAudio, toggleMute, setVolume, audioState,
 import { updateMusic, setMusicOn, setMusicVolume, musicState, MUSIC_CREDITS } from './music.js';
 CFG.music = musicState().on; CFG.musicVol = musicState().vol;
 import { BARS, addBarrier } from './barriers.js';
+import { castPatientZero, showOpening, closeOpening, updateP0Chip } from './opening.js';
+import { updateDecay, resetDecay, pokeDecay, D as DECAY, decayAt } from './decay.js';
+import { resetStages } from './scenery.js';
+import { stations, liveStations } from './stations.js';
 import { updateHordes, resetHordes, addLure } from './hordes.js';
 import { updateStrongholds, resetStrongholds, rescueAt } from './strongholds.js';
 import { updateQuarantine, resetQuarantine } from './quarantine.js';
@@ -35,7 +40,8 @@ import { P as Pmap } from './persons.js';
 const $ = (id) => document.getElementById(id);
 const canvas = $('c');
 initRender(canvas);
-const cam = { x: RP(5) + 40, z: RP(5) + 60, h: 330, tx: null };
+const cam = { x: RP(5) + 40, z: RP(5) + 60, h: 190, tx: null };
+initCam(cam);
 const keys = {};
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
 
@@ -44,13 +50,14 @@ function freshWorld() {
   Object.assign(W, {
     t: 0, clock: 13.25 * 3600, phase: 0, phaseT: [null, null, null, null, null, null], phaseSimT: [0, 0, 0, 0, 0, 0],
     outbreakT: -1, lethal: false, headDoc: false, witnessed: false, calls: 0, events: [], noises: [], history: [], timeline: [],
-    ended: null, lastCrash: null, fwCrashT: 0, standDown: false, tool: null, news: 'San Aurelio: sunny, 24°C. Downtown traffic moving normally.', lastMsg: '', firstCall: null, endShown: false,
+    ended: null, lastCrash: null, fwCrashT: 0, standDown: false, tool: null, news: '', lastMsg: '', firstCall: null, endShown: false,
   });
   for (const k in W.stats) W.stats[k] = 0;
   if (CFG.tod === 'night') W.clock = 22 * 3600;
   // same city seed = same city and the same people out on the street; the dice seed decides everything after
   if (!W.dice) W.dice = freshDice();
   seedRandom(CFG.seed * 104729 + 7);
+  resetOpen();
   buildCity();
   buildStatic();
   buildDynamic(MAXA, MAXV);
@@ -60,13 +67,19 @@ function freshWorld() {
   resetQuarantine();
   seedRandom(CFG.seed * 104729 + 7); // the people of the city: same seed, same people, same places
   resetSim();
-  resetHordes();
+  resetHordes(); resetDecay(); resetStages();
   resetStrongholds(); resetHospital(); resetWeather(); resetUnrest(); resetHumvees(); resetCars(); resetActs(); resetAICmd();
   resetBrains();
   W.featured = []; LIFE.feat = [];
   seedRandom(W.dice);
   { const sv = document.getElementById('seedV'), dv = document.getElementById('diceV'); if (sv) sv.textContent = CFG.seed; if (dv) dv.textContent = W.dice.toString(16).toUpperCase().padStart(8, '0'); }
-  W.timeline.push({ clock: W.clock, text: 'Simulation start — normal city' });
+  W.timeline.push({ clock: W.clock, text: 'An ordinary day in San Aurelio' });
+  W.news = calmNews();
+  if (castPatientZero()) { const b = W.p0plan.b; W.focusB = b; cam.x = (b.x0 + b.x1) / 2 - 9; cam.z = (b.z0 + b.z1) / 2; cam.h = clamp(Math.max(b.x1 - b.x0, b.z1 - b.z0) * 1.9, 46, 80); cam.tx = null; cam.yawTo = null; cam.flatTo = 0; W.paused = false; }
+  showOpening();
+}
+function begin() {
+  if (!W.hold) return; closeOpening(); startAudio(); W.p0T = W.t; const b = W.focusB; if (b) cam.tx = { x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2, h: 92 };
 }
 initWeatherFx();
 freshWorld();
@@ -74,7 +87,8 @@ initLife(canvas, cam);
 
 // ---------------- sound ----------------
 function startAudio() { initAudio().then(() => updSnd()); }
-$('startBtn').onclick = () => { $('start').style.display = 'none'; startAudio(); };
+$('start').onclick = () => begin(); $('startBtn').onclick = (e) => { e.stopPropagation(); begin(); };
+$('p0chip').onclick = () => { if (W.p0plan) selectPerson(W.p0plan.pid, 0); };
 window.addEventListener('pointerdown', () => { if (!audioState().ready) startAudio(); }, { once: true });
 function updSnd() { const s = audioState(); $('sndBtn').textContent = s.muted || !s.ready ? '🔇 Sound' : '🔊 Sound'; $('sndBtn').classList.toggle('on', s.ready && !s.muted); }
 function updMus() { const m = musicState(); $('musBtn').textContent = m.on ? '🎵 Music' : '🎵 Off'; $('musBtn').classList.toggle('on', m.on); }
@@ -122,38 +136,52 @@ function screenToWorld(px, py) {
   ray.setFromCamera(ndc, RD.camera);
   return ray.ray.intersectPlane(ground, hit) ? { x: hit.x, z: hit.z } : null;
 }
-let drag = null;
+const place = () => placeCamera(cam, canvas.clientWidth, canvas.clientHeight);
+const zoomBy = (f, px, py) => { // keep whatever is under the pointer under the pointer
+  const a = screenToWorld(px, py); cam.h = clamp(cam.h * f, 14, 2300); place();
+  const b = screenToWorld(px, py); if (a && b) { cam.x += a.x - b.x; cam.z += a.z - b.z; }
+  cam.tx = null;
+};
+const turn = (a, p = 0) => { cam.yawTo = null; cam.yaw += a; cam.pitch = clamp(cam.pitch + p, 0.72, 1.35); };
+let drag = null, pinch = null; const touches = new Map();
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointerdown', (e) => {
+  touches.set(e.pointerId, e);
+  if (e.pointerType === 'touch' && touches.size === 2) { const [a, b] = [...touches.values()]; pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), a: Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX) }; drag = null; return; }
   if (W.tool && e.button === 0) { const p = screenToWorld(e.clientX, e.clientY); if (p) useTool(W.tool, p.x, p.z); return; }
-  drag = { x: e.clientX, y: e.clientY, cx: cam.x, cz: cam.z, moved: false };
+  drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, g: screenToWorld(e.clientX, e.clientY), turn: e.button === 2 || e.button === 1 || e.shiftKey, moved: false };
   canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener('pointermove', (e) => {
+  if (touches.has(e.pointerId)) touches.set(e.pointerId, e);
+  if (pinch && touches.size === 2) { // two fingers: zoom and turn
+    const [a, b] = [...touches.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), an = Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX);
+    zoomBy(pinch.d / Math.max(20, d), (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+    let q = an - pinch.a; q = Math.atan2(Math.sin(q), Math.cos(q)); turn(q); pinch = { d: Math.max(20, d), a: an }; return;
+  }
   if (!drag) return;
-  const r = canvas.getBoundingClientRect();
-  const worldPerPx = (2 * cam.h * Math.tan((RD.camera.fov * Math.PI) / 360)) / r.height;
-  cam.x = drag.cx - (e.clientX - drag.x) * worldPerPx;
-  cam.z = drag.cz - (e.clientY - drag.y) * worldPerPx;
-  if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 4) { drag.moved = true; W.director = false; updDirBtn(); unfollow(); }
-  cam.tx = null;
+  if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 4) { if (!drag.moved && !drag.turn) { W.director = false; updDirBtn(); unfollow(); } drag.moved = true; }
+  if (!drag.moved) return;
+  if (drag.turn) turn(-(e.clientX - drag.lx) * 0.006, (e.clientY - drag.ly) * 0.004);
+  else {
+    place(); const p = screenToWorld(e.clientX, e.clientY);
+    if (p && drag.g) { cam.x += drag.g.x - p.x; cam.z += drag.g.z - p.z; place(); }
+    cam.tx = null;
+  }
+  drag.lx = e.clientX; drag.ly = e.clientY;
 });
-canvas.addEventListener('pointerup', (e) => {
+const lift = (e) => {
+  touches.delete(e.pointerId);
+  if (pinch) { if (touches.size < 2) pinch = null; drag = null; return; }
   // a click (not a drag) on a person selects them
-  if (drag && !drag.moved && e.button === 0 && !W.tool) clickSelect(e.clientX, e.clientY);
+  if (e.type === 'pointerup' && drag && !drag.moved && e.button === 0 && !W.tool) clickSelect(e.clientX, e.clientY);
   drag = null;
-});
-canvas.addEventListener('wheel', (e) => {
-  e.preventDefault();
-  const before = screenToWorld(e.clientX, e.clientY);
-  const f = Math.exp(e.deltaY * 0.0012);
-  cam.h = clamp(cam.h * f, 14, 2300);
-  setCamera(cam.x, cam.z, cam.h, canvas.clientWidth, canvas.clientHeight);
-  const after = screenToWorld(e.clientX, e.clientY);
-  if (before && after) { cam.x += before.x - after.x; cam.z += before.z - after.z; }
-  cam.tx = null;
-}, { passive: false });
+};
+canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(Math.exp(clamp(e.deltaY, -240, 240) * 0.0012), e.clientX, e.clientY); }, { passive: false });
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (W.hold) { if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !['Shift', 'Tab', 'Control', 'Alt', 'Meta'].includes(e.key) && $('setPanel').style.display !== 'block') { begin(); e.preventDefault(); } return; }
   keys[e.key.toLowerCase()] = true;
   if (e.key === ' ') { W.paused = !W.paused; updSpeed(); e.preventDefault(); }
   if (e.key === '1') setSpeed(1); if (e.key === '2') setSpeed(2); if (e.key === '3') setSpeed(4); if (e.key === '4') setSpeed(8);
@@ -161,12 +189,16 @@ window.addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 'f') { W.director = !W.director; updDirBtn(); }
   if (e.key.toLowerCase() === 'o') overview();
   if (e.key.toLowerCase() === 'x') cycleXray();
+  if (e.key.toLowerCase() === 'i') toggleUI('info'); if (e.key.toLowerCase() === 'h') document.body.classList.toggle('clean');
+  if (e.key.toLowerCase() === 'z') turnTo(1); if (e.key.toLowerCase() === 'c') turnTo(-1);
+  if (e.key.toLowerCase() === 'v') cam.flatTo = cam.flatTo ? 0 : 1;
   if (e.key === '[') featuredStep(-1); if (e.key === ']') featuredStep(1);
 });
 window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
 
+function turnTo(s) { cam.yawTo = (cam.yawTo ?? cam.yaw) + s * Math.PI / 4; }
 function overview() {
-  if (cam.h > 900) { cam.tx = { x: cam.x, z: cam.z, h: 300 }; }
+  if (cam.h > 900) { cam.tx = { x: cam.x, z: cam.z, h: 190 }; }
   else cam.tx = { x: MAP / 2, z: MAP / 2, h: 2050 };
 }
 
@@ -218,6 +250,11 @@ document.querySelectorAll('.spd').forEach((b) => (b.onclick = () => setSpeed(+b.
 function updDirBtn() { $('dirBtn').classList.toggle('on', W.director); }
 $('dirBtn').onclick = () => { W.director = !W.director; updDirBtn(); };
 $('globe').onclick = overview;
+// numbers and extra buttons: hidden until asked for, and the choice is remembered
+const ui = (() => { try { return JSON.parse(localStorage.getItem('sa-ui') || '{}'); } catch { return {}; } })();
+function applyUI() { for (const k of ['info', 'more']) document.body.classList.toggle(k, !!ui[k]); $('infoBtn').classList.toggle('on', !!ui.info); $('moreBtn').classList.toggle('on', !!ui.more); $('moreBtn').textContent = ui.more ? 'Less' : 'More'; }
+function toggleUI(k) { ui[k] = !ui[k]; try { localStorage.setItem('sa-ui', JSON.stringify(ui)); } catch { /* private window */ } applyUI(); }
+$('infoBtn').onclick = () => toggleUI('info'); $('moreBtn').onclick = () => toggleUI('more'); applyUI();
 
 const spawnMenu = $('spawnMenu');
 for (const [k, v] of Object.entries(TOOLS)) {
@@ -270,8 +307,8 @@ const SETTINGS = [
   ['weather', 'Weather', 'select', ['random', 'clear', 'rain', 'fog', 'heat']],
   ['darkness', 'Night darkness', 'select', ['real', 'dim', 'bright']],
   ['gas', 'Crash → gas leak chance', 'range', 0, 1, 0.05],
-  ['hordeMax', 'Most hordes at once (0 = none)', 'range', 0, 12, 1],
-  ['hordeSize', 'Biggest a horde can get', 'range', 30, 500, 10],
+  ['hordeMax', 'Most hordes at once (0 = none)', 'range', 0, 14, 1],
+  ['hordeSize', 'Biggest a horde can get', 'range', 30, 800, 10],
   ['wind', 'Santa Ana winds (fire spreads)', 'check'],
   ['airstrikes', 'Military may order airstrikes', 'check'],
   ['crowdFire', 'Soldiers may fire into crowds', 'check'],
@@ -321,7 +358,9 @@ function updateHud(dt) {
   const ph = PHASES[W.phase];
   $('phaseT').textContent = W.ended ? W.ended.title : W.phase === 0 ? (W.outbreakT >= 0 || W.p0 ? 'OUTBREAK IN PROGRESS — UNREPORTED' : 'NORMAL DAY') : ph.name;
   $('phaseT').style.color = W.ended ? (W.standDown ? '#5ce08a' : '#ff3b3b') : W.phase === 0 ? (W.p0 ? '#ff5a5a' : '#9fb3c8') : ph.col;
-  $('lastMsg').textContent = W.lastMsg || '';
+  if (W.lastMsg !== W._msg) { W._msg = W.lastMsg; W._msgT = performance.now(); $('lastMsg').textContent = W.lastMsg || ''; }
+  $('lastMsg').style.opacity = performance.now() - (W._msgT || 0) < 9000 ? 1 : 0;
+  updateP0Chip();
   // radio
   if (W.radio.length !== lastRadio) {
     lastRadio = W.radio.length;
@@ -341,13 +380,15 @@ function updateHud(dt) {
   hudT += dt;
   if (hudT > 0.3) {
     hudT = 0;
-    const living = S.street + S.indoor + S.responders;
+    const living = S.street + S.indoor + S.responders, zn = S.zombies + S.indoorZ;
+    $('mini').innerHTML = `<b>${fmt(living)}</b> living` + (zn || W.phase ? ` · <b class="z">${fmt(zn)}</b> infected` : '');
     const rows = [
       ['Living (streets + indoors)', fmt(living)], ['On the streets', fmt(S.street)], ['Sheltering indoors', fmt(S.indoor)],
       ['Infected', fmt(S.zombies + S.indoorZ), 'red'], ['Bitten (incubating)', fmt(S.bitten), 'org'], ['Dead', fmt(W.stats.killed), 'gry'],
       ['Responders on foot', fmt(S.responders), 'blu'], ['Escaped the city', fmt(W.stats.escaped)], ['Evacuated by bus', fmt(W.stats.evacuated - (W.stats.airlifted || 0))], ['Airlifted from rooftops', fmt(W.stats.airlifted || 0)], ['Strongholds', (() => { const L = W.strong || []; const h = L.filter((s) => !s.fallen && !s.done).length, f = L.filter((s) => s.fallen).length; return L.length ? `${h} holding · ${f} fallen` : '—'; })(), 'grn'],
       ['In stadium shelter', fmt(S.sheltered)], ['Detained at checkpoints', fmt(W.stats.detained)], ['Checkpoint breaks / shot', `${W.stats.breaks || 0} / ${fmt(W.stats.crowdShot || 0)}`, 'org'], ['Raids on shelters', fmt(W.stats.raids || 0)], ['Killed by responders', fmt(W.stats.collateral), 'org'],
       ['Officers down / bitten', `${W.stats.copsDown} / ${W.stats.copsBitten}`], ['Headshots', fmt(W.stats.headshots)], ['Crashes', fmt(W.stats.crashes)],
+      ['Police stations still answering', `${liveStations().length} / ${stations().length}`, 'blu'],
       ['Explosions', fmt(W.stats.explosions)], ['Buildings lost', fmt(W.stats.buildingsLost)], ['Bridges down', fmt(W.stats.bridgesDown)],
     ];
     $('fps').textContent = `${Math.round(fpsEma)} FPS · ${['low', 'med', 'high'][W.quality]}`;
@@ -421,7 +462,7 @@ function applyQuality() {
   const size = q === 0 ? 1024 : 2048;
   if (RD.sun.shadow.mapSize.x !== size) { RD.sun.shadow.mapSize.set(size, size); if (RD.sun.shadow.map) { RD.sun.shadow.map.dispose(); RD.sun.shadow.map = null; } }
 }
-function pixelRatio() { return W.quality === 2 ? Math.min(window.devicePixelRatio || 1, 1.25) : W.quality === 1 ? 1 : 0.8; }
+function pixelRatio() { return W.quality === 2 ? Math.min(window.devicePixelRatio || 1, 1.5) : W.quality === 1 ? 1 : 0.8; }
 function sizeIfNeeded(w, h) {
   const pr = pixelRatio();
   if (w !== lastW || h !== lastH || pr !== lastPR) { RD.renderer.setPixelRatio(pr); RD.renderer.setSize(w, h, false); lastW = w; lastH = h; lastPR = pr; }
@@ -435,23 +476,17 @@ function autoQuality(rdt) {
 }
 
 // ---------------- X-ray ----------------
-const XR = ['auto', 'all', 'off'], XRL = { auto: 'X-ray: cursor', all: 'X-ray: all', off: 'X-ray: off' };
+const XR = ['auto', 'all', 'off'], XRL = { auto: 'See inside: point', all: 'See inside: all', off: 'See inside: off' };
 W.xray = 'auto';
 const mouse = { x: -1, y: -1, in: false };
 canvas.addEventListener('pointermove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.in = true; });
 canvas.addEventListener('pointerleave', () => { mouse.in = false; });
 function cycleXray() { W.xray = XR[(XR.indexOf(W.xray) + 1) % XR.length]; $('xrayBtn').textContent = XRL[W.xray]; $('xrayBtn').classList.toggle('on', W.xray !== 'off'); }
 $('xrayBtn').onclick = cycleXray;
-function updateCut() {
-  let r = 0, x = 0, z = 0;
-  if (W.followCut && cam.h < 400) { x = W.followCut.x; z = W.followCut.z; r = clamp(cam.h * 0.3, 16, 60); }
-  else if (W.xray === 'all' && cam.h < 1200) { r = 1e6; }
-  else if (W.xray === 'auto' && mouse.in && !drag && cam.h < 340) {
-    const p = screenToWorld(mouse.x, mouse.y);
-    if (p) { x = p.x; z = p.z; r = clamp(cam.h * 0.3, 22, 80); }
-  }
-  U.uCut.value.set(x, z, r);
-  RD.cutCircle = { x, z, r }; W.cutCircle = RD.cutCircle;
+function updateCut(dt) {
+  let r = null;
+  if (mouse.in && !(drag && drag.moved)) { const q = canvas.getBoundingClientRect(); ndc.set(((mouse.x - q.left) / q.width) * 2 - 1, -((mouse.y - q.top) / q.height) * 2 + 1); ray.setFromCamera(ndc, RD.camera); r = ray.ray; }
+  updateOpen(dt, { ray: r, follow: W.followAt, h: cam.h });
 }
 // labels over buildings with infected inside
 const labels = [];
@@ -467,7 +502,7 @@ function updateLabels(vx0, vz0, vx1, vz1) {
   let k = 0;
   for (const b of list) {
     if (k >= labels.length) break;
-    const hy = b.shelter ? 20 : W.cap * (1 - Math.exp(-b.h / W.cap));
+    const hy = b.shelter ? 20 : roofY(b.h) * (1 - (b.open || 0));
     pv.set((b.x0 + b.x1) / 2, hy + 1, (b.z0 + b.z1) / 2).project(RD.camera);
     const d = labels[k++];
     d.style.display = 'block';
@@ -488,7 +523,7 @@ function updateStrongLabels(vx0, vz0, vx1, vz1) {
     const b = s.b;
     if (b.x1 < vx0 || b.x0 > vx1 || b.z1 < vz0 || b.z0 > vz1) continue;
     if ((s.fallen || s.done) && W.t - (s.endT ?? (s.endT = W.t)) > 40) continue;
-    const hy = W.cap * (1 - Math.exp(-b.h / W.cap));
+    const hy = roofY(b.h) * (1 - (b.open || 0));
     pv.set((b.x0 + b.x1) / 2, hy + 2, (b.z0 + b.z1) / 2).project(RD.camera);
     const d = slabs[k++];
     d.style.display = 'block';
@@ -531,6 +566,10 @@ function updateHordeLabels(vx0, vz0, vx1, vz1) {
 // ---------------- loop ----------------
 let last = performance.now(), dirT = 0;
 let errShown = 0;
+function simStep(dt) {
+  W.t += dt; W.clock += dt * W.clockRate;
+  updateAgents(dt); updateVehicles(dt); updateWorldTick(dt); updateBarriers(dt); updateBuildingsTick(dt); updateHordes(dt); updateStrongholds(dt); updateQuarantine(dt); updateWindows(dt); updateHospital(dt); updateWeather(dt); updateUnrest(dt); updateHumvees(dt); updateFatigue(dt); updateCars(dt); updateActs(dt); updateBrains(dt, W.camView, LIFE.sel, W.featured); updateResponse(dt); updateDecay(dt); updateAICmd(dt); pumpAI();
+}
 function frame(now) {
   requestAnimationFrame(frame);
   try { frameBody(now); } catch (e) {
@@ -545,10 +584,13 @@ function frameBody(now) {
   const rdt = Math.min(0.1, (now - last) / 1000); last = now;
   // keyboard pan
   const pan = cam.h * 1.1 * rdt;
-  if (keys.w || keys.a || keys.s || keys.d || keys.arrowup || keys.arrowdown || keys.arrowleft || keys.arrowright) unfollow();
-  if (keys.w || keys.arrowup) { cam.z -= pan; cam.tx = null; } if (keys.s || keys.arrowdown) { cam.z += pan; cam.tx = null; }
-  if (keys.a || keys.arrowleft) { cam.x -= pan; cam.tx = null; } if (keys.d || keys.arrowright) { cam.x += pan; cam.tx = null; }
+  {
+    const fx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0), fy = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0);
+    if (fx || fy) { const y = cam.vyaw || 0, c = Math.cos(y), n = Math.sin(y); unfollow(); cam.x += (fx * c + fy * n) * pan; cam.z += (fy * c - fx * n) * pan; cam.tx = null; }
+  }
   if (keys.q || keys['-']) cam.h = clamp(cam.h * (1 + rdt * 1.5), 14, 2300); if (keys.e || keys['=']) cam.h = clamp(cam.h * (1 - rdt * 1.5), 14, 2300);
+  if (cam.yawTo !== null) { const d = cam.yawTo - cam.yaw; if (Math.abs(d) < 0.004) { cam.yaw = cam.yawTo; cam.yawTo = null; } else cam.yaw += d * Math.min(1, rdt * 7); }
+  cam.flat += clamp(cam.flatTo - cam.flat, -rdt * 2.2, rdt * 2.2);
   // following someone overrides the director
   updateLife(rdt);
   updateFeatured(false);
@@ -559,9 +601,11 @@ function frameBody(now) {
       dirT = 6;
       let best = null, bs = 0;
       for (const e of W.events) { const s = e.w / (1 + (W.t - e.t) * 0.3); if (s > bs) { bs = s; best = e; } }
-      if (best) cam.tx = { x: best.x, z: best.z, h: clamp(best.w > 6 ? 170 : 110, 60, 400) };
+      if (best) cam.tx = { x: best.x, z: best.z, h: best.w > 6 ? 130 : 85 };
     }
   }
+  if (W.hold) cam.yaw += rdt * 0.02;
+  if (W.focusB && !W.hold && (W.t - (W.p0T || 0) > 75 || Math.hypot((W.focusB.x0 + W.focusB.x1) / 2 - cam.x, (W.focusB.z0 + W.focusB.z1) / 2 - cam.z) > 90)) W.focusB = null;
   if (cam.tx) {
     const k = Math.min(1, rdt * 1.6);
     cam.x += (cam.tx.x - cam.x) * k; cam.z += (cam.tx.z - cam.z) * k; cam.h += (cam.tx.h - cam.h) * k;
@@ -570,40 +614,39 @@ function frameBody(now) {
   cam.x = clamp(cam.x, -100, MAP + 100); cam.z = clamp(cam.z, -100, MAP + 100);
   // simulate
   const t0 = performance.now();
-  if (!W.paused) {
+  if (!W.paused && !W.hold) {
     const simDt = rdt * W.speed;
     const maxStep = W.speed >= 4 ? 0.08 : 0.05;
     const steps = Math.max(1, Math.ceil(simDt / maxStep)), dt = simDt / steps;
     for (let s = 0; s < steps; s++) {
-      W.t += dt; W.clock += dt * W.clockRate;
-      updateAgents(dt); updateVehicles(dt); updateWorldTick(dt); updateBarriers(dt); updateBuildingsTick(dt); updateHordes(dt); updateStrongholds(dt); updateQuarantine(dt); updateWindows(dt); updateHospital(dt); updateWeather(dt); updateUnrest(dt); updateHumvees(dt); updateFatigue(dt); updateCars(dt); updateActs(dt); updateBrains(dt, W.camView, LIFE.sel, W.featured); updateResponse(dt); updateAICmd(dt); pumpAI();
+      simStep(dt);
     }
   }
   W.simMs = W.simMs * 0.9 + (performance.now() - t0) * 0.1 || 0;
   // render
   const w = canvas.clientWidth, h = canvas.clientHeight;
-  W.camH = cam.h; W.cap = clamp(cam.h * 0.5, 22, 320); U.uCap.value = W.cap; U.uTime.value = W.t;
+  W.camH = cam.h; U.uTime.value = W.t;
   autoQuality(rdt);
   sizeIfNeeded(w, h);
   W.agentShadows = W.quality === 2 ? cam.h < 300 : W.quality === 1 ? cam.h < 160 : false;
   W.vehShadows = W.quality > 0 || cam.h < 200;
-  setCamera(cam.x, cam.z, cam.h, w, h);
-  updateCut();
-  const halfH = cam.h * Math.tan((RD.camera.fov * Math.PI) / 360), halfW = halfH * (w / h);
-  const vx0 = cam.x - halfW, vx1 = cam.x + halfW, vz0 = cam.z - halfH, vz1 = cam.z + halfH;
-  updateLighting(cam.x, cam.z, Math.max(halfW, halfH)); weatherLight(RD.sun, RD.hemi, RD.scene); drawWeatherFx(Math.min(0.1, rdt || 0.016), cam.h);
+  placeCamera(cam, w, h); RD.camPitch = cam.vpitch;
+  const F = footprint(cam), vx0 = F.x0, vx1 = F.x1, vz0 = F.z0, vz1 = F.z1;
+  updateCut(rdt);
+  updateScenery(F, cam.h); updateSigns(W.night);
+  updateLighting(F.cx, F.cz, F.half); weatherLight(RD.sun, RD.hemi, RD.scene); drawWeatherFx(Math.min(0.1, rdt || 0.016), cam.h);
   const vdt = W.paused ? 0 : rdt * Math.min(W.speed, 2);
   if (!W.paused) updateFireFx(vdt, vx0, vz0, vx1, vz1);
   updateFlashes(vdt);
   draw(rdt, vx0, vz0, vx1, vz1);
-  RD.renderer.render(RD.scene, RD.camera);
+  renderPost(RD.renderer, RD.scene, RD.camera);
   updateHud(rdt);
   updateBubbles(vx0, vz0, vx1, vz1);
   updateLabels(vx0, vz0, vx1, vz1);
   W.camView = { x0: vx0, z0: vz0, x1: vx1, z1: vz1, cx: cam.x, cz: cam.z, h: cam.h };
   updateHordeLabels(vx0, vz0, vx1, vz1);
   updateStrongLabels(vx0, vz0, vx1, vz1);
-  setListener(cam.x, cam.z, Math.max(halfW, halfH), cam.h);
+  setListener(cam.x, cam.z, F.half, cam.h);
   if (!W.paused) updateAudio(rdt, audioWorld(vx0, vz0, vx1, vz1));
   {
     const S2 = S, living = S2.street + S2.indoor + S2.responders;
@@ -616,4 +659,4 @@ function frameBody(now) {
 updSpeed();
 requestAnimationFrame(frame);
 window.__sendUnit = sendUnit; window.__BARS = BARS; window.__barLine = barrierLineAt; window.__setHide = (i, b) => { A.mode[i] = 3; A.tgt[i] = b; A.panic[i] = 0.5; }; window.__setZD = (i, b) => { A.mode[i] = 14; A.nd[i] = b; A.tm[i] = 60; }; window.__W = W; window.__S = S; window.__cam = cam; window.__A = A; window.__V = V; window.__C = C; window.__U = UNITS;
-window.__dbg = { spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__useOf = useOf; window.__CAR = CAR_; window.__horde = hordeAt; window.__wreck = wreckV; window.__music = musicState; window.__formCrew = formCrew; window.__LOOT = LOOT; window.__winsOf = winsOf; window.__hitWindow = hitWindow; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__RD = RD;
+window.__dbg = { spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__useOf = useOf; window.__CAR = CAR_; window.__horde = hordeAt; window.__wreck = wreckV; window.__music = musicState; window.__formCrew = formCrew; window.__LOOT = LOOT; window.__winsOf = winsOf; window.__hitWindow = hitWindow; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__DECAY = DECAY; window.__DECAYT = pokeDecay; window.__RD = RD; window.__run = (sec, dt = 0.05) => { const t0 = performance.now(); for (let t = 0; t < sec; t += dt) simStep(dt); return performance.now() - t0; }; window.__stations = stations;
