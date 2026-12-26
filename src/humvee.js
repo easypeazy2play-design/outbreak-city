@@ -39,7 +39,7 @@ function dismount(v, pulled = false, by = -1) {
   if (pulled) say(i, pick(["They've got me!", "I'm off the gun!", 'Get it off me!']), 1.6);
   // dragged (or climbing) down off the side
   startAct(i, { clip: pulled ? 'dragDown' : 'hatchClimb', dur: pulled ? 0.9 : 0.8, from: [hx, hz, 1.25], to: [gx, gz, 0], h: Math.atan2(v.x - gx, v.z - gz),
-    onDone: (k) => { if (pulled && by >= 0 && A.st[by] === ST.ZOMBIE && A.st[k] === ST.ALIVE) knockDown(by, k); } });
+    onDone: (k) => { if (pulled && by >= 0 && A.st[by] === ST.ZOMBIE && A.st[k] === ST.ALIVE) knockDown(by, k, 3, true); } });
 }
 
 // up the side and in through the hatch

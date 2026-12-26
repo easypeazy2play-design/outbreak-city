@@ -9,6 +9,7 @@ import { fatigueOf } from './fatigue.js';
 import { ensure } from './indoor.js';
 import { sleeves, gore } from './looks.js';
 import { own, rateOf, FALLS, fallOf } from './moves.js';
+import { B as BD, kneeling } from './bodies.js';
 import { drawWorkProps } from './barricade.js';
 import * as THREE from 'three';
 import { C } from './city.js';
@@ -24,7 +25,7 @@ let cur, prv, ct, pt, bl, lastSt;
 function allocState() {
   if (cur && cur.length >= MAXA) return;
   cur = new Int16Array(MAXA).fill(-1); prv = new Int16Array(MAXA).fill(-1);
-  ct = new Float32Array(MAXA); pt = new Float32Array(MAXA); bl = new Float32Array(MAXA); lastSt = new Uint8Array(MAXA); fallen = new Uint8Array(MAXA);
+  ct = new Float32Array(MAXA); pt = new Float32Array(MAXA); bl = new Float32Array(MAXA); lastSt = new Uint8Array(MAXA);
 }
 let M = null;
 
@@ -69,7 +70,7 @@ function choose(i, spd, lethal) {
   if (globalThis.__fc && globalThis.__fc[i]) return [globalThis.__fc[i], null, 1]; // debug: force a clip
   if (s === ST.ALIVE && ACT.has(i)) { const a = ACT.get(i); return [a.clip, a.t]; }
   if (s === ST.CORPSE) {
-    const F = FALLS[fallen[i]], g = CLIP[F[2]].dur;
+    const F = FALLS[BD.lie[i]] || FALLS[0], g = CLIP[F[2]].dur;
     if (A.rise[i] > 0 && A.rise[i] < g) return [F[2], g - A.rise[i]];
     if (F[0] && A.deadT[i] < CLIP[F[0]].dur) return [F[0], A.deadT[i]];
     return [F[1], 0];
@@ -78,20 +79,22 @@ function choose(i, spd, lethal) {
   if (A.entT[i] > 0 && spd < 0.3 && s === ST.ALIVE) return ['open', A.edur[i] - A.entT[i]];
   if (s === ST.ZOMBIE) {
     if (A.bar[i] >= 0 && A.barT[i] > 0.05) return [(i % 3 === 0) ? 'zpound' : 'zreach', null, 1];
-    if (A.tackT[i] > 0) return ['ztackle', 0.6 - A.tackT[i]];
-    if (A.mode[i] === MD.ZT) return ['zmaul', null, 1];
+    if (A.mode[i] === MD.ZG) { const v = A.tgt[i]; return [v >= 0 && BD.hk[v] ? 'zgrabB' : 'zgrab', v >= 0 ? BD.ht[v] : 0]; }
     if (A.hitT[i] > 0) return ['hit', 0.45 - A.hitT[i]];
     if (A.stagT[i] > 0) return ['stagger', null, 1];
+    if (kneeling(i)) return [A.mode[i] === MD.ZF ? 'zfeed' : 'zmaul', null, 1];
     if (A.pound[i] > 0) return ['zpound', null, 1.3];
     if (A.atkT[i] > 0) return ['zattack', 0.8 - A.atkT[i]];
-    if (A.mode[i] === MD.ZF) return ['zfeed', null, 1];
+    if (A.mode[i] === MD.ZF && spd < 0.25) return ['zfeed', null, 1];
     if (A.mode[i] === MD.ZD && spd < 0.6) return ['zpound', null, 1];
     if (spd > 2.2) return ['zrun', null, spd / 3.9];
     if (spd > 0.25) return ['zwalk', null, Math.max(0.6, spd / 1.25)];
     return ['zidle', null, 1];
   }
-  if (A.downT[i] > 0) return A.fallT[i] < TACKLED_DUR ? ['tackled', A.fallT[i]] : ['pinned', null, 1];
-  if (A.upT[i] > 0) return ['getup', 1.5 - A.upT[i]];
+  if (BD.hold[i] >= 0) return [BD.hk[i] ? 'struggleB' : 'struggle', BD.ht[i]];
+  if (A.downT[i] > 0) { const face = BD.lie[i] === 4; return A.fallT[i] < TACKLED_DUR ? [face ? 'fallF' : 'tackled', A.fallT[i]] : [A.pin[i] >= 0 ? (face ? 'pinnedF' : 'pinned') : face ? 'deadF' : 'dead', null, 1]; }
+  if (A.upT[i] > 0) return [BD.lie[i] === 4 ? 'getupF' : 'getup', 1.5 - A.upT[i]];
+  if (A.shoveT[i] > 0) return ['shoveOff', 0.5 - A.shoveT[i]];
   if (role === RO.CIV) {
     if (A.weap[i] && A.fireT[i] > 0) return ['fireP', 0.24 - A.fireT[i]];
     if (A.weap[i] && A.mode[i] === MD.IDLE && A.tgt[i] >= 0 && A.st[A.tgt[i]] === ST.ZOMBIE) return ['aimP', null, 1];
@@ -165,7 +168,6 @@ const MISSING = {};
 function clipName(i) { const c = CLIPS[cur[i]]; if (!c && cur[i] >= 0 && !MISSING['#' + cur[i]]) { MISSING['#' + cur[i]] = 1; console.warn('bad clip index', cur[i], A.role[i], A.mode[i], A.st[i]); } return c ? c.name : ''; }
 const STR = { role: 0, hp: 100, bite: 0, fear: 0, out: true };
 function street(i) { STR.role = A.st[i] === ST.ZOMBIE ? 0 : A.role[i]; STR.hp = A.hp[i]; STR.bite = A.bite[i] > 0; STR.fear = Math.max(A.panic[i], W.phase >= 2 ? A.fear[i] * 0.6 : 0); return STR; }
-let fallen = null; // which way each of them went down
 function frames(i, want, dt, spd) {
   let [name, tFixed, rate] = want;
   if (!globalThis.__fc) { const n = own(name, A.pid[i], spd, street(i)); if (n !== name) { name = n; rate = rateOf(n, spd); } }
@@ -186,7 +188,7 @@ export function drawPeople(dt, vx0, vz0, vx1, vz1, dotMode) {
   for (const b of M.body) { b.n = 0; b.m.visible = false; }
   for (const p of Object.values(M.props)) p.n = 0;
   if (!dotMode) {
-    SCALE = Math.min(1.45, Math.max(1.12, 1.08 + (W.camH - 40) * 0.0016));
+    SCALE = Math.min(1.45, Math.max(1.16, 1.16 + (W.camH - 170) * 0.0018)); // life size close in, a touch larger once they're specks
     const lod = W.camH < 150 ? 0 : 1;
     LODB = M.body[lod]; LODB.m.visible = true;
     const lethal = CFG.roe === 'lethal' ? true : CFG.roe === 'hold' ? false : W.lethal;
@@ -194,7 +196,7 @@ export function drawPeople(dt, vx0, vz0, vx1, vz1, dotMode) {
     for (let i = 0; i < A.n; i++) {
       const s = A.st[i];
       if (s === 0 || CAR.has(i)) { cur[i] = -1; continue; }
-      if (lastSt[i] !== s) { if (s === ST.CORPSE) { const c = clipName(i); fallen[i] = c === 'pinned' || c === 'tackled' || c === 'injured' ? 3 : fallOf(A.pid[i]); } lastSt[i] = s; }
+      if (lastSt[i] !== s) { lastSt[i] = s; }
       const x = A.x[i], z = A.z[i];
       if (x < vx0 - mg || x > vx1 + mg || z < vz0 - mg || z > vz1 + mg) { cur[i] = -1; continue; }
       if (LODB.n >= LODB.cap) break;
@@ -214,7 +216,7 @@ export function drawPeople(dt, vx0, vz0, vx1, vz1, dotMode) {
       c3[3] = blood;
       if (s === ST.CORPSE && A.burn[i]) { c0[0] = c0[1] = c0[2] = 0.06; c1[0] = c1[1] = c1[2] = 0.05; c2[0] = c2[1] = c2[2] = 0.08; c3[0] = c3[1] = c3[2] = 0.04; }
       const k = LODB.n++;
-      writeBody(k, x, z, A.h[i], Af, Bf, c0, c1, c2, c3, GUNNER.has(i) ? 1.25 : ACT.has(i) ? actY(i) : 0);
+      writeBody(k, x, z, A.h[i], Af, Bf, c0, c1, c2, c3, GUNNER.has(i) ? 1.25 : ACT.has(i) ? actY(i) : BD.lift[i]);
       // props
       if (role === RO.CIV && s === ST.ALIVE && A.weap[i]) { const clip = clipName(i); if (clip.endsWith('P')) writeProp('pistol', k, Af, Bf, 1, 1, 1); }
       if (role === RO.COP) {
@@ -267,12 +269,12 @@ function drawFurnitureIn(vx0, vz0, vx1, vz1) {
   }
 }
 // clips that play once from a set moment; everything else loops at the speed they're actually moving
-const ONCE = new Set(['pickup', 'place', 'tackled', 'death', 'getup', 'getup2', 'getup3', 'death2', 'death3', 'shoveOff', 'sitdown', 'standup', 'sitdownB', 'standupB', 'climb', 'zattack2']);
+const ONCE = new Set(['pickup', 'place', 'tackled', 'death', 'getup', 'getup2', 'getup3', 'death2', 'death3', 'shoveOff', 'sitdown', 'standup', 'sitdownB', 'standupB', 'climb', 'zattack2', 'fallF', 'getupF', 'struggle', 'struggleB', 'zgrab', 'zgrabB']); // (a struggle runs on the clock the two of them share)
 const IND = { role: 0, hp: 100, bite: false, fear: 0, out: false };
 function pose(a, dt) { // the same blending the people in the street get
   let name = a.clip; if (IDX[name] === undefined) { if (!MISSING[name]) { MISSING[name] = 1; console.warn('missing clip', name, 'indoors'); } name = a.zom ? 'zidle' : 'idle'; }
   if (a.dead) { // which way they went down
-    if (a._f === undefined) a._f = a._c === 'pinned' || a._c === 'tackled' || a.y > 0.1 ? 3 : fallOf(a.pid);
+    if (a._f === undefined) a._f = a.lie ?? fallOf(a.pid);
     const F = FALLS[a._f]; name = a.rise > 0 && a.rise < CLIP[F[2]].dur ? F[2] : F[0] && a.ct < CLIP[F[0]].dur ? F[0] : F[1];
   } else { a._f = undefined; IND.hp = a.hp; IND.bite = a.bite > 0; IND.fear = a.zom ? 0 : a.scared ? 0.6 : 0; name = own(name, a.pid, a._v || 0, IND); if (!CLIP[name].loop && !ONCE.has(name) && a._c === name && a._t >= CLIP[name].dur) a._did = name; if (a._did === name) name = 'idle3'; else if (a._did && a.clip !== a._did) a._did = null; }
   if (a._c !== name) { a._p = a._c; a._pt = a._t || 0; a._c = name; a._b = a._p === undefined ? 1 : 0; a._t = ONCE.has(name) ? 0 : a._p === undefined ? a.role * 7 : 0; }
@@ -295,7 +297,7 @@ function drawIndoor(vx0, vz0, vx1, vz1, dt) {
       c1[0] = L.pants[0]; c1[1] = L.pants[1]; c1[2] = L.pants[2]; c1[3] = 0;
       c2[0] = L.skin[0]; c2[1] = L.skin[1]; c2[2] = L.skin[2]; c2[3] = 0;
       c3[0] = L.hair[0]; c3[1] = L.hair[1]; c3[2] = L.hair[2]; c3[3] = a.zom ? gore(a.pid) : a.dead ? 0.5 : a.hp < 70 ? (70 - a.hp) / 100 : 0;
-      const k = LODB.n++; writeBody(k, a.x, a.z, a.h, Af, Bf, c0, c1, c2, c3, a.y || 0);
+      const k = LODB.n++; writeBody(k, a.x, a.z, a.h, Af, Bf, c0, c1, c2, c3, (a.y || 0) + (a.lift || 0));
       const p = HELD[a._c]; if (p) writeProp(p, k, Af, Bf, 1, 1, 1);
     }
   }

@@ -20,8 +20,7 @@ export function placeCamera(cam, w, h) {
   const yaw = lerp(north, cam.yaw, 1 - far), pitch = lerp(HALF - 0.0005, cam.pitch, t);
   cam.vyaw = yaw; cam.vpitch = pitch;
   W.cdx = Math.sin(yaw); W.cdz = Math.cos(yaw);
-  W.cap = lerp(clamp(cam.h * 0.5, 22, 320), clamp(9 + cam.h * 0.05, 11, 22), t);
-  W.capK = lerp(0.01, 5, t); W.capS = lerp(W.cap, 42, t);
+  W.cap = 12; W.capK = 4; W.capS = 40; // the same at every zoom: a building is as tall from far away as from close up
   U.uCap.value = W.cap; U.uK.value = W.capK; U.uS.value = W.capS;
   setCamera(cam.x, cam.z, cam.h, w, h, yaw, pitch);
 }

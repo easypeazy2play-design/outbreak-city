@@ -34,7 +34,7 @@ function getOut(v, i, flee = false, dragged = -1) {
   if (dragged >= 0) {
     // hauled out through the broken window
     startAct(i, { clip: 'dragDown', dur: 0.9, from: [sx, sz, 0.45], to: [dx + (dx - v.x) * 0.4, dz + (dz - v.z) * 0.4, 0], h: Math.atan2(v.x - dx, v.z - dz),
-      onDone: (k) => { if (A.st[dragged] === ST.ZOMBIE) knockDown(dragged, k); } });
+      onDone: (k) => { if (A.st[dragged] === ST.ZOMBIE) knockDown(dragged, k, 3, true); } });
     return;
   }
   // climb out of the seat

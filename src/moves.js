@@ -78,5 +78,5 @@ export function own(name, pid, spd, st) {
   }
 }
 // how somebody goes down, and how they get up again if they do
-export const FALLS = [['death', 'dead', 'getup'], ['death2', 'dead2', 'getup2'], ['death3', 'dead3', 'getup3'], [null, 'dead', 'getup']];
+export const FALLS = [['death', 'dead', 'getup'], ['death2', 'dead2', 'getup2'], ['death3', 'dead3', 'getup3'], [null, 'dead', 'getup'], [null, 'deadF', 'getupF']];
 export const fallOf = (pid) => { const r = h32(pid, 7); return r < 0.45 ? 0 : r < 0.75 ? 1 : 2; };

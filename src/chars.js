@@ -165,6 +165,8 @@ const one = (name, b, d = 0, fps = 15) => ({ name, dur: d || BASE[b].dur, fps, l
 const sat = (name, b) => ({ name, dur: BASE[b].dur, fps: 10, loop: true, fn: (P, t) => { P.base('u_sitIdle', 0); P.blend(b, t, 1, ARMS_UP); } });
 const limpArms = (P, w) => { P.arm('Left', v(0.7, -0.12, -0.5), v(0.75, -0.05, -0.2), w); P.arm('Right', v(-0.85, -0.1, 0.2), v(-0.35, -0.05, 0.9), w); };
 const rise = (name, b, from, d, turn) => ({ name, dur: d, fps: 12, loop: false, fn: (P, t) => { const u = Math.min(1, t / d), c = BASE[from].hp, e = BASE[b].hp, n = c.length, m = e.length, w = 1 - u; P.once(b, u * BASE[b].dur); P.rot('Hips', U, turn * (1 - sm(0.05, 0.75, u))); P.hips((c[n - 2] - e[1]) * w - e[m - 2] * u, 0, (c[n - 1] - e[2]) * w - e[m - 1] * u); } });
+// w of the way to lying face down, head the way they were facing
+const prone = (P, w) => { P.blend('c_getup2', 0, w); P.rot('Hips', U, 1.08 * w); P.hips(-BASE.c_getup2.hp[1] * w, 0, -BASE.c_getup2.hp[2] * w); };
 export const CLIPS = [
   // --- motion-captured base motion (Quaternius Universal Animation Library, CC0, retargeted) ---
   { name: 'idle', dur: BASE.u_idle.dur, fps: 12, loop: true, fn: (P, t) => P.base('u_idle', t) },
@@ -205,24 +207,40 @@ export const CLIPS = [
     P.rot('Head', L, 0.25); P.rot('Head', F, 0.2 * S(k * 0.5));
   } },
   // the tackle: a sprinting infected launches itself at the victim and lands on top
-  { name: 'ztackle', dur: 0.6, fps: 24, loop: false, fn: (P, t) => {
-    const x = t / 0.6, dive = sm(0.1, 0.75, x);
-    P.base('u_sprint', t);
-    P.rot('Hips', L, 1.25 * dive); P.hips(0, -0.62 * dive, 0.35 * dive);
-    P.arm('Left', v(0.3, 0.25 - 0.4 * dive, 1), v(0.15, 0.1 - 0.4 * dive, 1), 0.4 + 0.6 * dive);
-    P.arm('Right', v(-0.3, 0.25 - 0.4 * dive, 1), v(-0.15, 0.1 - 0.4 * dive, 1), 0.4 + 0.6 * dive);
-    P.leg('Left', v(0.12, -0.6, -0.8), v(0.1, -0.2, -1), dive * 0.8); P.leg('Right', v(-0.12, -0.75, -0.6), v(-0.1, -0.5, -0.85), dive * 0.8);
-    P.rot('Head', L, -0.6 * dive);
+  // down beside a victim, over their chest, clawing and biting
+  { name: 'zmaul', dur: 0.9, fps: 16, loop: true, fn: (P, t) => {
+    P.base('u_crouch', 0.3); const k = t / 0.9 * Math.PI * 2;
+    P.rot('Spine', L, 0.72 + 0.12 * S(k * 2)); P.rot('Spine1', L, 0.25); P.rot('Spine1', F, 0.15 * S(k));
+    P.arm('Left', v(0.32, -0.55 + 0.25 * S(k), 0.85), v(-0.1, -0.75 - 0.2 * S(k), 0.6 + 0.2 * S(k)));
+    P.arm('Right', v(-0.32, -0.55 - 0.25 * S(k), 0.85), v(0.1, -0.75 + 0.2 * S(k), 0.6 - 0.2 * S(k)));
+    P.rot('Head', L, 0.15 + 0.35 * Math.max(0, S(k * 2))); P.rot('Head', F, 0.25 * S(k));
   } },
-  // on top of a pinned victim, clawing and biting
-  { name: 'zmaul', dur: 0.8, fps: 18, loop: true, fn: (P, t) => {
-    P.base('u_crouch', t); const k = t / 0.8 * Math.PI * 2;
-    P.hips(0, -0.24, 0.02);
-    P.rot('Spine', L, 0.95 + 0.12 * S(k * 2)); P.rot('Spine1', L, 0.35); P.rot('Spine1', F, 0.15 * S(k));
-    P.arm('Left', v(0.45, -0.3, 0.6), v(0.1 + 0.25 * S(k), -0.4, 0.1 + 0.2 * S(k)));
-    P.arm('Right', v(-0.45, -0.3, 0.6), v(-0.1 - 0.25 * S(k + 1.3), -0.4, 0.1 + 0.2 * S(k + 1.3)));
-    P.rot('Head', L, 0.25 + 0.3 * Math.max(0, S(k * 2))); P.rot('Head', F, 0.25 * S(k));
-  } },
+  // a struggle on their feet. The four of these run on the same clock so hands and bodies meet.
+  // face to face: holding it off by the shoulders, giving ground, head turned away from the teeth
+  { name: 'struggle', dur: 1.7, fps: 15, loop: true, fn: (P, t) => { const k = t / 1.7 * Math.PI * 2, a = S(k), b = S(k * 2);
+    P.base('u_push', (t / 1.7) * BASE.u_push.dur); P.rot('Spine', L, -0.38 - 0.1 * b); P.rot('Spine', U, 0.3 * a); P.rot('Spine1', F, 0.12 * a);
+    P.arm('Left', v(0.32, -0.3 + 0.1 * a, 0.9), v(-0.05, 0.42 + 0.12 * b, 0.9)); P.arm('Right', v(-0.32, -0.3 - 0.1 * a, 0.9), v(0.05, 0.42 - 0.12 * b, 0.9));
+    P.rot('Head', U, 0.45 + 0.35 * a); P.rot('Head', L, -0.25); } },
+  { name: 'zgrab', dur: 1.7, fps: 15, loop: true, fn: (P, t) => { const k = t / 1.7 * Math.PI * 2, a = S(k), b = S(k * 2), lunge = Math.max(0, b);
+    P.base('u_push', (t / 1.7) * BASE.u_push.dur + 0.4); P.rot('Spine', L, -0.05 + 0.16 * lunge); P.rot('Spine', U, 0.3 * a); P.rot('Spine1', F, -0.12 * a);
+    P.arm('Left', v(0.42, 0.18 - 0.1 * a, 1), v(-0.3, 0.12, 1)); P.arm('Right', v(-0.42, 0.18 + 0.1 * a, 1), v(0.3, 0.12, 1));
+    P.rot('Head', L, -0.15 + 0.5 * lunge); P.rot('Head', F, 0.35 * a); } },
+  // grabbed from behind: bent forward, elbows going, trying to throw it off
+  { name: 'struggleB', dur: 1.3, fps: 16, loop: true, fn: (P, t) => { const k = t / 1.3 * Math.PI * 2, a = S(k), b = S(k * 2);
+    P.base('u_push', (t / 1.3) * BASE.u_push.dur); P.rot('Spine', L, 0.1 + 0.1 * b); P.rot('Spine', U, 0.5 * a); P.rot('Spine1', F, 0.18 * a);
+    P.arm('Left', v(0.6, -0.35 + 0.25 * a, 0.3 - 0.5 * a), v(-0.15, 0.55, 0.7 - 0.4 * a)); P.arm('Right', v(-0.6, -0.35 - 0.25 * a, 0.3 + 0.5 * a), v(0.15, 0.55, 0.7 + 0.4 * a));
+    P.rot('Head', L, -0.2); P.rot('Head', U, 0.4 * a); } },
+  { name: 'zgrabB', dur: 1.3, fps: 16, loop: true, fn: (P, t) => { const k = t / 1.3 * Math.PI * 2, a = S(k), b = Math.max(0, S(k * 2));
+    P.base('u_push', (t / 1.3) * BASE.u_push.dur + 0.3); P.rot('Spine', L, -0.1 + 0.1 * b); P.rot('Spine', U, 0.35 * a);
+    P.arm('Left', v(0.36, 0.25, 1), v(-0.55, -0.1, 0.8)); P.arm('Right', v(-0.36, 0.25, 1), v(0.55, -0.1, 0.8)); P.rot('Head', L, 0.05 + 0.45 * b); P.rot('Head', F, 0.3); } },
+  // pulled down from behind or knocked flat from the back: hands out, knees, then face down; held there; still; and up again
+  { name: 'fallF', dur: 0.83, fps: 22, loop: false, fn: (P, t) => { const x = t / 0.83; P.base('u_idle', 0); P.blend('u_crouch', 0.3, sm(0, 0.45, x)); const g = sm(0.3, 0.95, x), r = 1 - sm(0.55, 1, x); prone(P, g);
+    P.arm('Left', v(0.35, -0.2, 1), v(0.1, -0.1, 1), Math.max(r * sm(0, 0.3, x), 0)); P.arm('Right', v(-0.35, -0.3, 1), v(-0.1, -0.2, 1), Math.max(r * sm(0, 0.3, x), 0)); } },
+  { name: 'pinnedF', dur: 1.1, fps: 14, loop: true, fn: (P, t) => { const k = t / 1.1 * Math.PI * 2; P.base('u_idle', 0); prone(P, 1); P.rot('Spine', U, 0.18 * S(k)); P.rot('Spine1', L, -0.18 - 0.1 * S(k * 2));
+    P.arm('Left', v(0.45, 0.05, 0.9), v(0.0, -0.12 + 0.25 * Math.max(0, S(k)), 1)); P.arm('Right', v(-0.45, 0.05, 0.9 - 0.4 * S(k)), v(0.1, -0.12 + 0.25 * Math.max(0, -S(k)), 1));
+    P.leg('Left', v(0.12, 0.0, -1), v(0.08, 0.35 + 0.35 * S(k), -0.9), 0.8); P.leg('Right', v(-0.14, 0.0, -1), v(-0.08, 0.35 - 0.35 * S(k), -0.9), 0.8); P.rot('Head', L, -0.45); P.rot('Head', U, 0.5 * S(k)); } },
+  { name: 'deadF', dur: 1, fps: 1, loop: true, fn: (P) => { P.base('u_idle', 0); prone(P, 1); } },
+  { name: 'getupF', dur: 1.5, fps: 16, loop: false, fn: (P, t) => { const x = t / 1.5; P.once('c_getup2', x * BASE.c_getup2.dur); const e = BASE.c_getup2.hp, m = e.length, u = 1 - x; P.rot('Hips', U, 1.08 * (1 - sm(0.1, 0.8, x))); P.hips(-e[1] * u - e[m - 2] * x, 0, -e[2] * u - e[m - 1] * x); } },
   { name: 'tackled', dur: BASE.u_knock.dur, fps: 24, loop: false, fn: (P, t) => P.once('u_knock', t) },
   { name: 'pinned', dur: 0.9, fps: 18, loop: true, fn: (P, t) => {
     P.once('u_knock', BASE.u_knock.dur); const k = t / 0.9 * Math.PI * 2;

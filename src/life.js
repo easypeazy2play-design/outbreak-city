@@ -279,6 +279,7 @@ function stimulusOf(p) {
     return ['—', ''];
   }
   const m = A.mode[i];
+  if (m === MD.ZG) return ['ATTACKING SOMEONE', 'They\'re fighting back'];
   if (m === MD.ZT) return ['FEEDING ON SOMEONE', 'Pinned them down'];
   if (m === MD.ZC) { const t = A.tgt[i]; const d = t >= 0 ? Math.round(Math.hypot(A.x[t] - A.x[i], A.z[t] - A.z[i])) : 0; const who = t >= 0 && A.pid[t] >= 0 ? ident(A.pid[t]) : null; return ['PURSUING', who ? `${who.first}, ${who.age}, ${d} m ahead` : `${d} m`]; }
   if (m === MD.ZF) return ['FEEDING', ''];

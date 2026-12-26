@@ -13,6 +13,8 @@ import { fatigueOf, tire, shakeAround, resetFatigueAt } from './fatigue.js';
 import { GUNNER } from './humvee.js';
 import { CAR } from './cars.js';
 import { ACT, toolClip } from './acts.js';
+import { REACH, B as BD, initBodies, clearBody, solveBodies, shove, claim, place, kneel, lieSeg, SEG } from './bodies.js';
+import { fallOf } from './moves.js';
 import { initAround, forget, wayRound, clearWay, covered, heading } from './around.js';
 const WIN = new Int16Array(65536).fill(-1), WINB = new Int32Array(65536).fill(-1);
 import { BARS, BTYPE, barsAt, barsNear, local, knockOver, markDirty } from './barriers.js';
@@ -31,7 +33,7 @@ export const A = {
 export const ST = { FREE: 0, ALIVE: 1, ZOMBIE: 2, CORPSE: 3 };
 export const RO = { CIV: 0, COP: 1, SWAT: 2, SOLDIER: 3 };
 export const MD = { WALK: 0, IDLE: 1, FLEE: 2, HIDE: 3, EVAC: 4, WATCH: 5, EXIT: 6, BOARD: 7, INJ: 8, HELP: 9,
-  ZW: 10, ZC: 11, ZF: 12, ZN: 13, ZD: 14, ZT: 15, ZH: 16, RM: 20, RE: 21 };
+  ZW: 10, ZC: 11, ZF: 12, ZN: 13, ZD: 14, ZT: 15, ZH: 16, ZG: 17, RM: 20, RE: 21 };
 // zombie strength multiplier (1 = the old balance)
 let ZK = 1.7;
 export const zk = () => ZK;
@@ -65,7 +67,7 @@ export function setLooks(i, shirt, pants, hair, skin) {
 }
 // ---------------- setup ----------------
 export function resetSim() {
-  initAround(MAXA); A.n = 0; free.length = 0; permDead.length = 0; V.length = 0; pending.length = 0;
+  initAround(MAXA); initBodies(MAXA); A.n = 0; free.length = 0; permDead.length = 0; V.length = 0; pending.length = 0;
   A.st.fill(0);
   pedHash = new Grid(MAP, 30, C.ped.length + 10);
   pedHash.clear();
@@ -101,7 +103,7 @@ function alloc() {
   else if (A.n < MAXA) i = A.n++;
   else if (permDead.length) { i = permDead.shift(); if (A.st[i] !== ST.CORPSE) return alloc(); }
   else return -1;
-  forget(i); WX[i] = -1; A.st[i] = 0; A.tgt[i] = -1; A.nd[i] = -1; A.pv[i] = -1; A.unit[i] = -1; A.bus[i] = -1;
+  forget(i); clearBody(i); WX[i] = -1; A.st[i] = 0; A.tgt[i] = -1; A.nd[i] = -1; A.pv[i] = -1; A.unit[i] = -1; A.bus[i] = -1;
   A.vx[i] = A.vz[i] = 0; A.panic[i] = 0; A.bite[i] = 0; A.tm[i] = 0; A.cd[i] = 0; A.stun[i] = 0; A.rise[i] = 0;
   A.per[i] = Math.random() * 0.3; A.say[i] = 0; A.sx[i] = A.sz[i] = 0; A.age[i] = 0; A.hid[i] = 0; A.fast[i] = 0;
   A.shield[i] = 0; A.field[i] = 0; A.burn[i] = 0; A.seen[i] = 0; A.weap[i] = 0; A.hp[i] = 100; A.anim[i] = Math.random() * 6; A.stam[i] = R(0.5, 1);
@@ -153,7 +155,7 @@ export function spawnZombie(x, z, fromIdx = -1, pid = -1) {
   A.fast[i] = CFG.zspeed === 'runners' ? 1 : CFG.zspeed === 'mixed' ? (Math.random() < 0.3 ? 1 : 0) : 0;
   A.spd[i] = A.fast[i] ? R(4.7, 5.8) : R(0.8, 1.25); A.stam[i] = 1;
   { const l = drain({ shirt: [A.cr[i], A.cg[i], A.cb[i]], pants: [A.pr[i], A.pg[i], A.pb[i]], hair: [A.hr[i], A.hg[i], A.hb[i]] }, A.pid[i]); setLooks(i, l.shirt, l.pants, l.hair, l.skin); }
-  A.unit[i] = -1; A.shield[i] = 0; A.weap[i] = 0;
+  A.unit[i] = -1; A.shield[i] = 0; A.weap[i] = 0; clearBody(i);
   return i;
 }
 
@@ -227,9 +229,9 @@ function pushOut(i) {
     const sn = Math.sin(v.yaw), cs = Math.cos(v.yaw), dx = x - v.x, dz = z - v.z;
     const f = dx * sn + dz * cs, r = dx * cs - dz * sn, hf = v.L / 2 + 0.28, hr = v.W / 2 + 0.28;
     if (f > -hf && f < hf && r > -hr && r < hr) {
-      const pf = hf - Math.abs(f), pr = hr - Math.abs(r);
-      if (pf < pr) { const nf = f >= 0 ? hf : -hf; x = v.x + nf * sn + r * cs; z = v.z + nf * cs - r * sn; }
-      else { const nr = r >= 0 ? hr : -hr; x = v.x + f * sn + nr * cs; z = v.z + f * cs - nr * sn; }
+      const pf = hf - Math.abs(f), pr = hr - Math.abs(r), most = 0.25 + Math.sqrt(sp2) * 0.09; // eased out, not popped out
+      if (pf < pr) { const m = Math.min(pf, most) * (f >= 0 ? 1 : -1); x += m * sn; z += m * cs; }
+      else { const m = Math.min(pr, most) * (r >= 0 ? 1 : -1); x += m * cs; z -= m * sn; }
     }
   }
   if (A.role[i] === RO.CIV || A.st[i] === ST.ZOMBIE) for (const o of W.barriers || []) {
@@ -395,7 +397,9 @@ export function kill(i, cause, perm = false) {
   const wasRole = A.role[i], wasSt = A.st[i];
   if (A.pid[i] >= 0 && P.has(A.pid[i])) lifeEv(A.pid[i], wasSt === ST.ZOMBIE ? 'destroyed' : 'died', { cause, x: A.x[i], z: A.z[i] });
   if (wasSt === ST.ZOMBIE) { W.stats.zombiesKilled++; }
-  A.st[i] = ST.CORPSE; A.vx[i] = A.vz[i] = 0; A.tgt[i] = -1; A.deadT[i] = 0; A.downT[i] = A.upT[i] = A.tackT[i] = 0; A.pin[i] = -1;
+  // whatever way they were going, they go on going for a moment
+  if (A.downT[i] <= 0 && A.upT[i] <= 0) { BD.lie[i] = fallOf(A.pid[i]); shove(i, A.vx[i] * 0.6, A.vz[i] * 0.6); }
+  BD.hold[i] = -1; A.st[i] = ST.CORPSE; A.vx[i] = A.vz[i] = 0; A.tgt[i] = -1; A.deadT[i] = 0; A.downT[i] = A.upT[i] = A.tackT[i] = 0; A.pin[i] = -1;
   if (cause === 'explosion' || cause === 'crush' || (cause === 'headshot' && Math.random() < 0.3)) sfx('gib', A.x[i], A.z[i], 0.7);
   if (wasSt === ST.ZOMBIE) sfx('zdeath', A.x[i], A.z[i], 0.8); else if (wasSt === ST.ALIVE) sfx(A.female[i] ? 'hurtF' : 'hurtM', A.x[i], A.z[i], 0.9);
   fx_bloodPool(A.x[i], A.z[i]);
@@ -420,25 +424,25 @@ function zombieAttack(z, v) {
   if (role === RO.COP) { dmg *= 0.8; bite *= 0.9; }
   if (role === RO.SWAT) { dmg *= 0.55; bite *= 0.45; }
   if (role === RO.SOLDIER) { dmg *= 0.6; bite *= 0.5; }
-  const pinned = A.downT[v] > 0;
-  if (pinned) bite *= 1.6;
+  const pinned = A.downT[v] > 0, held = BD.hold[v] >= 0;
+  if (pinned) bite *= 1.6; else if (held) { bite *= 0.5; dmg *= 0.5; } // fending them off at arm's length
   if (A.shield[v] && !pinned) {
     const fx = Math.sin(A.h[v]), fz = Math.cos(A.h[v]);
     const dx = A.x[z] - A.x[v], dz = A.z[z] - A.z[v], d = Math.hypot(dx, dz) || 1;
     if ((dx * fx + dz * fz) / d > 0.2 && Math.random() < 0.8) {
       // the infected slams into the shield and tries to force its way through
       A.cd[z] += 0.35; A.pound[z] = 1.0; A.atkT[z] = 0;
-      A.hitT[v] = 0.45; A.x[v] -= (dx / d) * 0.22; A.z[v] -= (dz / d) * 0.22;
+      A.hitT[v] = 0.45; shove(v, -(dx / d) * 1.7, -(dz / d) * 1.7);
       sfx('clang', A.x[v], A.z[v], 0.8);
       // too many of them pressing on the shield: the line breaks and the officer goes down
       let press = 0;
       zgrid.query(A.x[v], A.z[v], 2.0, (j) => { if (A.st[j] === ST.ZOMBIE && A.pound[j] > 0 && (A.x[j] - A.x[v]) ** 2 + (A.z[j] - A.z[v]) ** 2 < 4) press++; });
-      if (press >= 3 && Math.random() < 0.1 * (press - 2)) { knockDown(z, v); if (Math.random() < 0.7) say(v, pick(["They're breaking through!", 'Shield down!', "Can't hold them!"]), 1.6); }
+      if (press >= 3 && Math.random() < 0.1 * (press - 2)) { knockDown(z, v); shove(v, -(dx / d) * 2, -(dz / d) * 2); if (Math.random() < 0.7) say(v, pick(["They're breaking through!", 'Shield down!', "Can't hold them!"]), 1.6); }
       return;
     }
   }
   A.hp[v] -= dmg; A.atkT[z] = 0.8;
-  if (!pinned) { if (role === RO.CIV) A.stun[v] = Math.max(A.stun[v], R(1.1, 2.0)); else A.hitT[v] = 0.45; }
+  if (!pinned && !held) { if (role === RO.CIV) A.stun[v] = Math.max(A.stun[v], R(1.1, 2.0)); else A.hitT[v] = 0.45; }
   sfx(Math.random() < 0.5 ? 'claw' : 'bite', A.x[v], A.z[v], 0.7); if (pinned && Math.random() < 0.5) sfx('tear', A.x[v], A.z[v], 0.6);
   if (Math.random() < 0.6) sfx(role === RO.CIV ? (A.female[v] ? 'screamF' : 'screamM') : 'hurtM', A.x[v], A.z[v], 0.85);
   fx_blood(A.x[v], A.z[v], 0.8); fx_spurt(A.x[v], A.z[v]);
@@ -451,7 +455,7 @@ function zombieAttack(z, v) {
   }
   if (role === RO.CIV) {
     A.panic[v] = 1;
-    if (A.hp[v] > 0 && !pinned) { scare(v, A.x[z], A.z[z]); if (Math.random() < 0.4) say(v, pick(CIV), 1.4); }
+    if (A.hp[v] > 0 && !pinned && !held) { scare(v, A.x[z], A.z[z]); if (Math.random() < 0.4) say(v, pick(CIV), 1.4); }
   }
   addNoise(A.x[v], A.z[v], 30, 1);
   if (role === RO.CIV) call911(A.x[v], A.z[v]);
@@ -487,6 +491,7 @@ function shoot(i, t) {
   if (A.ammo[i] === 0) { A.reloadT[i] = (rifle ? 2.2 : 1.6) * (1 + fatigueOf(i) * 0.5); A.ammo[i] = rifle ? 30 : 15; sfx(rifle ? 'reloadR' : (role === RO.COP && i % 4 === 0) ? 'shell' : 'reloadP', A.x[i], A.z[i], 0.7); if (Math.random() < 0.35) say(i, 'Reloading!', 1.4); }
   if (hit) {
     fx_spurt(A.x[t], A.z[t]); fx_blood(A.x[t], A.z[t], 0.6);
+    { const ux = A.x[t] - A.x[i], uz = A.z[t] - A.z[i], l = Math.hypot(ux, uz) || 1, k = rifle ? 0.7 : 0.5; shove(t, ux / l * k, uz / l * k); }
     if (A.st[t] === ST.ZOMBIE) {
       if (Math.random() < hs * 0.5 / Math.sqrt(ZK)) { W.stats.headshots++; kill(t, 'headshot', true); if (Math.random() < 0.15) say(i, role === RO.SOLDIER ? 'Target down!' : 'Suspect down!'); }
       else { A.hp[t] -= (role === RO.SOLDIER ? 9 : role === RO.SWAT ? 7 : 5) * (A.weap[i] === 2 ? 1.2 : 1); A.stun[t] = Math.max(A.stun[t], 0.15); A.hitT[t] = 0.45; if (A.hp[t] <= 0) kill(t, 'shot'); }
@@ -648,11 +653,11 @@ function updateDowned(i, dt) {
   const held = z >= 0 && A.st[z] === ST.ZOMBIE && A.mode[z] === MD.ZT && A.tgt[z] === i;
   if (held && A.fallT[i] > 1.0 && Math.random() < dt * (A.role[i] === RO.CIV ? 0.05 + 0.08 * A.stam[i] : A.role[i] === RO.COP ? 0.28 : 0.38)) {
     // fought it off
-    A.stun[z] = 1.1; A.stagT[z] = 0.9; A.mode[z] = MD.ZW; A.tgt[z] = -1; A.x[z] += Math.sin(A.h[i]) * 0.9; A.z[z] += Math.cos(A.h[i]) * 0.9;
+    A.stun[z] = 1.1; A.stagT[z] = 0.9; A.mode[z] = MD.ZW; A.tgt[z] = -1; { const dx = A.x[z] - A.x[i], dz = A.z[z] - A.z[i], d = Math.hypot(dx, dz) || 1; shove(z, dx / d * 3.4, dz / d * 3.4); }
     A.downT[i] = 0;
     if (A.role[i] !== RO.CIV && Math.random() < 0.5) say(i, pick(['Get off me!', 'Get it off!', "I'm up, I'm up!"]), 1.4);
   }
-  if (!held && A.fallT[i] > 0.9 && A.downT[i] > 0.05) A.downT[i] = 0.05;
+  if (!held && z >= 0 && A.fallT[i] > 0.9 && A.downT[i] > 0.05) A.downT[i] = 0.05;
   if (A.downT[i] <= 0) { A.downT[i] = 0; A.upT[i] = 1.5; A.fallT[i] = 0; }
   // infection still runs while pinned
   if (A.bite[i] > 0) { A.bite[i] -= dt; if (A.bite[i] <= 0) { A.bite[i] = 0.001; kill(i, 'turn'); } }
@@ -661,10 +666,10 @@ function updateDowned(i, dt) {
 export function zombiesNear(x, z, r) { let n = 0; zgrid.query(x, z, r, (j) => { if (A.st[j] === ST.ZOMBIE && (A.x[j] - x) ** 2 + (A.z[j] - z) ** 2 < r * r) n++; }); return n; }
 // an infected launches itself at someone; returns true when it takes them down
 function tryTackle(z, v) {
-  if (A.downT[v] > 0 || A.upT[v] > 0 || A.st[v] !== ST.ALIVE) return false;
+  if (A.downT[v] > 0 || A.upT[v] > 0 || A.st[v] !== ST.ALIVE || BD.hold[v] >= 0 || BD.hi[v] > W.t || A.climbT[v] > 0 || A.entT[v] > 0 || ACT.has(v) || CAR.has(v) || GUNNER.has(v)) return false;
   const role = A.role[v];
   let p;
-  if (role === RO.CIV) p = A.fast[z] ? 0.55 : (A.stun[v] > 0 ? 0.35 : 0.08);
+  if (role === RO.CIV) p = 1;
   else {
     const n = zombiesNear(A.x[v], A.z[v], 2.2);
     const base = role === RO.COP ? 0.13 : role === RO.SWAT ? 0.07 : 0.06;
@@ -674,14 +679,54 @@ function tryTackle(z, v) {
   p = Math.min(0.92, p * ZK);
   A.cd[z] = R(0.5, 0.9);
   if (Math.random() >= p) { if (A.fast[z] && Math.random() < 0.3) { A.stagT[z] = 0.5; } if (role === RO.CIV && A.terr[v] <= 0) scare(v, A.x[z], A.z[z]); sfx('biteMiss', A.x[v], A.z[v], 0.6); return false; }
-  knockDown(z, v);
+  grab(z, v);
   return true;
 }
-export function knockDown(z, v) {
-  const role = A.role[v];
+// they get hold of someone, who fights to stay up and get loose. From behind if that's where they came from
+function grab(z, v) {
+  const dx = A.x[z] - A.x[v], dz = A.z[z] - A.z[v], a = Math.atan2(dx, dz), rush = (A.vx[z] - A.vx[v]) * -dx + (A.vz[z] - A.vz[v]) * -dz, hard = rush / (Math.hypot(dx, dz) || 1) > 2.6;
+  A.mode[z] = MD.ZG; A.tgt[z] = v; A.cd[z] = R(0.7, 1.2); A.pound[z] = 0; A.atkT[z] = 0;
+  BD.hold[v] = z; BD.ht[v] = 0; BD.hm[v] = hard ? 0.5 : 0.6; BD.hk[v] = Math.abs(angDiff(A.h[v], a)) > 1.75 && Math.random() < 0.65 ? 1 : 0; // (the rest spin round to face it)
+  BD.ha[v] = a;
+  if (hard) { const l = Math.hypot(A.vx[z], A.vz[z]) || 1, k = Math.min(3, l * 0.6); shove(v, A.vx[z] / l * k, A.vz[z] / l * k); } // the weight of someone running into you
+  A.vx[v] = A.vz[v] = A.vx[z] = A.vz[z] = 0; A.stun[v] = 0; A.fireT[v] = A.reloadT[v] = A.hitT[v] = A.stagT[v] = 0;
+  sfx(A.role[v] === RO.CIV ? (A.female[v] ? 'screamF' : 'screamM') : 'hurtM', A.x[v], A.z[v], 0.8); addNoise(A.x[v], A.z[v], 35, 1);
+  if (A.role[v] === RO.CIV) { A.panic[v] = 1; call911(A.x[v], A.z[v]); }
+}
+const letGo = (v) => { const z = BD.hold[v]; BD.hold[v] = -1; BD.hi[v] = W.t + 1.3; if (z >= 0 && A.mode[z] === MD.ZG && A.tgt[z] === v) { A.mode[z] = MD.ZW; A.tgt[z] = -1; } return z; };
+// one step of a struggle on their feet
+function updateHeld(i, dt) {
+  const z = BD.hold[i], role = A.role[i]; A.vx[i] = A.vz[i] = 0;
+  if (A.st[z] !== ST.ZOMBIE || A.mode[z] !== MD.ZG || A.tgt[z] !== i || A.stun[z] > 0.2) { letGo(i); A.stagT[i] = 0.3; if (role === RO.CIV) scare(i, A.x[z], A.z[z]); return; } // somebody dealt with it
+  BD.ht[i] += dt; const t = BD.ht[i];
+  let help = 0; if ((i + frameNo) % 4 === 0) { zgrid.query(A.x[i], A.z[i], 1.4, (j) => { if (j !== z && A.st[j] === ST.ZOMBIE && A.tgt[j] === i && (A.x[j] - A.x[i]) ** 2 + (A.z[j] - A.z[i]) ** 2 < 1.5) help++; }); BD.help[i] = help; } else help = BD.help[i];
+  const id = role === RO.CIV ? ident(A.pid[i]).age : 30, s = role === RO.CIV ? (0.17 + 0.17 * A.stam[i]) * (0.4 + 0.6 * A.hp[i] / 100) * (id < 14 || id > 66 ? 0.65 : 1) : role === RO.COP ? 0.36 : 0.44;
+  const p = (A.fast[z] ? 0.235 : 0.17) * (0.6 + 0.4 * ZK) + Math.min(3, help) * 0.14 + Math.max(0, t - 4) * 0.04; // arms tire if (role === RO.CIV) A.stam[i] = Math.max(0.1, A.stam[i] - dt * 0.05);
+  BD.hm[i] += (s - p) * dt + (Math.random() - 0.5) * 0.9 * Math.sqrt(dt); if (t < 1.1) BD.hm[i] = Math.max(0.05, BD.hm[i]);
+  // the two of them lurch about, whoever's winning driving the other back
+  const a = BD.ha[i] += (Math.sin(t * 2.1 + i) * 0.35) * dt, ux = Math.sin(a), uz = Math.cos(a), push = (0.5 - Math.min(1, BD.hm[i])) * 0.9 + Math.sin(t * 3.7 + i) * 0.45;
+  A.x[i] -= ux * push * dt; A.z[i] -= uz * push * dt; pushOut(i);
+  const k = Math.min(1, dt * 9), r = REACH[BD.hk[i]], gx = A.x[i] + ux * r - A.x[z], gz = A.z[i] + uz * r - A.z[z], gd = Math.hypot(gx, gz), gk = Math.min(k, 3.5 * dt / (gd || 1)); A.x[z] += gx * gk; A.z[z] += gz * gk; A.vx[z] = A.vz[z] = 0;
+  A.h[i] += angDiff(A.h[i], BD.hk[i] ? a + Math.PI : a) * k; A.h[z] += angDiff(A.h[z], a + Math.PI) * k;
+  if (A.bite[i] > 0) { A.bite[i] -= dt; if (A.bite[i] <= 0) { A.bite[i] = 0.001; letGo(i); kill(i, 'turn'); return; } }
+  if (t < 1.1) return;
+  if (BD.hm[i] >= 1) { // free: a shove that sends it reeling
+    letGo(i); A.stun[z] = R(1, 1.6); A.stagT[z] = 1; shove(z, ux * 4.2, uz * 4.2); A.shoveT[i] = 0.5; A.gx[i] = A.x[z]; A.gz[i] = A.z[z]; sfx('bash', A.x[i], A.z[i], 0.5);
+    if (Math.random() < 0.5) say(i, pick(role === RO.CIV ? ['Get off me!', 'No! No!', 'Get away!'] : ['Get off me!', 'Get back!', "I'm clear!"]), 1.3);
+  } else if (BD.hm[i] <= 0) { const kind = BD.hk[i]; BD.hold[i] = -1; knockDown(z, i, kind ? 4 : 3); shove(i, -ux * 1.6, -uz * 1.6); }
+}
+// off their feet without anyone on top of them: hit by a car, thrown by a blast
+function floor(i, dx, dz, t) {
+  if (A.downT[i] > 0) return; if (BD.hold[i] >= 0) letGo(i);
+  A.downT[i] = t; A.fallT[i] = 0; A.upT[i] = 0; A.pin[i] = -1; A.stun[i] = 0; A.stagT[i] = 0; A.shoveT[i] = 0; A.fireT[i] = A.reloadT[i] = A.hitT[i] = 0;
+  BD.lie[i] = Math.sin(A.h[i]) * dx + Math.cos(A.h[i]) * dz > 0 ? 4 : 3; // hit in the back: onto their face
+}
+// taken to the ground. way: 3 on their back, 4 on their face; already: they're down there already
+export function knockDown(z, v, way = 3, already = false) {
+  const role = A.role[v]; if (BD.hold[v] >= 0 && BD.hold[v] !== z) letGo(v); BD.hold[v] = -1; BD.lie[v] = way;
   A.tackT[z] = 0.6; A.mode[z] = MD.ZT; A.tgt[z] = v; A.cd[z] = 0.75; A.pound[z] = 0;
-  A.h[v] = Math.atan2(A.x[z] - A.x[v], A.z[z] - A.z[v]); // falls backwards, away from the attacker
-  A.downT[v] = role === RO.CIV ? R(5, 9) : R(3, 6); A.fallT[v] = 0; A.pin[v] = z; A.stun[v] = 0; A.vx[v] = A.vz[v] = 0;
+  if (way === 3) A.h[v] = Math.atan2(A.x[z] - A.x[v], A.z[z] - A.z[v]); // falls backwards, away from the attacker
+  A.downT[v] = role === RO.CIV ? R(5, 9) : R(3, 6); A.fallT[v] = already ? 0.7 : 0; A.pin[v] = z; A.stun[v] = 0; A.vx[v] = A.vz[v] = 0;
   A.fireT[v] = 0; A.reloadT[v] = 0; A.hitT[v] = 0;
   sfx('thud', A.x[v], A.z[v], 0.9);
   sfx(role === RO.CIV ? (A.female[v] ? 'screamF' : 'screamM') : 'hurtM', A.x[v], A.z[v], 0.9);
@@ -690,6 +735,25 @@ export function knockDown(z, v) {
   else { if (Math.random() < 0.5) radio('UNIT', `${pick(['Officer down', 'Man down', 'They took him down'])}! ${locName(A.x[v], A.z[v])}!`, true); }
 }
 
+const BODY = {
+  skip: (i) => A.climbT[i] > 0 || A.entT[i] > 0 || CAR.has(i) || GUNNER.has(i) || ACT.has(i),
+  // lying on the ground, rather than on the way down or back up?
+  flat: (i) => { const s = A.st[i]; if (s === ST.CORPSE) return (A.deadT[i] > 0.6 || BD.lie[i] >= 3) && !(A.rise[i] > 0 && A.rise[i] < 1); if (s !== ST.ALIVE) return false; return A.downT[i] > 0 ? A.fallT[i] > 0.4 : A.upT[i] > 0.9 || (A.mode[i] === MD.INJ && A.role[i] === RO.CIV); },
+  fix: pushOut,
+  // two people run into each other hard enough to notice
+  bump(i, j, dx, dz, vn) {
+    const slow = A.vx[i] ** 2 + A.vz[i] ** 2 < A.vx[j] ** 2 + A.vz[j] ** 2 ? i : j, fast = slow === i ? j : i, k = (slow === j ? 1 : -1) * vn * 0.4; shove(slow, dx * k, dz * k);
+    if (A.st[slow] === ST.ZOMBIE) A.stagT[slow] = Math.max(A.stagT[slow], 0.35); else if (A.st[slow] === ST.ALIVE && A.vx[slow] ** 2 + A.vz[slow] ** 2 < 1.5) { A.hitT[slow] = 0.45; if (W.phase <= 1 && A.role[slow] === RO.CIV && A.panic[slow] < 0.3 && Math.random() < 0.15) say(slow, pick(['Hey!', 'Watch it!', 'Excuse you!']), 1.3); }
+    if (vn > 3.4 && A.st[fast] === ST.ALIVE && A.role[fast] === RO.CIV && Math.random() < 0.3) A.stagT[fast] = 1.1; // loses their footing for a moment
+  },
+};
+// get down beside someone on the ground and stay there. true once they're in place
+function beside(i, t, dt) {
+  if (!claim(i, t, A, inWall)) { steer(i, A.x[t], A.z[t], 1.5, dt, 1.7); return false; }
+  const px = place.x, pz = place.z, ph = place.h, d = Math.hypot(px - A.x[i], pz - A.z[i]);
+  if (d > 0.16) { steer(i, px, pz, Math.min(2.8, Math.max(0.7, d * 5)), dt, 0.02); if (d > 0.4) return false; } else A.vx[i] = A.vz[i] = 0;
+  A.h[i] += angDiff(A.h[i], ph) * Math.min(1, dt * 9); kneel(i); return true;
+}
 export function updateAgents(dt) {
   ZK = Math.max(1, CFG.brutal || 1);
   frameNo++;
@@ -719,20 +783,21 @@ export function updateAgents(dt) {
     if (A.atkT[i] > 0) A.atkT[i] -= dt; if (A.bashT[i] > 0) A.bashT[i] -= dt; if (A.batT[i] > 0) A.batT[i] -= dt; if (A.pound[i] > 0) A.pound[i] -= dt;
     if (A.stagT[i] > 0) { A.stagT[i] -= dt; A.vx[i] *= 0.92; A.vz[i] *= 0.92; }
     if (A.tackT[i] > 0) A.tackT[i] -= dt; if (A.terr[i] > 0) A.terr[i] -= dt;
-    if (A.shoveT[i] > 0) { A.shoveT[i] -= dt; A.vx[i] = A.vz[i] = 0; if (A.shoveT[i] <= 0) scare(i, A.gx[i], A.gz[i]); else continue; }
+    if (A.shoveT[i] > 0) { A.shoveT[i] -= dt; A.vx[i] = A.vz[i] = 0; if (A.shoveT[i] <= 0) { if (A.role[i] === RO.CIV) scare(i, A.gx[i], A.gz[i]); } else continue; }
     if (A.climbT[i] > 0) { updateClimb(i, dt); continue; }
     if (A.entT[i] > 0) { if (!updateDoorway(i, dt)) continue; continue; }
     A.bar[i] = -1;
     if (s === ST.ALIVE && A.downT[i] > 0) { if (updateDowned(i, dt)) continue; }
     if (A.upT[i] > 0) { A.upT[i] -= dt; A.vx[i] = A.vz[i] = 0; if (A.upT[i] <= 0 && A.role[i] === RO.CIV) { const z = A.pin[i]; scare(i, z >= 0 ? A.x[z] : A.x[i] - Math.sin(A.h[i]), z >= 0 ? A.z[z] : A.z[i] - Math.cos(A.h[i])); A.pin[i] = -1; } continue; }
+    if (s === ST.ALIVE && BD.hold[i] >= 0) { updateHeld(i, dt); continue; }
     if (A.stun[i] > 0 && s === ST.ALIVE && A.role[i] === RO.CIV && A.stun[i] > 0.3 && Math.random() < dt * (0.25 + 0.5 * A.stam[i]) * (A.hp[i] / 100)) {
       // fights free: shove whoever has hold of them
-      zgrid.query(A.x[i], A.z[i], 1.6, (j) => { if (A.st[j] === ST.ZOMBIE && A.mode[j] !== MD.ZT && A.stun[j] <= 0) { A.stun[j] = 0.8; A.stagT[j] = 0.8; A.x[j] += (A.x[j] - A.x[i]) * 0.6; A.z[j] += (A.z[j] - A.z[i]) * 0.6; } });
+      zgrid.query(A.x[i], A.z[i], 1.6, (j) => { if (A.st[j] === ST.ZOMBIE && A.mode[j] !== MD.ZT && A.stun[j] <= 0) { A.stun[j] = 0.8; A.stagT[j] = 0.8; const dx = A.x[j] - A.x[i], dz = A.z[j] - A.z[i], d = Math.hypot(dx, dz) || 1; shove(j, dx / d * 3.2, dz / d * 3.2); } });
       A.stun[i] = 0; A.shoveT[i] = 0.5; sfx('bash', A.x[i], A.z[i], 0.5);
       { let zx = A.x[i], zz = A.z[i], bd = 9; zgrid.query(A.x[i], A.z[i], 2.5, (j) => { const d2 = (A.x[j] - A.x[i]) ** 2 + (A.z[j] - A.z[i]) ** 2; if (A.st[j] === ST.ZOMBIE && d2 < bd) { bd = d2; zx = A.x[j]; zz = A.z[j]; } }); A.gx[i] = zx; A.gz[i] = zz; }
       if (Math.random() < 0.4) say(i, pick(['Get off me!', 'No! No!', 'Get away!']), 1.3);
     }
-    if (A.stun[i] > 0) { if (A.stun[i] > 0.4 && A.mode[i] === MD.ZT) { A.mode[i] = MD.ZW; A.tgt[i] = -1; } A.stun[i] -= dt; A.vx[i] *= 0.8; A.vz[i] *= 0.8; move(i, dt); continue; }
+    if (A.stun[i] > 0) { if (A.stun[i] > 0.4 && (A.mode[i] === MD.ZT || A.mode[i] === MD.ZG)) { A.mode[i] = MD.ZW; A.tgt[i] = -1; } A.stun[i] -= dt; A.vx[i] *= 0.8; A.vz[i] *= 0.8; move(i, dt); continue; }
     A.cd[i] -= dt;
     // perception tick
     A.per[i] -= dt;
@@ -748,6 +813,7 @@ export function updateAgents(dt) {
       if (A.bite[i] <= 0) { A.bite[i] = 0.001; kill(i, 'turn'); }
     }
   }
+  solveBodies(A, dt, W.t, BODY);
 }
 
 function scan(g, i, r, fn) {
@@ -768,8 +834,7 @@ function perceiveSep(i, r, fn) {
     if (d2 > r * r) return;
     if (d2 < 0.5 && d2 > 1e-6 && A.st[j] !== ST.CORPSE) {
       const d = Math.sqrt(d2); sx -= (dx / d) * (0.7 - d) * 3; sz -= (dz / d) * (0.7 - d) * 3;
-      if (d < 0.6) { const k = (0.6 - d) * 0.5 / d; A.x[i] -= dx * k; A.z[i] -= dz * k; }
-    } else if (d2 <= 1e-6 && A.st[j] !== ST.CORPSE) { A.x[i] += R(-0.2, 0.2); A.z[i] += R(-0.2, 0.2); }
+    }
     fn(j, dx, dz, d2);
   });
   A.sx[i] = clamp(sx, -3, 3); A.sz[i] = clamp(sz, -3, 3);
@@ -963,7 +1028,7 @@ function decideAfterFlee(i) {
 }
 
 function updateZombie(i, dt, perceive, sight) {
-  if (perceive && A.mode[i] !== MD.ZT) {
+  if (perceive && A.mode[i] !== MD.ZT && A.mode[i] !== MD.ZG) {
     const zs = (A.fast[i] ? sight * 1.25 : sight) * (A.mode[i] === MD.ZH ? 0.6 : 1);
     // short eyes, but movement and screaming catch them from further off; the still and quiet get passed by
     const far = zs * 1.9;
@@ -1010,11 +1075,16 @@ function updateZombie(i, dt, perceive, sight) {
       const dd = Math.hypot(A.x[t] - A.x[i], A.z[t] - A.z[i]);
       if (A.downT[t] > 0 && A.pin[t] !== i) {
         // someone already has them: pile on and tear at them
-        const d = steer(i, A.x[t], A.z[t], chase, dt, 0.8);
-        if (d < 1.1 && A.cd[i] <= 0) zombieAttack(i, t);
+        if (dd > 2.6) steer(i, A.x[t], A.z[t], chase, dt, 0.8);
+        else if (beside(i, t, dt)) { if (A.cd[i] <= 0) zombieAttack(i, t); }
+        else if (perceive && Math.random() < 0.25) { A.mode[i] = MD.ZW; A.tgt[i] = -1; } // no room round this one
         break;
       }
-      if (dd < (A.fast[i] ? 3.4 : 1.5) && dd > 0.5 && A.cd[i] <= 0 && tryTackle(i, t)) break;
+      if (BD.hold[t] >= 0) { // another one has hold of them: crowd in, claw, pull them down
+        if (steer(i, A.x[t], A.z[t], chase, dt, 0.7) < 1.05 && A.cd[i] <= 0) zombieAttack(i, t);
+        break;
+      }
+      if (dd < 1.2 && A.cd[i] <= 0 && tryTackle(i, t)) return;
       const d = steer(i, A.x[t], A.z[t], dd < 3 ? Math.max(chase, 3.3) : chase, dt, 0.6);
       if (d < 0.95 && A.cd[i] <= 0) zombieAttack(i, t);
       if (d > 45) { A.mode[i] = MD.ZW; A.tgt[i] = -1; }
@@ -1023,17 +1093,16 @@ function updateZombie(i, dt, perceive, sight) {
     case MD.ZT: {
       const t = A.tgt[i];
       if (t < 0 || A.st[t] !== ST.ALIVE || A.pin[t] !== i || A.downT[t] <= 0) { A.mode[i] = MD.ZW; A.tgt[i] = -1; break; }
-      // straddle the victim from the feet end, face down over their chest (victim lies head-back from A.x/A.z)
-      const bx = Math.sin(A.h[t]), bz = Math.cos(A.h[t]);
-      const tx = A.x[t] + bx * 0.15, tz = A.z[t] + bz * 0.15;
-      const k = Math.min(1, dt * (A.tackT[i] > 0 ? 7 : 12));
-      A.x[i] += (tx - A.x[i]) * k; A.z[i] += (tz - A.z[i]) * k; A.vx[i] = A.vz[i] = 0;
-      A.h[i] = Math.atan2(-bx, -bz);
-      if (A.cd[i] <= 0 && A.tackT[i] <= 0) zombieAttack(i, t);
-      return;
+      // down beside them, over their chest
+      if (beside(i, t, dt)) { if (A.cd[i] <= 0 && A.fallT[t] > 0.6) zombieAttack(i, t); }
+      break;
+    }
+    case MD.ZG: { // holding on to someone who's still on their feet (updateHeld moves them both)
+      const t = A.tgt[i]; if (t < 0 || A.st[t] !== ST.ALIVE || BD.hold[t] !== i) { A.mode[i] = MD.ZW; A.tgt[i] = -1; break; }
+      if (A.cd[i] <= 0) { zombieAttack(i, t); A.cd[i] = R(1.2, 2) / Math.sqrt(ZK); } return;
     }
     case MD.ZF: {
-      steer(i, A.x[i], A.z[i], 0, dt);
+      const t = A.tgt[i]; if (!(t >= 0 && A.st[t] === ST.CORPSE && !(A.rise[t] > 0 && A.rise[t] < 2.8) && Math.abs(A.x[t] - A.x[i]) < 4 && Math.abs(A.z[t] - A.z[i]) < 4 && beside(i, t, dt))) steer(i, A.x[i], A.z[i], 0, dt);
       if (Math.random() < dt * 0.5) sfx('tear', A.x[i], A.z[i], 0.45);
       A.tm[i] -= dt; if (A.tm[i] <= 0) { A.mode[i] = MD.ZW; A.tgt[i] = -1; }
       break;
@@ -1173,7 +1242,7 @@ function updateResponder(i, dt, perceive) {
     // drag an infected off a pinned partner
     for (let k = 0; k < cand.length && k < 12; k += 2) {
       const j = cand[k];
-      if (cand[k + 1] > 7 || A.mode[j] !== MD.ZT || A.batT[i] > 0) continue;
+      if (cand[k + 1] > 7 || (A.mode[j] !== MD.ZT && A.mode[j] !== MD.ZG) || A.batT[i] > 0) continue;
       const v = A.tgt[j]; if (v < 0 || A.role[v] === RO.CIV && Math.random() < 0.5) continue;
       A.stun[j] = 1.2; A.stagT[j] = 1.0; A.batT[i] = 0.7; A.h[i] = Math.atan2(A.x[j] - A.x[i], A.z[j] - A.z[i]);
       sfx('bash', A.x[j], A.z[j], 0.8);
@@ -1230,7 +1299,7 @@ function updateResponder(i, dt, perceive) {
             if (Math.random() < 0.6) say(i, pick(['Taser! Taser!', "He's not going down!", "Five seconds and he's still coming!"]), 1.6);
           } else if (tool === 'bean') {
             fx_tracer(A.x[i], A.z[i], A.x[t], A.z[t], 1, 0.6, 0.3); sfx('shotgun', A.x[i], A.z[i], 0.75); addNoise(A.x[i], A.z[i], 90, 1.5, 1);
-            A.stagT[t] = 0.4; A.hitT[t] = 0.45; A.x[t] += (dx / (d || 1)) * 0.4; A.z[t] += (dz / (d || 1)) * 0.4;
+            A.stagT[t] = 0.4; A.hitT[t] = 0.45; shove(t, dx / (d || 1) * 2.4, dz / (d || 1) * 2.4);
             if (Math.random() < 0.5) say(i, pick(['Beanbag out!', 'Less lethal! Less lethal!', "Hit him twice, he's still up!"]), 1.6);
           } else {
             // a canister lobbed into the crowd: the living choke and scatter, the dead walk through it
@@ -1248,17 +1317,17 @@ function updateResponder(i, dt, perceive) {
       if (A.shield[i] && d < 1.8 && A.cd[i] <= 0 && A.bashT[i] <= 0 && facing && Math.random() < 0.5) {
         A.h[i] = face; A.cd[i] = R(0.9, 1.4); A.bashT[i] = 0.6; tire(i, 0.03);
         A.stun[t] = R(1.2, 2.2); A.hitT[t] = 0.45;
-        A.x[t] += (dx / (d || 1)) * 2.0; A.z[t] += (dz / (d || 1)) * 2.0;
+        shove(t, dx / (d || 1) * 5, dz / (d || 1) * 5);
         sfx('bash', A.x[t], A.z[t], 0.8); addNoise(A.x[i], A.z[i], 25, 0.5, 1);
       } else if (d < 1.5 && A.cd[i] <= 0 && facing) {
         A.h[i] = face; A.cd[i] = R(1.0, 1.5);
         if (!A.shield[i]) { A.batT[i] = 0.7; sfx('swing', A.x[i], A.z[i], 0.6); }
         sfx('bash', A.x[t], A.z[t], 0.7);
         A.hitT[t] = 0.45;
-        const kb = A.shield[i] ? 2.2 : 0.8;
+        const kb = A.shield[i] ? 5.2 : 3.2;
         A.stun[t] = A.shield[i] ? R(2, 3) : R(1, 2);
         A.hp[t] -= A.shield[i] ? 4 : 6;
-        A.x[t] += (dx / (d || 1)) * kb; A.z[t] += (dz / (d || 1)) * kb;
+        shove(t, dx / (d || 1) * kb, dz / (d || 1) * kb);
         addNoise(A.x[i], A.z[i], 25, 0.5);
         if (A.hp[t] <= 0) kill(t, 'melee');
       }
@@ -1521,6 +1590,7 @@ function abandon(v) {
   v.occ = 0; v.alarm = Math.random() < 0.3 ? R(20, 60) : 0;
 }
 
+const CHIT = new Float32Array(8000); // hit by a car a moment ago, until
 const minds = (j) => A.st[j] === ST.ALIVE && A.downT[j] <= 0 && !GUNNER.has(j) && !CAR.has(j) && !ACT.has(j);
 function hitAgents(v) {
   const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw), rx = fz, rz = -fx;
@@ -1532,13 +1602,15 @@ function hitAgents(v) {
     if (Math.abs(f) > v.L / 2 + by || Math.abs(l) > v.W / 2 + by) return;
     if (v.sp > 1.5) v.gore = Math.max(v.gore || 0, s === ST.CORPSE ? 16 : 34); // metres of bloody tyre tracks still to come
     if (s === ST.CORPSE) { if (v.armored && A.rise[j] > 0 && v.sp > 3) { A.rise[j] = -1; permDead.push(j); fx_blood(A.x[j], A.z[j]); } return; }
+    if (CHIT[j] > W.t && s !== ST.CORPSE) return; // already on their way
     if (v.sp < 2.5) { A.x[j] += rx * Math.sign(l || 1) * 0.6; A.z[j] += rz * Math.sign(l || 1) * 0.6; return; }
     // police and military drivers don't run down their own people: shove them aside
-    if ((v.kind === 'unit' || v.armored) && s === ST.ALIVE && A.role[j] !== RO.CIV) { A.x[j] += rx * Math.sign(l || 1) * 1.2; A.z[j] += rz * Math.sign(l || 1) * 1.2; A.stagT[j] = 0.6; return; }
+    if ((v.kind === 'unit' || v.armored) && s === ST.ALIVE && A.role[j] !== RO.CIV) { shove(j, rx * Math.sign(l || 1) * 4.5, rz * Math.sign(l || 1) * 4.5); CHIT[j] = W.t + 0.5; A.stagT[j] = 0.6; return; }
     const dmg = v.sp * (v.armored ? 14 : 8);
-    A.hp[j] -= dmg; A.stun[j] = 0.6; A.stagT[j] = 1.4; hurt(j, 'car');
+    A.hp[j] -= dmg; CHIT[j] = W.t + 0.9; hurt(j, 'car');
     sfx('thud', A.x[j], A.z[j], 0.8);
-    A.x[j] += rx * Math.sign(l || 1) * 2 + fx * 1.5; A.z[j] += rz * Math.sign(l || 1) * 2 + fz * 1.5;
+    // thrown the way the car was going and off to the side; a slow one only knocks them back
+    { const sd = Math.sign(l || 1), a = Math.min(8, v.sp * 0.8), b = 2.2 + v.sp * 0.2; if (v.sp > 4.5 && s === ST.ALIVE && A.hp[j] > 0) floor(j, fx, fz, R(1.4, 3)); else { A.stun[j] = 0.6; A.stagT[j] = 1.4; } A.vx[j] = A.vz[j] = 0; shove(j, fx * a + rx * sd * b, fz * a + rz * sd * b); }
     fx_blood(A.x[j], A.z[j], 1.2); fx_spurt(A.x[j], A.z[j]);
     if (A.hp[j] <= 0) kill(j, v.armored ? 'crush' : 'car', v.armored);
     if (!v.armored) v.sp *= 0.85;
@@ -1749,7 +1821,7 @@ function shovePeople(v) {
     const dx = A.x[j] - v.x, dz = A.z[j] - v.z, f = dx * fx + dz * fz, l = dx * rx + dz * rz;
     if (f < -v.L / 2 || f > v.L / 2 + 1.5 || Math.abs(l) > v.W / 2 + 0.4) return;
     const side = l >= 0 ? 1 : -1, push = v.W / 2 + 0.5 - Math.abs(l);
-    A.x[j] += rx * side * push; A.z[j] += rz * side * push;
+    A.x[j] += rx * side * Math.min(push, 0.15); A.z[j] += rz * side * Math.min(push, 0.15); if (Math.hypot(BD.kx[j], BD.kz[j]) < 2) shove(j, rx * side * 2.6, rz * side * 2.6);
     if (A.st[j] === ST.ZOMBIE) { A.stun[j] = Math.max(A.stun[j], 0.6); A.stagT[j] = 1.2; }
   });
 }
@@ -1955,7 +2027,7 @@ export function explode(x, z, p, cause = 'gas') {
     if (d < r1) { kill(j, 'explosion', true); A.burn[j] = 1; if (wasCiv && (cause === 'air' || cause === 'tank' || cause === 'demo')) W.stats.collateral++; }
     else {
       A.hp[j] -= (1 - d / r2) * 80; A.stun[j] = 0.5; A.stagT[j] = 1.3; hurt(j, 'blast');
-      const k = (r2 - d) / r2 * 3; A.x[j] += ((A.x[j] - x) / (d || 1)) * k; A.z[j] += ((A.z[j] - z) / (d || 1)) * k;
+      { const ux = (A.x[j] - x) / (d || 1), uz = (A.z[j] - z) / (d || 1), k = (r2 - d) / r2; if (k > 0.45 && s === ST.ALIVE && A.hp[j] > 0) floor(j, ux, uz, R(1.5, 3.5)); shove(j, ux * (2 + k * 8), uz * (2 + k * 8)); }
       if (A.hp[j] <= 0) { kill(j, s === ST.ZOMBIE ? 'shot' : (cause === 'air' || cause === 'tank' ? 'collateral' : 'blast')); }
       else if (s === ST.ALIVE && A.role[j] === RO.CIV) { A.panic[j] = 1; startFlee(j, x, z); }
     }
