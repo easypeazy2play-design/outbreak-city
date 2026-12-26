@@ -736,7 +736,7 @@ export function knockDown(z, v, way = 3, already = false) {
 }
 
 const BODY = {
-  skip: (i) => A.climbT[i] > 0 || A.entT[i] > 0 || CAR.has(i) || GUNNER.has(i) || ACT.has(i),
+  skip: (i) => A.climbT[i] > 0 || A.entT[i] > 0 || (CAR.size && CAR.has(i)) || (GUNNER.size && GUNNER.has(i)) || (ACT.size && ACT.has(i)),
   // lying on the ground, rather than on the way down or back up?
   flat: (i) => { const s = A.st[i]; if (s === ST.CORPSE) return (A.deadT[i] > 0.6 || BD.lie[i] >= 3) && !(A.rise[i] > 0 && A.rise[i] < 1); if (s !== ST.ALIVE) return false; return A.downT[i] > 0 ? A.fallT[i] > 0.4 : A.upT[i] > 0.9 || (A.mode[i] === MD.INJ && A.role[i] === RO.CIV); },
   fix: pushOut,
@@ -813,7 +813,7 @@ export function updateAgents(dt) {
       if (A.bite[i] <= 0) { A.bite[i] = 0.001; kill(i, 'turn'); }
     }
   }
-  solveBodies(A, dt, W.t, BODY);
+  BODY.cx = W.camX ?? 0; BODY.cz = W.camZ ?? 0; BODY.view = 60 + (W.camH || 100) * 1.6; solveBodies(A, dt, W.t, BODY);
 }
 
 function scan(g, i, r, fn) {

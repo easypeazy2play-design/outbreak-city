@@ -43,7 +43,7 @@ export const kneeling = (z) => tick - KN[z] < 2;
 // o: { skip(i), flat(i), wall fix(i), bump(i, j, v) }
 export function solveBodies(A, dt, now, o) {
   tick++; { const t = OCP; OCP = OCC; OCC = t; OCC.fill(0); }
-  head.fill(-1); up.length = down.length = 0;
+  const rest = tick & 1; head.fill(-1); up.length = down.length = 0;
   for (let i = 0; i < A.n; i++) {
     const s = A.st[i]; if (s === 0 || o.skip(i)) { if (s && KX && (KX[i] || KZ[i])) KX[i] = KZ[i] = 0; continue; }
     const kx = KX[i], kz = KZ[i];
@@ -53,6 +53,7 @@ export function solveBodies(A, dt, now, o) {
     WANT[i] = 0;
     if (o.flat(i)) { down.push(i); lieSeg(A.x[i], A.z[i], A.h[i], LIE[i], seg, i * 4); continue; }
     if (s === 3) continue;
+    if (rest && (Math.abs(A.x[i] - o.cx) > o.view || Math.abs(A.z[i] - o.cz) > o.view)) { LIFT[i] = 0; continue; } // out of sight: every other step will do
     const a = cx[i] = Math.floor(A.x[i] / CELL), b = cz[i] = Math.floor(A.z[i] / CELL), k = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) & (BUCKETS - 1); next[i] = head[k]; head[k] = i; up.push(i);
   }
   for (const i of up) {

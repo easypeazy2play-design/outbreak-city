@@ -643,7 +643,7 @@ function frameBody(now) {
   W.simMs = W.simMs * 0.9 + (performance.now() - t0) * 0.1 || 0;
   // render
   const w = canvas.clientWidth, h = canvas.clientHeight;
-  W.camH = cam.h; U.uTime.value = W.t;
+  W.camH = cam.h; W.camX = cam.x; W.camZ = cam.z; U.uTime.value = W.t;
   autoQuality(rdt);
   sizeIfNeeded(w, h);
   W.agentShadows = W.quality === 2 ? cam.h < 300 : W.quality === 1 ? cam.h < 160 : false;

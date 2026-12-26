@@ -16,8 +16,10 @@ Three.js, the character animations and all sound effects are built in — no dow
 - **It begins with one person**: every run opens on patient zero. You see their name, age, job, family, how it happened, and how long they have left.
 - **Interiors**: homes with several different layouts, offices, grocery stores, clothes and book shops, laundromats, diners, cafés, bars, warehouses, churches, clinics, police stations and St. Vincent Medical Center. No two floor plans are the same. Rest the cursor on a building and it opens up.
 - **Everyone indoors is real**: each person in a building has a name, clothes and a spot of their own. They cook, read, sleep, work and talk until something happens, then hide, run upstairs or make for the door, and the same person carries on in the street. Nobody turns unless one of the infected got to them.
-- **Everyone moves their own way**: nearly 170 animations. People walk, sit, stand, run and fall differently depending on age, injuries, fear and habit, and no two infected shuffle quite alike.
+- **Everyone moves their own way**: about 175 animations. People walk, sit, stand, run and fall differently depending on age, injuries, fear and habit, and no two infected shuffle quite alike.
 - **People and traffic**: people on foot walk around parked, wrecked and stopped vehicles, wait for the lights at crossings and jump out of the way of moving cars. Panic overrides all of it.
+- **Bodies take up room**: nobody walks through anybody. Crowds squeeze past each other, a hard bump makes someone stumble, and people on the ground are in the way.
+- **A fight to stay standing**: anyone the infected grab wrestles on their feet first. They may shove free, get bitten, or be dragged down, sooner if more pile on.
 - **Collapse, object by object**: every tree, car, lamp, bench and bus stop has its own stages, from ordinary to neglected, wrecked and burnt out. Barricades, covered bodies, tents and HELP signs on roofs turn up as it gets worse, and blood and bloody tyre tracks stay on the road.
 - **Police stations**: patrol cars and SWAT trucks come from the six stations. If the infected take a station, it stops answering. Lose them all and no more police come.
 - **The army arrives by air**: soldiers rope down from helicopters, and cargo helicopters set Humvees down on the street.

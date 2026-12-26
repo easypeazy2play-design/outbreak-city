@@ -165,6 +165,7 @@ then open the address it prints (usually <http://localhost:3000>).
 | `src/indoor.js`, `src/routine.js`, `src/looks.js` | Everyone inside buildings: coming and going, hiding, being caught; what they do all day; what each person looks like |
 | `src/moves.js`, `src/chars.js` | Which animation each person uses for what they're doing, and the animations themselves |
 | `src/around.js` | Walking around vehicles and getting out of their way |
+| `src/bodies.js` | Collisions between people: crowds, bodies on the ground, shoves and knocks |
 | `src/view.js`, `src/post.js` | The angled camera, buildings opening up, outlines and picture grading |
 | `src/render.js`, `src/draw.js`, `src/people.js` | Graphics: city, vehicles, characters and animation |
 | `src/state.js` | Shared state and the default **settings** (`CFG`) |
