@@ -141,6 +141,7 @@ function kitchen(z) {
   if (Math.min(z.w, z.d) > 3.6 && k > 0.62) { z.put('island', z.w / 2, z.d / 2, z.w > z.d ? 0 : 2) && [-0.5, 0.5].forEach((q) => z.w > z.d ? z.put('stool', z.w / 2 + q, z.d / 2 - 0.85, 1, { pad: 0 }) : z.put('stool', z.w / 2 - 0.85, z.d / 2 + q, 2, { pad: 0 })); }
   else if (Math.min(z.w, z.d) > 3.7) z.table(k < 0.35 ? 'dtable' : 'rtable', z.w * (0.42 + 0.16 * z.r()), z.d * (0.4 + 0.16 * z.r()), k < 0.35 ? F4 : F22) || z.table('rtable', z.w / 2, z.d * 0.4, F2);
   else if (z.w * z.d > 11) z.table('rtable', z.w / 2, z.d * 0.4, []);
+  if (z.w * z.d > 24) { const l = z.w > z.d; for (const q of [0.76, 0.24]) if (z.table(k > 0.8 ? 'rtable' : 'dtable', l ? z.w * q : z.w * 0.5, l ? z.d * 0.5 : z.d * q, k > 0.8 ? F22 : F4)) break; z.any('shelf'); if (z.w * z.d > 34) z.any('sofa'); } // a kitchen big enough to eat in
   z.corner('bin'); if (z.w * z.d > 16) z.corner('plant');
 }
 function bedroom(z, small) {
@@ -380,9 +381,14 @@ function warehouse(P) {
     const left = du > Wd / 2, a0 = left ? 0 : Wd - 4.6, a1 = left ? 4.6 : Wd; z.wallA(4, a0, a1); z.wallB(left ? a1 : a0, 0, 4, [2]);
     privateOffice(z.sub(a0, 0, a1, 4, 'lino', 'site office'));
   }
-  const along = D > 14; // rows of racking with fork-lift lanes between
-  for (let u = 2.4; u < Wd - 1.6; u += 4.3) { if (Math.abs(u - du) < 1.7) continue; for (let v = 6.2; v < D - 1.6; v += 2.85) if (!along || Math.floor((v - 6.2) / 2.85) % 6 !== 5) P.put('rack', u, v, 2, { pad: 0.02 }); }
-  for (let k = 0; k < Math.min(26, Math.floor(Wd * D / 90)); k++) P.put(P.r() < 0.6 ? 'pallet' : 'crate', 1 + P.r() * (Wd - 2), 2.6 + P.r() * (D - 3.6), P.r() < 0.5 ? 0 : 2, { pad: 0.75 });
+  const kind = P.pick(['racks', 'cross', 'blocks', 'works', 'racks']), gap = 1.5 + 0.9 * P.r(), brk = 4 + ((P.r() * 4) | 0), lane = du;
+  if (kind === 'racks' || kind === 'works') { // racking running away from the door, with fork-lift lanes between
+    const from = kind === 'works' ? D * 0.48 : 6.2; for (let u = 2.4; u < Wd - 1.6; u += 2.8 + gap) { if (Math.abs(u - lane) < 1.7) continue; for (let v = from; v < D - 1.6; v += 2.85) if (Math.floor((v - from) / 2.85) % brk !== brk - 1) P.put('rack', u, v, 2, { pad: 0.02 }); }
+    if (kind === 'works') for (let v = 6; v < from - 1.4; v += 3.4) for (let u = 2.4; u < Wd - 2; u += 3.6) { const q = P.r(); if (q < 0.4) { P.put('dtable', u, v, 0, { pad: 0.4 }); P.put('stool', u, v + 0.8, 0, { pad: 0 }); } else if (q < 0.6) P.put('crate', u, v, 0, { pad: 0.6 }); else if (q < 0.75) P.put('shelf', u, v, 0, { pad: 0.6 }); }
+  } else if (kind === 'cross') { for (let v = 6.4; v < D - 1.6; v += 2.8 + gap) for (let u = 2.2; u < Wd - 1.6; u += 2.85) if (Math.abs(u - lane) > 2.2 && Math.floor(u / 2.85) % brk !== brk - 1) P.put('rack', u, v, 0, { pad: 0.02 }); }
+  else for (let v = 6.6; v < D - 2.4; v += 6.2) for (let u = 3; u < Wd - 2.6; u += 6.4) { if (Math.abs(u - lane) < 2.4) continue; const t = P.r() < 0.65 ? 'pallet' : 'crate', n = 2 + ((P.r() * 2) | 0), st = Math.max(FT[t].w, FT[t].d) + 0.08; for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) if (P.r() > 0.14) P.put(t, u + (i - (n - 1) / 2) * st, v + (k - (n - 1) / 2) * st, 0, { pad: 0.02 }); } // goods stacked in blocks on the open floor
+  if (kind !== 'racks') { for (const s of ['L', 'R']) if (P.r() < 0.6) z.row('shelf', s, 6.4, D - 1.6, 0.05, 0.8); }
+  for (let k = 0; k < Math.min(22, Math.floor(Wd * D / 110)); k++) P.put(P.r() < 0.6 ? 'pallet' : 'crate', 1 + P.r() * (Wd - 2), 2.6 + P.r() * (D - 3.6), P.r() < 0.5 ? 0 : 2, { pad: 0.75 });
   P.put('forklift', du + (du < Wd / 2 ? 2.6 : -2.6), 4.2, 0);
 }
 function church(P) {

@@ -148,7 +148,7 @@ function fail(why) {
   for (const c of q.crews) if (c.u && !c.u.dead) { c.u.fixed = false; c.u.post = null; }
   radio('CMD', `Joint Command: the quarantine has failed. ${why} We cannot hold this line.`);
   W.news = 'CONTAINMENT FAILED: The quarantine wall did not hold. The military is pulling back.';
-  W.banner = { text: 'CONTAINMENT FAILED', sub: why, t: 6 };
+  W.banner = { text: 'Containment failed', sub: why, t: 6 };
   W.timeline.push({ clock: W.clock, text: 'Quarantine wall failed' });
   if (W.phase < 5) setPhase(5, 'quarantine failed');
 }

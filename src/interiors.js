@@ -65,7 +65,7 @@ function settle(b) {
     L.items = L.items.filter((it) => !go.has(it));
   }
   // a room that still can't be walked into: clear it out, and if that isn't it, knock through the wall in the way
-  const inside = (r) => { const N = navOf(b), seen = flood(N, d.wx - d.nx * 1.1, d.wz - d.nz * 1.1); L.open = seen; for (let k = 0; k < seen.length; k++) if (seen[k]) { const x = N.x0 + (k % N.nx + 0.5) * NC, z = N.z0 + (((k / N.nx) | 0) + 0.5) * NC; if (x > r.x0 + 0.1 && x < r.x1 - 0.1 && z > r.z0 + 0.1 && z < r.z1 - 0.1) return true; } return false; };
+  let seen = null; const inside = (r) => { if (!seen || !L.nav) seen = flood(navOf(b), d.wx - d.nx * 1.1, d.wz - d.nz * 1.1); const N = navOf(b); L.open = seen; for (let k = 0; k < seen.length; k++) if (seen[k]) { const x = N.x0 + (k % N.nx + 0.5) * NC, z = N.z0 + (((k / N.nx) | 0) + 0.5) * NC; if (x > r.x0 + 0.1 && x < r.x1 - 0.1 && z > r.z0 + 0.1 && z < r.z1 - 0.1) return true; } return false; };
   L.nav = null;
   for (const r of L.rooms) {
     if (inside(r)) continue;

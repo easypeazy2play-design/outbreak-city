@@ -55,7 +55,7 @@ vec3 stains(vec3 c, vec2 g, float amt){
   c = mix(c, vec3(0.13, 0.12, 0.115), soot * 0.75);
   float a = dn(g * 0.19 + 11.0) * 0.55 + dn(g * 0.8) * 0.30 + dn(g * 2.6) * 0.15, pool = smoothstep(0.86 - amt * 0.17, 0.90 - amt * 0.17, a);
   float drag = smoothstep(0.90 - amt * 0.10, 0.95 - amt * 0.10, dn(vec2(dot(g, vec2(0.8, 0.6)) * 0.12, dot(g, vec2(-0.6, 0.8)) * 1.1))) * smoothstep(0.3, 0.6, dn(g * 1.7));
-  return mix(c, c * vec3(0.52, 0.25, 0.22) + vec3(0.035, 0.0, 0.0), max(pool, drag * 0.7) * 0.85);
+  return mix(c, c * vec3(0.40, 0.235, 0.19) + vec3(0.022, 0.0, 0.0), max(pool, drag * 0.7) * 0.85);
 }`;
 
 export function pokeDecay() { for (let k = 0; k < D.length; k++) px[k] = Math.min(255, D[k] * 60); decayTex.needsUpdate = true; ver++; }

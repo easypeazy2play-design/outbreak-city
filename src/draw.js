@@ -45,7 +45,7 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
   const m = 6;
   const bars = RD.bars.instanceMatrix.array, barc = RD.bars.instanceColor.array;
   let nb = 0;
-  const showBars = W.camH < 220;
+  const showBars = W.camH < 72;
   const dp = RD.dots.geometry.attributes.position.array, dc = RD.dots.geometry.attributes.color.array;
   let nd = 0;
   const lethal = CFG.roe === 'lethal' ? true : CFG.roe === 'hold' ? false : W.lethal;
@@ -57,10 +57,10 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
       if (s === ST.CORPSE) continue;
       dp[nd * 3] = x; dp[nd * 3 + 1] = 20; dp[nd * 3 + 2] = z;
       let r, g, b;
-      if (s === ST.ZOMBIE) { r = 1; g = 0.12; b = 0.1; }
-      else if (A.role[i] === RO.CIV) { if (A.panic[i] > 0.6) { r = 0.95; g = 0.85; b = 0.2; } else { r = 0.2; g = 0.9; b = 0.3; } }
+      if (s === ST.ZOMBIE) { r = 0.9; g = 0.26; b = 0.18; }
+      else if (A.role[i] === RO.CIV) { if (A.panic[i] > 0.6) { r = 0.92; g = 0.74; b = 0.32; } else { r = 0.62; g = 0.74; b = 0.48; } }
       else if (A.role[i] === RO.SOLDIER) { r = 0.9; g = 0.9; b = 0.85; }
-      else { r = 0.25; g = 0.5; b = 1; }
+      else { r = 0.5; g = 0.68; b = 0.82; }
       dc[nd * 3] = r; dc[nd * 3 + 1] = g; dc[nd * 3 + 2] = b; nd++;
       continue;
     }
@@ -69,10 +69,10 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
     if (showBars && s !== ST.CORPSE && (A.hp[i] < hpMax - 1 || (A.bite[i] > 0 && !A.hid[i])) && nb < 398) {
       const hp = Math.max(0, Math.min(1, A.hp[i] / hpMax));
       const bk = Math.min(1.5, Math.max(0.28, (W.camH || 60) / 70));
-      const w = 1.4 * bk, h = 0.2 * bk, by = 2.15 + 0.35 * bk;
+      const w = 1.1 * bk, h = 0.13 * bk, by = 2.15 + 0.35 * bk;
       const zc = s === ST.ZOMBIE;
       bar(bars, nb, x, by, z, 0, w, h, 0); setC(barc, nb, 0.08, 0.07, 0.08); nb++;
-      bar(bars, nb, x, by, z, -(w * (1 - hp)) / 2, w * hp, h * 0.62, 0.03); setC(barc, nb, zc ? 0.85 : 1 - hp * 0.6, zc ? 0.15 : 0.3 + hp * 0.6, zc ? 0.1 : 0.2); nb++;
+      bar(bars, nb, x, by, z, -(w * (1 - hp)) / 2, w * hp, h * 0.62, 0.03); setC(barc, nb, zc ? 0.72 : 0.85 - hp * 0.25, zc ? 0.33 : 0.4 + hp * 0.3, zc ? 0.25 : 0.32); nb++;
     }
   }
   drawPeople(dt, vx0, vz0, vx1, vz1, dotMode);
@@ -229,7 +229,7 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
     glow.add(cx, 0.4, cz, (b.x1 - b.x0) + 30, (b.z1 - b.z0) + 30, 0, 1, 0.45, 0.12, 0.25 + 0.35 * night + Math.sin(W.t * 9 + b.id) * 0.05);
   }
   for (const g of C.pumps) if (g.blown) glow.add(g.cx, 0.4, g.cz, 50, 50, 0, 1, 0.45, 0.1, 0.3 + 0.3 * night);
-  if (W.strikeWarn) glow.add(W.strikeWarn.x, 0.5, W.strikeWarn.z, 70, 70, 0, 1, 0.1, 0.05, 0.25 + 0.2 * Math.sin(W.t * 8));
+  if (W.strikeWarn) glow.add(W.strikeWarn.x, 0.5, W.strikeWarn.z, 46, 46, 0, 0.9, 0.42, 0.2, 0.1 + 0.05 * Math.sin(W.t * 8));
   glow.end(); cones.end();
 
   // ---- traffic signals ----

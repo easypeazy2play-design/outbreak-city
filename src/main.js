@@ -26,6 +26,7 @@ import { initAudio, setListener, updateAudio, toggleMute, setVolume, audioState,
 import { updateMusic, setMusicOn, setMusicVolume, musicState, MUSIC_CREDITS } from './music.js';
 CFG.music = musicState().on; CFG.musicVol = musicState().vol;
 import { BARS, addBarrier } from './barriers.js';
+import { wornUI } from './worn.js';
 import { castPatientZero, showOpening, closeOpening, updateP0Chip } from './opening.js';
 import { updateDecay, resetDecay, pokeDecay, D as DECAY, decayAt } from './decay.js';
 import { resetStages } from './scenery.js';
@@ -81,6 +82,7 @@ function freshWorld() {
 function begin() {
   if (!W.hold) return; closeOpening(); startAudio(); W.p0T = W.t; const b = W.focusB; if (b) cam.tx = { x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2, h: 92 };
 }
+wornUI();
 initWeatherFx();
 freshWorld();
 initLife(canvas, cam);
@@ -90,12 +92,12 @@ function startAudio() { initAudio().then(() => updSnd()); }
 $('start').onclick = () => begin(); $('startBtn').onclick = (e) => { e.stopPropagation(); begin(); };
 $('p0chip').onclick = () => { if (W.p0plan) selectPerson(W.p0plan.pid, 0); };
 window.addEventListener('pointerdown', () => { if (!audioState().ready) startAudio(); }, { once: true });
-function updSnd() { const s = audioState(); $('sndBtn').textContent = s.muted || !s.ready ? '🔇 Sound' : '🔊 Sound'; $('sndBtn').classList.toggle('on', s.ready && !s.muted); }
-function updMus() { const m = musicState(); $('musBtn').textContent = m.on ? '🎵 Music' : '🎵 Off'; $('musBtn').classList.toggle('on', m.on); }
+function updSnd() { const s = audioState(); $('sndBtn').textContent = s.muted || !s.ready ? 'Sound off' : 'Sound on'; $('sndBtn').classList.toggle('on', s.ready && !s.muted); }
+function updMus() { const m = musicState(); $('musBtn').textContent = m.on ? 'Music on' : 'Music off'; $('musBtn').classList.toggle('on', m.on); }
 $('musBtn').onclick = (e) => { e.stopPropagation(); if (!audioState().ready) startAudio(); setMusicOn(!musicState().on); CFG.music = musicState().on; updMus(); };
 updMus();
 $('sndBtn').onclick = (e) => { e.stopPropagation(); if (!audioState().ready) { startAudio(); return; } toggleMute(); updSnd(); };
-$('credits').innerHTML = ['Character animations: Universal Animation Library 1 & 2 by Quaternius (CC0), retargeted', 'Character mesh: three.js examples X Bot (Mixamo rig)', ...SOUND_CREDITS, ...MUSIC_CREDITS].map((c) => `<div>${c}</div>`).join('');
+$('credits').innerHTML = ['Character animations: Universal Animation Library 1 & 2 by Quaternius (CC0), retargeted', 'Character mesh: three.js examples X Bot (Mixamo rig)', ...SOUND_CREDITS, ...MUSIC_CREDITS, 'Lettering: Barlow by Jeremy Tribby (SIL Open Font License)'].map((c) => `<div>${c}</div>`).join('');
 let shotDecayT = performance.now();
 function audioWorld(vx0, vz0, vx1, vz1) {
   let carsNear = 0, zn = null, zc = 0, fn = null, pc = 0, rc = 0, px = 0, pz = 0, rx = 0, rz = 0, ba = null, shotsIn = 0;
@@ -353,11 +355,12 @@ function dayLabel() {
   const h = W.clock / 3600 % 24;
   return h < 5 ? 'Night' : h < 7 ? 'Dawn' : h < 11 ? 'Morning' : h < 13.5 ? 'Midday' : h < 16.5 ? 'Afternoon' : h < 18 ? 'Dusk' : 'Night';
 }
+const calm = (t) => (t === t.toUpperCase() ? t[0] + t.slice(1).toLowerCase() : t); // no shouting
 function updateHud(dt) {
-  { const wl = weatherLabel(); $('clockT').textContent = fmtClock(W.clock) + ' ' + dayLabel() + (wl ? ' · ' + wl : ''); }
+  { const wl = weatherLabel(); const ct = `${fmtClock(W.clock)}<small>${dayLabel()}${wl ? ', ' + wl : ''}</small>`; if (ct !== W._ct) { W._ct = ct; $('clockT').innerHTML = ct; } }
   const ph = PHASES[W.phase];
-  $('phaseT').textContent = W.ended ? W.ended.title : W.phase === 0 ? (W.outbreakT >= 0 || W.p0 ? 'OUTBREAK IN PROGRESS — UNREPORTED' : 'NORMAL DAY') : ph.name;
-  $('phaseT').style.color = W.ended ? (W.standDown ? '#5ce08a' : '#ff3b3b') : W.phase === 0 ? (W.p0 ? '#ff5a5a' : '#9fb3c8') : ph.col;
+  $('phaseT').textContent = W.ended ? calm(W.ended.title) : W.phase === 0 ? (W.outbreakT >= 0 ? 'Nobody has noticed yet' : 'Ordinary day') : ph.name;
+  $('phaseT').style.color = W.ended ? (W.standDown ? '#b7c99a' : '#e98a72') : W.phase === 0 && W.outbreakT >= 0 ? '#e98a72' : ph.col;
   if (W.lastMsg !== W._msg) { W._msg = W.lastMsg; W._msgT = performance.now(); $('lastMsg').textContent = W.lastMsg || ''; }
   $('lastMsg').style.opacity = performance.now() - (W._msgT || 0) < 9000 ? 1 : 0;
   updateP0Chip();
@@ -369,13 +372,13 @@ function updateHud(dt) {
   }
   const roe = CFG.roe === 'lethal' ? true : CFG.roe === 'hold' ? false : W.lethal;
   const allClear = W.ended && W.standDown;
-  $('st1').textContent = allClear ? 'ALL CLEAR' : W.ended ? 'COMMS LOST' : W.phase === 0 ? 'DISPATCH READY' : W.phase >= 4 ? (W.phase >= 5 ? 'MILITARY COMMAND' : 'GUARD COMMAND') : 'DISPATCH BUSY';
+  $('st1').textContent = allClear ? 'All clear' : W.ended ? 'Radio silent' : W.phase === 0 ? 'Dispatch ready' : W.phase >= 4 ? (W.phase >= 5 ? 'Military in command' : 'Guard in command') : 'Dispatch swamped';
   $('st1').className = 'led ' + (allClear || W.phase === 0 ? 'g' : W.phase >= 4 || W.ended ? 'r' : 'a');
-  $('st2').textContent = !roe ? 'WEAPONS HOLD' : W.headDoc ? 'HEADSHOTS ONLY' : 'WEAPONS FREE';
+  $('st2').textContent = !roe ? 'Weapons hold' : W.headDoc ? 'Aim for the head' : 'Weapons free';
   $('st2').className = 'led ' + (!roe ? 'a' : 'r');
   // banner
   const bn = $('banner');
-  if (W.banner) { bn.style.display = 'block'; bn.style.opacity = Math.min(1, W.banner.t); $('bannerT').textContent = W.banner.text; $('bannerS').textContent = W.banner.sub; $('bannerT').style.color = W.ended && W.standDown ? '#5ce08a' : PHASES[W.phase].col; }
+  if (W.banner) { bn.style.display = 'block'; bn.style.opacity = Math.min(1, W.banner.t); $('bannerT').textContent = calm(W.banner.text); $('bannerS').textContent = W.banner.sub; $('bannerT').style.color = W.ended && W.standDown ? '#b7c99a' : PHASES[W.phase].col; }
   else bn.style.display = 'none';
   hudT += dt;
   if (hudT > 0.3) {
@@ -405,20 +408,17 @@ function drawSpark() {
   const H = W.history; if (H.length < 2) return;
   let mx = 1; for (const p of H) mx = Math.max(mx, p.alive, p.z);
   const line = (key, col) => { g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath(); H.forEach((p, k) => { const x = (k / (H.length - 1)) * w, y = h - (p[key] / mx) * (h - 4) - 2; k ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); };
-  line('alive', '#4ade80'); line('z', '#ff4040');
+  line('alive', '#9db07f'); line('z', '#c9583f');
 }
 function showReport() {
   const E = W.ended;
   const rec = W.phaseT[3] !== null && W.outbreakClock ? W.phaseT[3] - W.outbreakClock : null;
   const lines = [
-    `Patient zero turned at ${W.outbreakClock ? fmtClock(W.outbreakClock) : '—'}.`,
-    rec !== null ? `Officials recognized the infection ${Math.floor(rec / 3600)}h ${Math.floor((rec % 3600) / 60)}m later.` : 'The infection was never officially recognized.',
-    `Dead: ${fmt(W.stats.killed)} · Turned: ${fmt(W.stats.turned)} · Killed by responders: ${fmt(W.stats.collateral)}`,
-    `Escaped: ${fmt(W.stats.escaped)} · Evacuated: ${fmt(W.stats.evacuated)} · Detained: ${fmt(W.stats.detained)}`,
-    `Officers down: ${W.stats.copsDown} · Soldiers down: ${W.stats.soldiersDown} · Airstrikes: ${W.stats.airstrikes} · Bridges destroyed: ${W.stats.bridgesDown}`,
+    `Patient zero turned at ${W.outbreakClock ? fmtClock(W.outbreakClock) : '—'}.` + (rec !== null ? ` Officials admitted it ${rec >= 3600 ? `${Math.floor(rec / 3600)} h ` : ''}${Math.floor((rec % 3600) / 60)} min later.` : ' Officials never admitted it.'),
   ];
-  $('repTitle').textContent = E.title; $('repSub').textContent = E.sub;
-  $('repBody').innerHTML = lines.map((l) => `<p>${l}</p>`).join('') + '<h4>Timeline</h4>' + W.timeline.map((t) => `<p><i>${fmtClock(t.clock)}</i> ${t.text}</p>`).join('');
+  const X = W.stats, nums = [['dead', X.killed, 1], ['turned', X.turned, 1], ['got out', X.escaped + X.evacuated], ['killed by responders', X.collateral], ['officers lost', X.copsDown], ['soldiers lost', X.soldiersDown], ['airstrikes', X.airstrikes], ['bridges destroyed', X.bridgesDown]];
+  $('repTitle').textContent = calm(E.title); $('repSub').textContent = E.sub;
+  $('repBody').innerHTML = lines.map((l) => `<p>${l}</p>`).join('') + `<div class="rnums">${nums.map(([k, n, r]) => `<div class="${r ? 'r' : ''}"><b>${fmt(n || 0)}</b>${k}</div>`).join('')}</div><h4>How it went</h4>` + W.timeline.map((t) => `<p><i>${fmtClock(t.clock)}</i>${calm(t.text).replace(' — ', ': ')}</p>`).join('');
   $('report').style.display = 'block';
 }
 
@@ -426,8 +426,15 @@ function showReport() {
 const bubbles = [];
 for (let k = 0; k < 14; k++) { const d = document.createElement('div'); d.className = 'bub'; $('bubbles').appendChild(d); bubbles.push(d); }
 const pv = new THREE.Vector3();
+// notes never cover each other or the name tag of the person you follow: a new one goes on top of the pile
+let notes = [];
+function putNote(d) {
+  const sx = ((pv.x + 1) / 2) * canvas.clientWidth; let sy = ((1 - pv.y) / 2) * canvas.clientHeight;
+  for (let n = 0; n < 5; n++) { const q = notes.find(([x, y]) => Math.abs(x - sx) < 135 && Math.abs(y - sy) < 24); if (!q) break; sy = q[1] - 25; }
+  notes.push([sx, sy]); d.style.left = sx + 'px'; d.style.top = sy + 'px';
+}
 function updateBubbles(vx0, vz0, vx1, vz1) {
-  let k = 0;
+  let k = 0; notes = []; const tg = $('ftag'); if (tg && tg.style.display === 'block') notes.push([parseFloat(tg.style.left), parseFloat(tg.style.top) + 4]);
   if (cam.h < 190) {
     for (let i = 0; i < A.n && k < bubbles.length; i++) {
       if (A.say[i] <= 0 || A.st[i] !== ST.ALIVE) continue;
@@ -436,7 +443,7 @@ function updateBubbles(vx0, vz0, vx1, vz1) {
       pv.set(x, 2.4, z).project(RD.camera);
       const d = bubbles[k++];
       d.style.display = 'block'; d.textContent = A.sayT[i];
-      d.style.left = ((pv.x + 1) / 2) * canvas.clientWidth + 'px'; d.style.top = ((1 - pv.y) / 2) * canvas.clientHeight + 'px';
+      putNote(d);
       d.className = 'bub ' + (A.role[i] === RO.CIV ? 'civ' : 'cop');
     }
   }
@@ -447,7 +454,7 @@ function updateBubbles(vx0, vz0, vx1, vz1) {
     pv.set(v.x, 2.2, v.z).project(RD.camera);
     const d = bubbles[k++];
     d.style.display = 'block'; d.textContent = v.sayT;
-    d.style.left = ((pv.x + 1) / 2) * canvas.clientWidth + 'px'; d.style.top = ((1 - pv.y) / 2) * canvas.clientHeight + 'px';
+    putNote(d);
     d.className = 'bub ' + (v.kind === 'unit' ? 'cop' : 'civ');
   }
   for (; k < bubbles.length; k++) bubbles[k].style.display = 'none';
@@ -500,13 +507,14 @@ function updateLabels(vx0, vz0, vx1, vz1) {
   }
   list.sort((a, b) => b.inf - a.inf);
   let k = 0;
+  const near = cam.h < 170; // from further off only the worst buildings are marked, with a bare number
   for (const b of list) {
-    if (k >= labels.length) break;
+    if (k >= labels.length || (cam.h > 300 && b.inf < 10)) break;
     const hy = b.shelter ? 20 : roofY(b.h) * (1 - (b.open || 0));
     pv.set((b.x0 + b.x1) / 2, hy + 1, (b.z0 + b.z1) / 2).project(RD.camera);
     const d = labels[k++];
-    d.style.display = 'block';
-    d.textContent = `☣ ${b.inf} infected inside` + (b.occ > 0 ? ` · ${b.occ} trapped` : '');
+    d.style.display = 'flex';
+    const t = b.inf + (near ? `<em>${b.occ > 0 ? `inside, ${b.occ} trapped` : 'inside'}</em>` : ''); if (d._t !== t) { d._t = t; d.innerHTML = t; }
     d.style.left = ((pv.x + 1) / 2) * canvas.clientWidth + 'px'; d.style.top = ((1 - pv.y) / 2) * canvas.clientHeight + 'px';
   }
   for (; k < labels.length; k++) labels[k].style.display = 'none';
@@ -515,9 +523,13 @@ function updateLabels(vx0, vz0, vx1, vz1) {
 function flashHint(t) { const h = $('toolhint'); h.style.display = 'block'; h.textContent = t; setTimeout(() => { if (!W.tool) h.style.display = 'none'; }, 2500); }
 // stronghold markers
 const slabs = [];
-for (let k = 0; k < 8; k++) { const d = document.createElement('div'); d.className = 'slab'; $('bubbles').appendChild(d); slabs.push(d); }
+for (let k = 0; k < 9; k++) { const d = document.createElement('div'); d.className = 'slab'; $('bubbles').appendChild(d); slabs.push(d); }
 function updateStrongLabels(vx0, vz0, vx1, vz1) {
   let k = 0;
+  if (W.strikeWarn) {
+    pv.set(W.strikeWarn.x, 1, W.strikeWarn.z).project(RD.camera); const d = slabs[k++], t = '<span class="f">Airstrike</span><span class="t">planes inbound<em>clear the street</em></span>';
+    d.style.display = 'block'; d.className = 'slab strike' + (cam.h > 330 ? ' far' : ''); d.style.left = ((pv.x + 1) / 2) * canvas.clientWidth + 'px'; d.style.top = ((1 - pv.y) / 2) * canvas.clientHeight + 'px'; if (d._t !== t) { d._t = t; d.innerHTML = t; }
+  }
   for (const s of W.strong || []) {
     if (k >= slabs.length) break;
     const b = s.b;
@@ -528,39 +540,38 @@ function updateStrongLabels(vx0, vz0, vx1, vz1) {
     const d = slabs[k++];
     d.style.display = 'block';
     d.style.left = ((pv.x + 1) / 2) * canvas.clientWidth + 'px'; d.style.top = ((1 - pv.y) / 2) * canvas.clientHeight + 'px';
-    d.className = 'slab' + (s.fallen ? ' fell' : s.done ? ' done' : '');
-    d.textContent = s.fallen ? `✝ ${s.name} — overrun` : s.done ? `✓ ${s.name} — evacuated (${s.saved})`
-      : `⛨ ${s.name} · ${b.occ} survivors · ${s.armed} armed${s.out ? ' · OUT OF AMMO' : s.low ? ' · low ammo' : ''}${s.heli ? ' · ✈ rescue inbound' : ''}`;
+    d.className = 'slab' + (s.fallen ? ' fell' : s.done ? ' done' : '') + (cam.h > 330 ? ' far' : '');
+    const bad = !s.fallen && !s.done && (s.out || s.low), t = `<span class="f">${s.fallen ? 'Lost' : s.done ? s.saved : b.occ}</span><span class="t">${s.name}<em class="${bad ? 'bad' : ''}">${s.fallen ? 'overrun' : s.done ? 'saved, everyone out' : s.heli ? 'rescue on the way' : `${s.armed} armed${s.out ? ', out of ammo' : s.low ? ', low on ammo' : ''}`}</em></span>`;
+    if (d._t !== t) { d._t = t; d.innerHTML = t; }
   }
   for (; k < slabs.length; k++) slabs[k].style.display = 'none';
 }
-// horde markers: size and where they are heading, visible at any zoom
+// horde markers: how many, and which way they are going. The bigger the horde, the bigger the number.
 const hlabs = [];
-for (let k = 0; k < 9; k++) { const d = document.createElement('div'); d.className = 'hlab'; d.innerHTML = '<i>➤</i><span></span>'; $('bubbles').appendChild(d); hlabs.push(d); }
-const pv2 = new THREE.Vector3();
+const HEADS = '<svg viewBox="0 0 24 17"><path d="M5 5.2a2.4 2.4 0 1 1 .1 0zM1 16c0-5 1.200-8.300 4-8.300 1.300 0 2.200.6 2.900 1.700-1.300 1.700-1.900 3.900-2 6.600zM19.200 5.800a2.400 2.400 0 1 1 .1 0zM18.200 16c-.1-2.700-.7-4.900-2-6.600.7-1 1.600-1.500 2.800-1.500 2.800 0 4 3.100 4 8.100zM11.300 5.600a3 3 0 1 1 1.500-.1zM7.400 16.600c0-6 1.500-9.300 4.700-9.300s4.700 3.300 4.700 9.300z"/></svg>';
+for (let k = 0; k < 12; k++) { const d = document.createElement('div'); d.className = 'hlab'; d.innerHTML = `<div class="n">${HEADS}<b></b><i class="a"></i></div><div class="w"></div>`; $('bubbles').appendChild(d); hlabs.push({ d, n: d.querySelector('.n'), b: d.querySelector('b'), a: d.querySelector('.a'), w: d.querySelector('.w') }); }
+const pv2 = new THREE.Vector3(), setT = (e, t) => { if (e._t !== t) { e._t = t; e.textContent = t; } };
 function updateHordeLabels(vx0, vz0, vx1, vz1) {
-  let k = 0; const placed = [];
+  let k = 0; const placed = [], words = cam.h < 420;
   const hs = (W.hordes || []).filter((h) => !h.into && h.n >= 20).sort((a, b) => b.n - a.n);
   for (const h of hs) {
     if (k >= hlabs.length) break;
     if (h.x < vx0 - 20 || h.x > vx1 + 20 || h.z < vz0 - 20 || h.z > vz1 + 20) continue;
-    pv.set(h.x, 2, h.z).project(RD.camera);
-    const sx = ((pv.x + 1) / 2) * canvas.clientWidth, sy = ((1 - pv.y) / 2) * canvas.clientHeight;
-    if (placed.some(([px, py]) => Math.abs(px - sx) < 150 && Math.abs(py - sy) < 24)) continue;
+    pv.set(h.x, 5, h.z).project(RD.camera);
+    const sx = ((pv.x + 1) / 2) * canvas.clientWidth, sy = ((1 - pv.y) / 2) * canvas.clientHeight - (cam.h < 200 ? 26 : 0);
+    if (placed.some(([px, py]) => Math.abs(px - sx) < (words ? 120 : 62) && Math.abs(py - sy) < (words ? 46 : 28))) continue;
     placed.push([sx, sy]);
-    const d = hlabs[k++];
-    d.style.display = 'flex'; d.style.left = sx + 'px'; d.style.top = sy + 'px';
-    const moving = h.field && !(h.dwell > 0);
-    d.lastChild.textContent = `HORDE · ${h.n}` + (moving ? ` → ${locName(h.tx, h.tz)}` : ' · milling');
-    const ar = d.firstChild;
+    const L = hlabs[k++], d = L.d;
+    d.style.display = 'block'; d.style.left = sx + 'px'; d.style.top = sy + 'px'; L.n.style.fontSize = Math.round(17 + Math.min(17, Math.sqrt(h.n) * 0.85)) + 'px';
+    const moving = h.field && !(h.dwell > 0); setT(L.b, String(h.n)); setT(L.w, !words ? '' : moving ? `to ${locName(h.tx, h.tz)}` : '');
+    L.a.classList.toggle('off', !moving);
     if (moving) {
       pv2.set(h.tx, 2, h.tz).project(RD.camera);
       const tx = ((pv2.x + 1) / 2) * canvas.clientWidth, ty = ((1 - pv2.y) / 2) * canvas.clientHeight;
-      ar.style.display = 'inline-block'; ar.style.transform = `rotate(${Math.atan2(ty - sy, tx - sx)}rad)`;
-    } else ar.style.display = 'none';
-    d.classList.toggle('big', h.n >= 200);
+      L.a.style.transform = `rotate(${Math.atan2(ty - sy, tx - sx)}rad)`;
+    }
   }
-  for (; k < hlabs.length; k++) hlabs[k].style.display = 'none';
+  for (; k < hlabs.length; k++) hlabs[k].d.style.display = 'none';
 }
 
 // ---------------- loop ----------------
@@ -659,4 +670,4 @@ function frameBody(now) {
 updSpeed();
 requestAnimationFrame(frame);
 window.__sendUnit = sendUnit; window.__BARS = BARS; window.__barLine = barrierLineAt; window.__setHide = (i, b) => { A.mode[i] = 3; A.tgt[i] = b; A.panic[i] = 0.5; }; window.__setZD = (i, b) => { A.mode[i] = 14; A.nd[i] = b; A.tm[i] = 60; }; window.__W = W; window.__S = S; window.__cam = cam; window.__A = A; window.__V = V; window.__C = C; window.__U = UNITS;
-window.__dbg = { spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__useOf = useOf; window.__CAR = CAR_; window.__horde = hordeAt; window.__wreck = wreckV; window.__music = musicState; window.__formCrew = formCrew; window.__LOOT = LOOT; window.__winsOf = winsOf; window.__hitWindow = hitWindow; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__DECAY = DECAY; window.__DECAYT = pokeDecay; window.__RD = RD; window.__run = (sec, dt = 0.05) => { const t0 = performance.now(); for (let t = 0; t < sec; t += dt) simStep(dt); return performance.now() - t0; }; window.__stations = stations;
+window.__dbg = { spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__useOf = useOf; window.__CAR = CAR_; window.__horde = hordeAt; window.__wreck = wreckV; window.__music = musicState; window.__formCrew = formCrew; window.__LOOT = LOOT; window.__winsOf = winsOf; window.__hitWindow = hitWindow; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__DECAY = DECAY; window.__DECAYT = pokeDecay; window.__RD = RD; window.__run = (sec, dt = 0.05) => { const t0 = performance.now(); for (let t = 0; t < sec; t += dt) simStep(dt); return performance.now() - t0; }; window.__stations = stations; window.__report = showReport;

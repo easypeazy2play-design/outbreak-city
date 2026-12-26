@@ -49,7 +49,7 @@ export function updateBroadcast(step) {
     else if (stage <= 5) { const pool = NEWS[stage]; W.news = pool[st.idx % pool.length](c); st.idx++; W.newsMode = ''; st.nextNews = W.t + R(18, 30); }
     else if (stage === 6) { W.news = st.idx < COLLAPSE.length ? COLLAPSE[st.idx] : LAST_WORDS; st.idx++; W.newsMode = ''; st.nextNews = W.t + (st.idx > COLLAPSE.length ? 999 : 35); }
     else if (stage === 7) { W.news = EAS + EAS; W.newsMode = 'eas'; st.nextNews = W.t + 60; sfx('eas', null, null, 0.9); }
-    else { W.news = '— — —   NO SIGNAL   — — —'; W.newsMode = 'dead'; st.nextNews = W.t + 1e9; sfx('static', null, null, 1.5); }
+    else { W.news = 'No signal'; W.newsMode = 'dead'; st.nextNews = W.t + 1e9; sfx('static', null, null, 1.5); }
   }
   if (stage === 8 && W.t > st.nextStatic) { st.nextStatic = W.t + R(25, 60); sfx('static', null, null, 0.6); }
 

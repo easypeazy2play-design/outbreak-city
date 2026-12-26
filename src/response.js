@@ -29,7 +29,7 @@ function stationTick() {
     const S_ = b.station, left = liveStations().length;
     radio('DISP', S_.hq ? 'Headquarters is not responding. Repeat, headquarters is not responding. All units, you are on your own channel.' : `${S_.name} has stopped answering. Last call said they were inside the building. No more units from ${S_.name}.`);
     W.timeline.push({ clock: W.clock, text: `${S_.name} overrun${left ? `, ${left} left` : ''}` });
-    W.banner = { text: S_.hq ? 'POLICE HQ LOST' : 'STATION LOST', sub: `${S_.name}. ${left ? `${left} police ${left === 1 ? 'station' : 'stations'} still answering.` : 'No police are coming any more.'}`, t: 5 };
+    W.banner = { text: S_.hq ? 'Police headquarters lost' : 'Police station lost', sub: `${S_.name}. ${left ? `${left} police ${left === 1 ? 'station' : 'stations'} still answering.` : 'No police are coming any more.'}`, t: 5 };
     W.news = left ? `Police station overrun: ${S_.name} is no longer answering calls.` : 'No police stations are answering. Callers are told that no help is coming.';
     addEvent(b.door.x, b.door.z, 8);
   }

@@ -1,4 +1,4 @@
-# San Aurelio — Outbreak
+# San Aurelio: Outbreak
 
 A city-scale zombie outbreak sandbox that runs in your browser. Police first treat it as a riot,
 then the dead start getting back up; the National Guard walls off the infected zone, hordes follow
@@ -47,7 +47,7 @@ Your API key is stored only in your browser's localStorage. It is never written 
 |---|---|
 | Click | Select a person (civilian, officer, soldier, zombie) and follow them |
 | Esc | Stop following / close their dossier |
-| [ and ] | Cycle through featured people (★ People menu) |
+| [ and ] | Cycle through featured people (People menu) |
 | Drag / WASD | Move the camera |
 | Wheel / Q E | Zoom |
 | Right-drag / Z C | Turn the camera |
@@ -90,6 +90,9 @@ Full walkthrough, code map and troubleshooting: [INSTALL.md](INSTALL.md).
 - Air-raid siren, jets, bomb whistles, tire screeches and the emergency alert tone are synthesized in the browser.
 - Character: "Xbot" from the three.js examples (Mixamo rig), animations partly from Mixamo via three.js examples.
 
+
+## Lettering
+Barlow and Barlow Condensed by Jeremy Tribby, SIL Open Font License 1.1 (`src/fonts/OFL.txt`).
 
 ## Music credits (all CC0, OpenGameArt.org)
 "Emotional Piano" by Centurion_of_war; "Doubts" by Tsorthan Grove; "Post Apocalyptic Wastelands" by Juhani Junkala (SubspaceAudio); "Cold Silence" by Eponasoft; "The Plague" by Indieteur; "I Want to Go Home" by Eldritch Grim; "EmptyCity" by yd; "Bleeding Out" by Brandon Morris.

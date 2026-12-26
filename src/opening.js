@@ -35,8 +35,8 @@ export function castPatientZero() {
     if (s > bs) { bs = s; best = { b, pid, me, fam }; }
   }
   if (!best) { W.p0plan = null; return null; }
-  const { b, pid, me, fam } = best; let partner = false; const doing = ['home, in the next room', 'home, asleep', 'home, making dinner', 'home, knocking on the door', 'home, on the phone', 'home, watching the news'];
-  const people = fam.slice(0, 4).map((q) => {
+  const { b, pid, me, fam } = best; let partner = false; const doing = ['home, in the next room', 'home, asleep', 'home, cooking', 'home, knocking on the door', 'home, on the phone', 'home, watching the news'];
+  const people = fam.filter((q) => ident(q).first !== me.first).slice(0, 4).map((q) => {
     const o = ident(q); let r = relation(me, o); if (!r) { if (!partner && o.age > 17) { r = 'partner'; partner = true; } else r = o.age < 18 ? (o.fem ? 'sister' : 'brother') : 'housemate'; }
     const at = insideOf(q); return { name: o.first, age: o.age, r, at: at === b.id ? doing.splice((Math.random() * doing.length) | 0, 1)[0] : at >= 0 ? 'inside, ' + locName(C.buildings[at].door.x, C.buildings[at].door.z) : 'out in the city' };
   });

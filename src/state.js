@@ -26,12 +26,12 @@ export const CFG = {
 };
 
 export const PHASES = [
-  { name: 'NORMAL', sub: 'No incidents reported', col: '#9fb3c8' },
-  { name: 'DISTURBANCE', sub: 'Assault reports — patrol responding', col: '#ffb347' },
-  { name: 'CIVIL UNREST', sub: 'Tactical alert — riot response', col: '#ff7a3d' },
-  { name: 'INFECTION CONFIRMED', sub: 'Officials confirm the dead are rising', col: '#ff3b3b' },
-  { name: 'CONTAINMENT', sub: 'National Guard cordon — evacuation', col: '#ff2a2a' },
-  { name: 'SANITIZE', sub: 'Military command — west sector abandoned', col: '#d40000' },
+  { name: 'Ordinary day', sub: 'No incidents reported', col: '#cfc7b6' },
+  { name: 'Disturbance', sub: 'Reports of assaults. A patrol is on its way.', col: '#d3a650' },
+  { name: 'Civil unrest', sub: 'Police think it is a riot. Shields and tear gas.', col: '#d9925a' },
+  { name: 'Infection confirmed', sub: 'Officials admit it: the dead are getting up.', col: '#e07f62' },
+  { name: 'Containment', sub: 'The National Guard seals downtown. Evacuation begins.', col: '#e0705a' },
+  { name: 'Sanitize', sub: 'The military takes command. The west side is abandoned.', col: '#d95f4c' },
 ];
 
 export const W = {

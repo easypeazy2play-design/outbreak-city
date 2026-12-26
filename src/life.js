@@ -216,7 +216,7 @@ export function updateLife(rdt) {
   if (x !== undefined) {
     ring.visible = !!loc; ring.position.set(x, 0.06, z);
     const pulse = 1 + Math.sin(W.t * 4) * 0.06; ring.scale.set(pulse, pulse, pulse);
-    ringMat.color.setHex(st.code === 'ZOMBIE' ? 0xff5050 : st.code === 'BITTEN' ? 0xffa040 : 0x7fd6ff);
+    ringMat.color.setHex(st.code === 'ZOMBIE' ? 0xd2604a : st.code === 'BITTEN' ? 0xd3a650 : 0xeadfc8);
     pv.set(x, 2.3, z).project(RD.camera);
     if (pv.z < 1) {
       tag.style.display = 'block';
@@ -229,12 +229,12 @@ export function updateLife(rdt) {
 }
 const mmss = (s) => { s = Math.max(0, s | 0); return `${String((s / 60) | 0).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 function tagText(p, st) {
-  const nm = p.id.first.toUpperCase();
-  if (st.code === 'ZOMBIE') return `ZOMBIE (EX-${p.id.job.toUpperCase()})`;
+  const nm = p.id.first;
+  if (st.code === 'ZOMBIE') return `Was a ${p.id.job}`.replace(/^Was a (?=[aeiou])/i, 'Was an ');
   // game time spent in this state: sim seconds × clock rate
   const t = mmss((W.t - (p.stSince || W.t)) * W.clockRate);
-  const bite = st.code === 'BITTEN' ? ` <b class="bt">☣ ${mmss(st.timer)}</b>` : '';
-  return `${nm} · ${st.code} ${t}${bite}`;
+  const bite = st.code === 'BITTEN' ? ` <b class="bt">${mmss(st.timer)} left</b>` : '';
+  return `${nm}, ${st.code.toLowerCase()}${bite || (t === '00:00' ? '' : ` ${t}`)}`;
 }
 
 // what the AI model is thinking for this person (only when AI characters are on)
@@ -409,7 +409,7 @@ export function renderDossier(force) {
   const id = p.id, st = p.st_ || { code: 'LIVING' };
   const role = id.role ? '' : '';
   const badge = `<span class="badge ${BADGE[st.code] || 'ok'}">${st.code}${st.code === 'BITTEN' ? ' ' + mmss(st.timer) : ''}</span>`;
-  const strip = `Living <b>${((S.street || 0) + (S.indoor || 0) + (S.responders || 0)).toLocaleString()}</b> · Infected <b class="r">${((S.zombies || 0) + (S.indoorZ || 0)).toLocaleString()}</b> · Dead <b>${(W.stats.killed || 0).toLocaleString()}</b>`;
+  const strip = `Living <b>${((S.street || 0) + (S.indoor || 0) + (S.responders || 0)).toLocaleString()}</b>, infected <b class="r">${((S.zombies || 0) + (S.indoorZ || 0)).toLocaleString()}</b>, dead <b>${(W.stats.killed || 0).toLocaleString()}</b>`;
   const s = p.st, s0 = p.st0;
   const bonds = storyBonds(p).map((bd) => {
     const q = ident(bd.pid); const [txt, cls] = bondStatus(bd.pid);
@@ -432,7 +432,7 @@ export function renderDossier(force) {
     ${aiBox(p, st)}
     <div class="dbody">
       <div class="dsec">Profile</div>
-      <div class="dkv"><span>Home</span><b>${bname(id.home)}</b></div>
+      <div class="dkv"><span>Home</span><b>${id.home >= 0 ? bname(id.home) : 'out of town'}</b></div>
       ${id.work >= 0 ? `<div class="dkv"><span>Work</span><b>${bname(id.work)}</b></div>` : ''}
       <div class="dkv"><span>Started the day</span><b>${startingGoal(p)}</b></div>
       <div class="dkv"><span>Good at</span><b>${id.skill}</b></div>
@@ -522,7 +522,7 @@ function renderFeatured() {
   const row = (f) => { const id = f.p.id; return `<div class="frow ${f.pid === L.sel ? 'on' : ''}" data-pid="${f.pid}"><b>${f.kind === 'zombie' ? 'ex-' + id.job : id.first + ' ' + id.last}</b><span>${f.kind === 'zombie' ? id.first + ' · ' : id.age + ' · '}${f.why}</span></div>`; };
   const S2 = (L.feat || []).filter((f) => f.kind === 'survivor'), Z = (L.feat || []).filter((f) => f.kind === 'zombie');
   let alive = 0; for (const p of P.values()) if (p.keep && !p.turnedAt && !p.diedAt && !p.gone) alive++;
-  el.innerHTML = `<div class="fh">FEATURED SURVIVORS</div>${S2.map(row).join('') || '<div class="dim">Nobody stands out yet. Try again when things get going.</div>'}
-    <div class="fh">WATCH A ZOMBIE</div>${Z.map(row).join('') || '<div class="dim">No infected yet.</div>'}
-    <div class="fh" style="margin-top:8px">${alive} of the people you've watched are still alive</div>`;
+  el.innerHTML = `<div class="fh">Survivors worth following</div>${S2.map(row).join('') || '<div class="dim">Nobody stands out yet. Try again when things get going.</div>'}
+    <div class="fh">Watch one of the infected</div>${Z.map(row).join('') || '<div class="dim">No infected yet.</div>'}
+    <div class="dim" style="margin-top:8px">${alive} of the people you've watched are still alive</div>`;
 }

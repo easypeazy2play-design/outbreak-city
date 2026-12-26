@@ -123,7 +123,7 @@ export function drawWeatherFx(dt, camH) {
 // the 3D lighting under it: overcast for rain, flat and pale for fog, harsh and warm for heat
 export function weatherLight(sun, hemi, scene) {
   const rain = W.rainK || 0, fog = W.fogK || 0, heat = W.heatK || 0;
-  if (rain > 0) { sun.intensity *= 1 - 0.65 * rain; hemi.intensity *= 1 - 0.25 * rain; hemi.color.lerp({ r: 0.55, g: 0.62, b: 0.72 }, 0.5 * rain); }
+  if (rain > 0) { sun.intensity *= 1 - 0.55 * rain; hemi.intensity *= 1 - 0.08 * rain; hemi.color.lerp({ r: 0.55, g: 0.62, b: 0.72 }, 0.5 * rain); }
   if (fog > 0) { sun.intensity *= 1 - 0.55 * fog; hemi.intensity *= 1 + 0.1 * fog; hemi.color.lerp({ r: 0.85, g: 0.87, b: 0.9 }, 0.5 * fog); }
   if (heat > 0) { sun.intensity *= 1 + 0.15 * heat; sun.color.lerp({ r: 1, g: 0.82, b: 0.6 }, 0.5 * heat); }
 }

@@ -182,7 +182,7 @@ export function updateStrongholds(dt) {
       const near = []; zgrid.query(cx(b), cz(b), 60, (j) => { if (A.st[j] === ST.ZOMBIE) near.push(j); });
       radio('CB', near.length > 40
         ? pick([`${nameOf(s)}: there's hundreds of them outside now. The shooting brings more.`, `${nameOf(s)}: they're piling up against the door. We can hear it giving.`])
-        : pick([`${nameOf(s)} checking in. ${b.occ} of us. ${s.killed} of them down. Still here.`, `${nameOf(s)}: we can see the helicopters. Can anyone send one here? We have a flat roof.`, `${nameOf(s)}: we've got water for maybe two days. ${b.occ} people.`]));
+        : pick([`${nameOf(s)} checking in. ${b.occ} of us. ${s.killed ? `${s.killed} of them down. ` : ''}Still here.`, `${nameOf(s)}: we can see the helicopters. Can anyone send one here? We have a flat roof.`, `${nameOf(s)}: we've got water for maybe two days. ${b.occ} people.`]));
     }
   }
   // command sends rescue flights once the military is running things

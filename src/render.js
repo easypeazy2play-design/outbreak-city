@@ -394,7 +394,7 @@ export function initRender(canvas) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x1a1c1f);
+  scene.background = new THREE.Color(0x17150f);
   const camera = new THREE.PerspectiveCamera(42, 1, 1, 6000);
   const hemi = new THREE.HemisphereLight(0xe8eef5, 0x7a7468, 1.4);
   scene.add(hemi);
@@ -873,13 +873,13 @@ export function updateLighting(tx, tz, viewHalf) {
   // how dark night really gets: 'real' is moonlight only - you see what the lamps, headlights and flashlights show you
   const dk = CFG.darkness === 'bright' ? 0 : CFG.darkness === 'dim' ? 0.5 : 1;
   const nk = W.night * dk;
-  sun.intensity = (0.62 + 1.5 * day) * (1 - 0.6 * nk);
+  sun.intensity = (0.62 + 1.5 * day) * (1 - 0.42 * nk);
   sun.color.setRGB(1.02, 0.95 - dusk * 0.25, 0.86 - dusk * 0.4);
-  hemi.intensity = (1.3 + 0.12 * day) * (1 - 0.38 * nk);
+  hemi.intensity = (1.3 + 0.12 * day) * (1 - 0.2 * nk);
   hemi.color.setRGB(0.84 + 0.1 * day, 0.86 + 0.05 * day, 0.97);
   hemi.groundColor.setRGB(0.38 + 0.26 * day, 0.34 + 0.2 * day, 0.36 + 0.12 * day);
   if (W.night > 0.5) { hemi.color.setRGB(0.6, 0.66, 0.82); hemi.groundColor.setRGB(0.36, 0.36, 0.42); sun.color.setRGB(0.66, 0.74, 0.95); }
-  scene.background.setRGB((0.06 + 0.05 * day) * (1 - 0.6 * nk), (0.065 + 0.05 * day) * (1 - 0.6 * nk), (0.08 + 0.05 * day) * (1 - 0.5 * nk));
+  scene.background.setRGB((0.062 + 0.036 * day) * (1 - 0.6 * nk), (0.056 + 0.034 * day) * (1 - 0.6 * nk), (0.044 + 0.028 * day) * (1 - 0.5 * nk));
   U.uNight.value = clamp(W.night * 1.4 - 0.1, 0, 1);
   sun.castShadow = viewHalf < (W.quality === 0 ? 450 : 900);
 }
