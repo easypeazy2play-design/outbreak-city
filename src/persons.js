@@ -59,7 +59,7 @@ export function initPeople() {
     b.pid0 = -1; b.res = 0; b.away = 0; b.awayUsed = 0; b.vis = [];
     if (!b.door || b.shelter || b.noOcc || b.occ <= 0) continue;
     b.away = Math.max(0, Math.round(b.occ * ratio * (0.8 + hf(b.id, 9) * 0.4)));
-    b.res = b.occ + b.away; b.pid0 = total; total += b.res;
+    b.home0 = b.occ; b.res = b.occ + b.away; b.pid0 = total; total += b.res;
     homeStarts.push(b.pid0); homeIds.push(b.id); cum.push(total);
   }
   nextStranger = STRANGER_BASE; nextResp = RESP_BASE;
@@ -77,7 +77,7 @@ export function pidForStreet() {
     let lo = 0, hi = cum.length - 1;
     while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] > r) hi = m; else lo = m + 1; }
     const b = C.buildings[homeIds[lo]];
-    if (b.awayUsed < b.away) { const pid = b.pid0 + b.occ + b.awayUsed++; where.set(pid, { b: -1 }); return pid; }
+    if (b.awayUsed < b.away) { const pid = b.pid0 + b.home0 + b.awayUsed++; where.set(pid, { b: -1 }); return pid; }
   }
   return nextStranger++;
 }
@@ -88,12 +88,23 @@ export function pidFromBuilding(b) {
   const popVis = () => { for (let k = b.vis.length - 1; k >= 0; k--) if (usable(b.vis[k])) { const pid = b.vis.splice(k, 1)[0]; where.set(pid, { b: -1 }); return pid; } return -1; };
   if (b.vis && b.vis.length && Math.random() < b.vis.length / Math.max(1, b.occ + 1)) { const pid = popVis(); if (pid >= 0) return pid; }
   if (b.pid0 >= 0) for (let k = 0; k < 10; k++) {
-    const pid = b.pid0 + Math.floor(Math.random() * Math.min(b.res, Math.max(1, b.occ)));
+    const pid = b.pid0 + Math.floor(Math.random() * Math.max(1, b.home0));
     const w = where.get(pid);
     if ((!w || (w.b === b.id && w.in)) && usable(pid)) { where.set(pid, { b: -1 }); return pid; }
   }
   if (b.vis && b.vis.length) { const pid = popVis(); if (pid >= 0) return pid; }
   return nextStranger++;
+}
+export const stranger = () => nextStranger++;
+// the names of everyone inside a building right now, exactly b.occ of them
+export function insidersOf(b) {
+  const out = [], have = new Set(), add = (pid) => { if (have.has(pid)) return; const p = P.get(pid); if (p && (p.gone || (p.diedAt && !p.turnedAt) || p.turnedAt)) return; have.add(pid); out.push(pid); };
+  if (b.pid0 >= 0) for (let k = 0; k < b.res; k++) { const pid = b.pid0 + k, w = where.get(pid); if (w ? w.in && w.b === b.id : k < b.home0) add(pid); }
+  for (const pid of b.vis || []) { const w = where.get(pid); if (w && w.in && w.b === b.id) add(pid); }
+  const keep = (pid) => P.has(pid) || (W.p0plan && W.p0plan.pid === pid);
+  while (out.length > b.occ) { let k = (Math.random() * out.length) | 0; for (let n = 0; n < 8 && keep(out[k]); n++) k = (Math.random() * out.length) | 0; where.set(out[k], { b: -1 }); out.splice(k, 1); }
+  while (out.length < b.occ) { const pid = nextStranger++; where.set(pid, { b: b.id, in: true }); (b.vis || (b.vis = [])).push(pid); out.push(pid); }
+  return out;
 }
 export function pidForResponder() { return nextResp++; }
 export function noteEnter(pid, b) {
@@ -109,7 +120,7 @@ export function insideOf(pid) {
   const h = homeOf(pid);
   if (h < 0) return -1;
   const b = C.buildings[h];
-  return pid - b.pid0 < b.occ ? h : -1; // untouched residents are home, the "away" ones are out
+  return pid - b.pid0 < b.home0 ? h : -1; // untouched residents are home, the "away" ones are out
 }
 
 // ---------- identity ----------

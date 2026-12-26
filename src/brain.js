@@ -2,6 +2,7 @@
 // Every ~1 s each brained person scores 2–4 concrete options from their stats, traits, needs, what they know
 // and what is around them; the scores become percentages and a roll picks one. Low nerve under fear shrinks
 // the list to the first thing that comes to mind. Everyone else in the city keeps the cheaper reflex AI.
+import { sendOut } from './indoor.js';
 import { W } from './state.js';
 import { C, nearestPed, pedField, locName } from './city.js';
 import { A, ST, MD, RO, V, FIELD, fields, customField, zgrid, grid, nearestDoor, startFlee, say, zombiesNear, civOut, kill, missPoint } from './sim.js';
@@ -233,10 +234,7 @@ function actBody(p, i, inB, c, fresh = false) {
       // step out of the door as themselves
       if (b.occ > 0) {
         for (const bd of bonds(p)) { if (insideOf(bd.pid) === inB) { const q = P.get(bd.pid); if (q && bd.rel === 'family' && C.buildings[inB].inf > 0) trust(q, p.pid, -3, `${p.id.first} ran and left us inside.`); } }
-        b.occ--; where.set(p.pid, { b: -1 });
-        const j = civOut(b, key === 'RUN' ? 0.7 : 0.4, p.pid);
-        if (j >= 0) { A.brain[j] = 1; A.lock[j] = 6; if (key === 'RUN') { A.mode[j] = MD.EXIT; A.field[j] = W.evacOn && fields.evac ? FIELD.EVAC : FIELD.EXIT; if (A.field[j] === FIELD.EVAC) A.mode[j] = MD.EVAC; } m.pendingFam = key === 'FAMILY'; }
-        else b.occ++;
+        sendOut(b, key === 'RUN' ? 0.7 : 0.4, p.pid, (j) => { A.brain[j] = 1; A.lock[j] = 6; if (key === 'RUN') { A.mode[j] = MD.EXIT; A.field[j] = W.evacOn && fields.evac ? FIELD.EVAC : FIELD.EXIT; if (A.field[j] === FIELD.EVAC) A.mode[j] = MD.EVAC; } m.pendingFam = key === 'FAMILY'; });
       }
     }
     m.noise = key === 'HIDE' ? 0.03 : m.noise;
@@ -495,7 +493,6 @@ export function updateBrains(dt, camView, followPid, featured) {
     if (p.ev && p.ev.length) digest(p);
     if (p.turnedAt && !p.zdiedAt && p.keep) undeadTick(p, dt);
     // someone watched who went indoors with a bite: it runs its course in there
-    if (p.biteEnd > 0 && W.t >= p.biteEnd && !p.turnedAt) turnIndoors(p);
     const i = slotOf(p.pid, A);
     const brained = i >= 0 ? A.brain[i] === 1 : p.keep && !p.gone && !p.turnedAt && !p.diedAt && insideOf(p.pid) >= 0;
     if (!brained) continue;
@@ -552,19 +549,11 @@ function undeadTick(p, dt) {
   p.pull = what;
   if (!p.pullLogged || p.pullLogged !== what) { p.pullLogged = what; slog(p, what === 'home' ? `Drifted back toward home on ${locName(s.x, s.z)}.` : what === 'work' ? `Shambled toward ${locName(s.x, s.z)}, where the old job was.` : `Wandered toward ${what}.`); }
 }
-function turnIndoors(p) {
-  const bi = insideOf(p.pid);
-  p.biteEnd = 0;
-  if (bi < 0) return;
+// someone we know has turned in a room full of people
+export function knewThem(p, bi) {
   const b = C.buildings[bi];
-  // swap one of the anonymous pending bites for this one, then turn them where they stand
-  if (b.pend && b.pend.length) b.pend.shift();
-  if (b.occ > 0) { b.occ--; b.inf++; }
-  if (b.sc) { const k = b.sc.civ.findIndex((a) => a.pid === p.pid); if (k >= 0) { const a = b.sc.civ.splice(k, 1)[0]; a.zom = true; a.tgt = null; a.down = false; b.sc.zom.push(a); } }
-  p.turnedAt = W.t; p.turnedIn = bi; p.status = 'ZOMBIE';
   // anyone who knew them and was in that room learns what they hid
   for (const q of P.values()) { if (q === p || insideOf(q.pid) !== bi || q.turnedAt) continue; const bd = bondWith(q, p.pid); if (bd) trust(q, p.pid, -4, `${p.id.first} hid the bite and turned right there in the room.`); }
-  (p.ev || (p.ev = [])).push({ type: 'turned', t: W.t, clock: W.clock, inside: bi });
   if (p.verbose) logLine(p, `Turned inside ${locName(b.door.x, b.door.z)}. Nobody saw it coming.`, true);
 }
 export { mind, LABEL };

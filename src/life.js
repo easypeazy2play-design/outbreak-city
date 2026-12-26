@@ -1,6 +1,7 @@
 // Click anyone in the city to see who they are, follow them, and watch their story.
 // Selection is screen-space (the characters are instanced, so this is cheaper and works for indoor actors too).
 import * as THREE from 'three';
+import { findIn, upstairs } from './indoor.js';
 import { CAR } from './cars.js';
 import { musicLoss } from './music.js';
 import { W } from './state.js';
@@ -63,8 +64,8 @@ export function pickAt(px, py) {
   // people seen through the X-ray cut
   for (const b of W.openB || []) {
     if (!b.sc || b.open < 0.5) continue;
-    for (const a of b.sc.civ.concat(b.sc.zom)) {
-      test(a.x, 0.9, a.z, { b, a });
+    for (const a of b.sc.civ.concat(b.sc.zom, b.sc.dead)) {
+      if (a.up) continue; test(a.x, 0.9 + (a.y || 0), a.z, { b, a });
     }
   }
   return best;
@@ -78,27 +79,12 @@ export function clickSelect(px, py) {
     select(A.pid[i], ROLE_ID(A.role[i]));
   } else {
     const { b, a } = hit;
-    if (a.pid === undefined) a.pid = claimInside(b);
     const p = track(a.pid, 0); p.inB = b.id;
     if (a.zom && !p.turnedAt) p.preZombie = true;
     select(a.pid, 0);
   }
   return true;
 }
-// someone inside building b, made into a real person on the spot
-function claimInside(b) {
-  if (b.pid0 >= 0) for (let k = 0; k < 12; k++) {
-    const pid = b.pid0 + Math.floor(Math.random() * Math.max(1, b.occ));
-    if (P.has(pid)) continue;
-    const w = where.get(pid);
-    if (!w || (w.b === b.id && w.in)) { where.set(pid, { b: b.id, in: true }); return pid; }
-  }
-  if (b.vis && b.vis.length) { const pid = b.vis[b.vis.length - 1]; if (!P.has(pid)) return pid; }
-  const pid = 3500000 + Math.floor(Math.random() * 400000);
-  where.set(pid, { b: b.id, in: true });
-  return pid;
-}
-
 export function select(pid, role = 0) {
   const p = track(pid, role);
   L.sel = pid; L.follow = true; W.director = false; L.zoomTo = Math.min(cam.h, 110); L.inZoom = false;
@@ -119,42 +105,28 @@ export function unfollow() { W.followAt = null; if (L.follow) { L.follow = false
 function locate(p) {
   const i = slotOf(p.pid, A);
   if (i >= 0) {
-    if (p.inB >= 0) { const b = C.buildings[p.inB]; unbind(b, p.pid); }
     p.inB = -1; p.slot = i; p.lx = A.x[i]; p.lz = A.z[i];
     if (A.st[i] === ST.ZOMBIE && !p.turnedAt && !p.preZombie) { p.turnedAt = W.t; }
     return { x: A.x[i], z: A.z[i], i, inside: A.entT[i] > 0 };
   }
   p.slot = -1;
-  if (p.gone || p.diedAt && !p.turnedAt) return null;
+  if (p.diedAt && !p.turnedAt || p.zdiedAt) { const b = p.inB >= 0 ? C.buildings[p.inB] : null, a = b && findIn(b, p.pid); if (a && a.dead && !a.up) return { x: a.x, z: a.z, b, a, inside: true, dead: true }; return null; }
+  if (p.gone) return null;
   const bi = insideOf(p.pid);
   if (bi >= 0) {
     const b = C.buildings[bi]; p.inB = bi;
-    const a = bindActor(b, p);
-    if (a) {
+    const a = findIn(b, p.pid);
+    if (a && !upstairs(b, a)) {
       if (a.zom && !p.turnedAt && !p.preZombie) { p.turnedAt = W.t; p.turnedIn = bi; }
       p.lx = a.x; p.lz = a.z;
       return { x: a.x, z: a.z, b, a, inside: true };
     }
-    p.lx = (b.x0 + b.x1) / 2; p.lz = (b.z0 + b.z1) / 2;
-    return { x: p.lx, z: p.lz, b, inside: true };
+    const s = a && b.lay && b.lay.stairs; if (a && a.zom && !p.turnedAt && !p.preZombie) { p.turnedAt = W.t; p.turnedIn = bi; }
+    p.lx = s ? s.x1 : (b.x0 + b.x1) / 2; p.lz = s ? s.z1 : (b.z0 + b.z1) / 2;
+    return { x: p.lx, z: p.lz, b, inside: true, up: !!a };
   }
   return null;
 }
-function unbind(b, pid) { if (!b || !b.sc) return; for (const a of b.sc.civ.concat(b.sc.zom)) if (a.pid === pid) a.pid = undefined; }
-function bindActor(b, p) {
-  if (!b.sc) return null;
-  for (const a of b.sc.civ) if (a.pid === p.pid) return a;
-  for (const a of b.sc.zom) if (a.pid === p.pid) return a;
-  // pick a stand-in: whoever is nearest the door if they only just came in, anyone otherwise
-  const list = (p.turnedAt || p.preZombie) ? b.sc.zom : b.sc.civ;
-  const free = list.filter((a) => a.pid === undefined);
-  if (!free.length) return null;
-  const d = b.door;
-  free.sort((u, v) => ((u.x - d.x) ** 2 + (u.z - d.z) ** 2) - ((v.x - d.x) ** 2 + (v.z - d.z) ** 2));
-  free[0].pid = p.pid;
-  return free[0];
-}
-
 // ---------- status ----------
 const BADGE = { LIVING: 'ok', 'ON DUTY': 'ok', SHELTERING: 'ok', HIDING: 'hide', BARRICADED: 'hide', TRAPPED: 'bad', PANICKING: 'warn', INJURED: 'warn', 'GOING INSIDE': 'ok', EVACUATING: 'ok', BITTEN: 'bad', ZOMBIE: 'zom', DECEASED: 'dead', EVACUATED: 'evac', ESCAPED: 'evac', DETAINED: 'warn', GONE: 'dead' };
 export function statusOf(p, loc) {
@@ -162,7 +134,7 @@ export function statusOf(p, loc) {
     const g = p.gone;
     return { code: /EVAC|AMBUL/.test(g) ? 'EVACUATED' : /ESCAPED/.test(g) ? 'ESCAPED' : /DETAIN/.test(g) ? 'DETAINED' : 'GONE', detail: g.toLowerCase() };
   }
-  if (!loc) return { code: p.turnedAt || p.diedAt ? 'DECEASED' : 'GONE', detail: p.zdiedAt ? 'put down' : p.diedAt ? causeText(p.cause) : 'lost track' };
+  if (!loc || loc.dead) return { code: p.turnedAt || p.diedAt ? 'DECEASED' : 'GONE', detail: p.zdiedAt ? 'put down' : p.diedAt ? causeText(p.cause) : 'lost track' };
   if (loc.i !== undefined) {
     const i = loc.i;
     if (A.st[i] === ST.ZOMBIE) return { code: 'ZOMBIE' };
@@ -181,10 +153,11 @@ export function statusOf(p, loc) {
   const b = loc.b;
   if ((loc.a && loc.a.zom) || (p.turnedAt && !p.zdiedAt)) return { code: 'ZOMBIE' };
   if (p.biteEnd > W.t) return { code: 'BITTEN', timer: p.biteEnd - W.t, hidden: true };
-  if (b.inf > 0) return { code: 'TRAPPED', detail: `${b.inf} infected inside` };
+  if (loc.a && loc.a.pin) return { code: 'PANICKING', detail: 'caught' };
+  if (b.inf > 0) return { code: 'TRAPPED', detail: `${b.inf} infected inside${loc.up ? ', upstairs' : ''}` };
   if (b.barr > 0.3 || b.bang > 0) return { code: 'BARRICADED' };
   if (W.phase >= 2) return { code: 'HIDING' };
-  return { code: 'SHELTERING' };
+  return { code: 'SHELTERING', detail: loc.up ? 'upstairs' : undefined };
 }
 const causeText = (c) => ({ zombie: 'killed by the infected', headshot: 'shot', shot: 'shot', explosion: 'killed in an explosion', crush: 'hit by a vehicle', fire: 'died in a fire', collateral: 'caught in the crossfire', turn: 'turned' }[c] || 'died');
 

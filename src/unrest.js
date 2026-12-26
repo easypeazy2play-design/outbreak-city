@@ -5,6 +5,7 @@
 //  - Checkpoint breaks: crowds at the bridges and quarantine gates build up pressure - waiting, fear, gunfire,
 //    people being pulled out of the line - until it breaks. Barriers go over, people surge through, the bitten
 //    with them, and the soldiers roll their own dice: hold, warning shots, fire into the crowd, or desert.
+import { sendOut, killLiving } from './indoor.js';
 import { C } from './city.js';
 import { W, CFG, addNoise, addEvent } from './state.js';
 import { A, ST, RO, MD, grid, kill, startFlee, say, zombiesNear, startEnter, civOut, breakDoor, customField, FIELD, V, spawnCiv, hurt } from './sim.js';
@@ -148,10 +149,11 @@ function updateCrew(c, dt) {
         // out they come, arms full
         for (const pid of c.pids || []) {
           const where = insideOf(pid); if (where !== b.id) continue;
-          const j = civOut(b, 0.2, pid); if (j < 0) continue; b.occ = Math.max(0, b.occ - 1);
+          sendOut(b, 0.2, pid, (j) => {
           LOOT.set(j, { what: pick(['tv', 'crate', 'jugs', 'cans']), until: W.t + R(30, 60) });
           A.mode[j] = MD.WALK;
           if (c.kind === 'raid') { RAID.set(j, c); c.mem.push(j); }
+          });
         }
         if (c.kind === 'loot') { c.st = 'gone'; for (const j of c.mem) RAID.delete(j); c.mem = []; }
         else { c.st = 'leave'; c.t = 0; for (const j of c.mem) startFlee(j, b.door.x, b.door.z); }
@@ -203,7 +205,7 @@ function updateCrew(c, dt) {
         if (A.ammo[j] > 0 && Math.random() < dt * 1.2) {
           A.ammo[j]--; A.h[j] = Math.atan2(b.door.x - A.x[j], b.door.z - A.z[j]); A.fireT[j] = 0.24;
           fx_tracer(A.x[j], A.z[j], b.door.x, b.door.z, 1, 0.8, 0.45); sfx('pistol', A.x[j], A.z[j], 0.85); addNoise(A.x[j], A.z[j], 130, 2, 1);
-          if (Math.random() < 0.12 && b.occ > 0) { b.occ--; W.stats.killed++; }
+          if (Math.random() < 0.12 && b.occ > 0) killLiving(b, 1, 'shot');
         } else if (Math.random() < dt * 0.5) { b.dhp -= R(4, 10); sfx('doorHit', b.door.x, b.door.z, 0.8); addNoise(b.door.x, b.door.z, 70, 2, 1); A.pound[j] = 0.35; }
         if (inGuns && Math.random() < dt * 0.35 * inGuns) { fx_tracer(b.door.x, b.door.z, A.x[j], A.z[j], 1, 0.8, 0.45); sfx('rifle', b.door.x, b.door.z, 0.8); if (Math.random() < 0.45) { fx_blood(A.x[j], A.z[j], 1); kill(j, 'shot defending a shelter'); } }
       }
@@ -211,7 +213,7 @@ function updateCrew(c, dt) {
         breakDoor(b);
         radio('CB', `They're in! They broke the door at ${locName(b.door.x, b.door.z)}!`, true);
         b.scav = 0; if (b.strong) b.strong.ammo = Math.floor(b.strong.ammo * 0.3);
-        if (b.occ > 0) { const n = Math.min(b.occ, RI(1, 3)); b.occ -= n; W.stats.killed += n; }
+        if (b.occ > 0) killLiving(b, RI(1, 3), 'shot');
         for (const j of c.mem) LOOT.set(j, { what: pick(['crate', 'jugs', 'cans']), until: W.t + R(40, 70) });
         c.st = 'leave'; c.t = 0; for (const j of c.mem) startFlee(j, b.door.x, b.door.z);
       } else if (c.t > 40 || c.mem.length <= 1 || c.mem.every((j) => A.ammo[j] <= 0) && c.t > 15) {
@@ -238,7 +240,7 @@ function updateCrew(c, dt) {
   if (c.st === 'inside' && c.betray && c.t > c.out - 0.1 && !c.betrayed) {
     c.betrayed = true; const b = c.b;
     b.scav = 0; if (b.strong) b.strong.ammo = Math.floor(b.strong.ammo * 0.4);
-    const n = Math.min(b.occ, RI(0, 2)); b.occ -= n;
+    killLiving(b, RI(0, 2), 'shot');
     b.barr = 0; b.letIn = W.t + 30; b.doorPl = 0;
     radio('CB', pick(['We let them in. We let them in and they took everything and left the door open.', 'The people we took in robbed us. The door\'s open. God help us.']), true);
     robbedFeel(b, c, 'betray');

@@ -76,6 +76,7 @@ export const FT = {
   piano: { w: 1.5, d: 0.6, h: 1.2, mass: 4, str: 0.35 },
   crib: { w: 1.24, d: 0.68, h: 1, mass: 1, str: 0.04 },
   island: { w: 2, d: 1, h: 0.96, mass: 9, str: 0 },
+  stairs: { w: 1.34, d: 3.2, h: 2.6, mass: 9, str: 0 },
   bin: { w: 0.35, d: 0.35, h: 0.4, mass: 1, str: 0.01 },
 };
 export const TYPES = Object.keys(FT);

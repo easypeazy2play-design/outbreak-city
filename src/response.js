@@ -1,5 +1,6 @@
 // The city's own response: belief phases, 911 dispatch, police/SWAT/Guard/military,
 // EMS, evacuation buses, checkpoints, power failures, bridge demolition, airstrikes, endings.
+import { findIn, ensure } from './indoor.js';
 import { C, MAP, RP, N, hwV, hwH, RIVER, BRIDGES, SIDEWALK, roadPath, nearestNode, locName, edgeBox, unlinkPed, lotAt, insideBuilding, nearestPed, pedField } from './city.js';
 import { placeHumvee, setupHumvee, mount, climbUp } from './humvee.js';
 import { W, CFG, PHASES, addEvent, addNoise } from './state.js';
@@ -358,7 +359,7 @@ function sendBus(pk) {
         b.path = [{ e: b.e, dir: b.dir }, ...p2]; b.pi = 0; b.nxt = null; b.state = 'road';
         b.onArrive = (bb) => {
           if (toStadium) {
-            stad.occ += bb.load; for (const h of bb.hidden) stad.pend.push(h + R(20, 60)); bb.hidden = []; bb.load = 0;
+            stad.occ += bb.load; for (const h of bb.hidden) stad.pend.push({ pid: -1, t: h + R(20, 60) }); bb.hidden = []; bb.load = 0;
             const out = C.nodes.filter((n) => n.exit && n.x >= MAP - 1)[0].id;
             const p3 = roadPath(edgeTo(bb).id, out);
             if (p3) { bb.path = [{ e: bb.e, dir: bb.dir }, ...p3]; bb.pi = 0; bb.nxt = null; bb.state = 'road'; bb.onArrive = null; }
@@ -1091,7 +1092,7 @@ function patientZero() {
   W.p0 = true;
   const plan = W.p0plan;
   if (plan && plan.b && !plan.b.collapsed) { // the person we met at the start
-    const b = plan.b; b.pend.push(plan.left); plan.end = W.t + plan.left; W.p0pos = { x: b.door.x, z: b.door.z };
+    const b = plan.b; if (b.sc) { const c = findIn(b, plan.pid); if (c) c.bite = plan.left; else b.pend.push({ pid: plan.pid, t: plan.left }); } else b.pend.push({ pid: plan.pid, t: plan.left }); plan.end = W.t + plan.left; W.p0pos = { x: b.door.x, z: b.door.z };
     W.timeline.push({ clock: W.clock, text: `${plan.me.name}, ${plan.me.age}, falls ill near ${locName(b.door.x, b.door.z)}` }); addEvent(b.door.x, b.door.z, 5); return;
   }
   if (Math.random() < 0.6) {
@@ -1099,7 +1100,7 @@ function patientZero() {
     const cands = C.buildings.filter((b) => b.draw && !b.channel && !b.shelter && b.occ >= 25 && b.occ <= 90 && b.door.x > RP(2) && b.door.x < RP(9) && b.door.z > RP(2) && b.door.z < RP(9));
     if (cands.length) {
       const b = pick(cands);
-      b.pend.push(R(2, 6));
+      ensure(b); if (b.sc && b.sc.civ.length) b.sc.civ[0].bite = R(2, 6); else b.pend.push({ pid: -1, t: R(2, 6) });
       W.p0pos = { x: b.door.x, z: b.door.z };
       addEvent(b.door.x, b.door.z, 5);
       return;

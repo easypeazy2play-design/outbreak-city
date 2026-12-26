@@ -149,6 +149,16 @@ def bar(m):
     for k, c in enumerate((green, (0.5, 0.3, 0.12), glass, green)): m.cyl(0.035, 1.08, 1.3, -1.2 + k * 0.11, -0.2, c, seg=6); m.cyl(0.014, 1.3, 1.4, -1.2 + k * 0.11, -0.2, c, seg=5)
     m.box(0.2, 1.08, -0.2, 0.3, 1.4, -0.1, metal)
 def stool(m): m.cyl(0.19, 0.68, 0.76, 0, 0, red, seg=10, bev=0.02); m.cyl(0.03, 0, 0.68, 0, 0, metal, seg=6); m.cyl(0.18, 0, 0.035, 0, 0, metal, seg=10); m.cyl(0.13, 0.25, 0.28, 0, 0, metal, seg=8)
+def stairs(m):
+    n = 13; w = 0.6; run = 3.1 / n
+    for k in range(n):
+        z1 = 1.55 - run * k; y = 0.2 * (k + 1)
+        m.box(-w, max(0, y - 0.36), z1 - run, w, y - 0.035, z1 - 0.02, shade(woodL, 0.72)); m.box(-w, y - 0.04, z1 - run - 0.01, w, y, z1 + 0.02, woodL, bev=0.01, nobottom=False)
+    for s in (-1, 1): # the panelled side, a post at each end and the rail
+        for k in range(n): m.box(s * w, 0, 1.55 - run * (k + 1), s * (w + 0.05), 0.2 * (k + 1) + 0.03, 1.55 - run * k, shade(wood, 0.95))
+        m.box(s * (w + 0.025) - 0.05, 0, 1.47, s * (w + 0.025) + 0.05, 1.1, 1.57, wood, bev=0.012)
+        for k in range(1, n, 2): m.box(s * (w + 0.025) - 0.018, 0.2 * (k + 1), 1.55 - run * (k + 0.5) - 0.018, s * (w + 0.025) + 0.018, 0.2 * (k + 1) + 0.86, 1.55 - run * (k + 0.5) + 0.018, metalD)
+        m.box(s * (w + 0.025) - 0.04, 2.3 - 0.045, -2.0, s * (w + 0.025) + 0.04, 2.3 + 0.045, 2.0, wood, rot=[('x', 0.698)], nobottom=False, bev=0.01)
 def rack(m):
     o = (0.9, 0.47, 0.13); bl = (0.16, 0.28, 0.6); r = random.Random(3)
     for x in (-1.33, 1.33):

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { W, nearWall } from './state.js';
 import { C } from './city.js';
 import { FT, TYPES, furnGeo } from './furniture.js';
-import { drawUp } from './floorplan.js';
+import { drawUp, storeys } from './floorplan.js';
 import { winsOf } from './windows.js';
 
 const hash = (a) => { a = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b); a ^= a >>> 13; a = Math.imul(a, 0xc2b2ae35); a ^= a >>> 16; return (a >>> 0) / 4294967296; };
@@ -37,7 +37,7 @@ export function layout(b) {
   if (!b.door || b.door.wx === undefined || b.channel) return null;
   const use = useOf(b), P = drawUp(b, use), old = b.lay;
   const wd = (r) => { const [x0, z0] = P.F.toW(r.u0, r.v0), [x1, z1] = P.F.toW(r.u1, r.v1); return { x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1), floor: r.floor, name: r.name, pl: r.pl }; };
-  b.lay = { items: P.items, walls: P.walls, rooms: P.rooms.map(wd), gaps: P.gaps.map(([u, v]) => P.F.toW(u, v)), F: P.F, strong: !!b.strong, use };
+  b.lay = { items: P.items, walls: P.walls, rooms: P.rooms.map(wd), gaps: P.gaps.map(([u, v]) => P.F.toW(u, v)), F: P.F, strong: !!b.strong, use, stairs: P.stairs || null, floors: P.stairs ? storeys(b, use) : 1 };
   settle(b);
   // furniture already carried off or used in a barricade stays where it was put if the plan is being redone
   if (old) for (const it of old.items) if (it.st !== 'p') b.lay.items.push(it);
@@ -53,7 +53,7 @@ function settle(b) {
     if (left < 4) break;
     // pockets nobody can reach: take out what borders both the pocket and somewhere you can walk
     for (const it of L.items) {
-      if (it.t === 'rug') continue;
+      if (it.t === 'rug' || it.t === 'stairs') continue;
       let a = false, c = false;
       const i0 = Math.floor((it.x - it.hx - 0.7 - N.x0) / NC), i1 = Math.floor((it.x + it.hx + 0.7 - N.x0) / NC), j0 = Math.floor((it.z - it.hz - 0.7 - N.z0) / NC), j1 = Math.floor((it.z + it.hz + 0.7 - N.z0) / NC);
       for (let j = Math.max(0, j0); j <= Math.min(N.nz - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(N.nx - 1, i1); i++) { const q = j * N.nx + i; if (N.g[q]) continue; if (seen[q]) a = true; else c = true; }
@@ -69,11 +69,12 @@ function settle(b) {
   L.nav = null;
   for (const r of L.rooms) {
     if (inside(r)) continue;
-    L.items = L.items.filter((it) => it.x < r.x0 || it.x > r.x1 || it.z < r.z0 || it.z > r.z1 || it.hx * it.hz < 0.12); L.nav = null; if (inside(r)) continue;
+    L.items = L.items.filter((it) => it.x < r.x0 || it.x > r.x1 || it.z < r.z0 || it.z > r.z1 || it.t === 'stairs' || it.hx * it.hz < 0.12); L.nav = null; if (inside(r)) continue;
     const near = L.walls.filter((w) => w.x0 < r.x1 + 0.1 && w.x1 > r.x0 - 0.1 && w.z0 < r.z1 + 0.1 && w.z1 > r.z0 - 0.1).sort((p, q) => (p.x1 - p.x0 + p.z1 - p.z0) - (q.x1 - q.x0 + q.z1 - q.z0));
     for (const w of near) { const k = L.walls.indexOf(w); L.walls.splice(k, 1); L.nav = null; if (inside(r)) break; L.walls.splice(k, 0, w); L.nav = null; }
   }
   L.nav = null;
+  if (L.stairs) { const N = navOf(b), X = exitField(b), c = cellOf(N, L.stairs.fx, L.stairs.fz); if (X[c] === FAR) { L.stairs = null; L.floors = 1; L.items = L.items.filter((it) => it.t !== 'stairs'); L.nav = null; } }
 }
 function flood(N, x, z) {
   const seen = new Uint8Array(N.nx * N.nz), s = freeCell(N, Math.floor((x - N.x0) / NC), Math.floor((z - N.z0) / NC)); if (!s) return seen;
@@ -234,24 +235,83 @@ export function wreck(b) {
 
 // ---------- getting around inside: a coarse grid of what's blocked, and A* across it ----------
 const NC = 0.4;
-function navOf(b) {
+export function navOf(b) {
   const L = b.lay; if (!L) return null;
-  if (L.nav && W.t - L.nav.t < 1.2) return L.nav;
+  if (L.nav && Math.abs(W.t - L.nav.t) < 0.8) return L.nav;
+  let sum = L.items.length * 7 + L.walls.length; for (const it of L.items) sum = (sum * 31 + it.x * 16 + it.z * 67 + it.hx * 5 + (it.st === 'p' ? 1 : it.st === 'carry' ? 2 : it.st === 'gone' ? 3 : 4)) % 1e9;
+  if (L.nav && L.nav.sum === sum) { L.nav.t = W.t; return L.nav; } // nothing has been moved
   const x0 = b.x0 + 0.6, z0 = b.z0 + 0.6, nx = Math.max(2, Math.ceil((b.x1 - b.x0 - 1.2) / NC)), nz = Math.max(2, Math.ceil((b.z1 - b.z0 - 1.2) / NC));
   const g = new Uint8Array(nx * nz), pad = 0.24;
-  const mark = (ax0, az0, ax1, az1) => {
+  const mark = (ax0, az0, ax1, az1, as = 1) => {
     const i0 = Math.max(0, Math.floor((ax0 - pad - x0) / NC)), i1 = Math.min(nx - 1, Math.floor((ax1 + pad - x0) / NC));
     const j0 = Math.max(0, Math.floor((az0 - pad - z0) / NC)), j1 = Math.min(nz - 1, Math.floor((az1 + pad - z0) / NC));
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) g[j * nx + i] = 1;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (g[j * nx + i] !== 1) g[j * nx + i] = as;
   };
   for (const it of L.items) {
     if (it.st === 'carry' || it.st === 'gone' || it.t === 'rug' || it.t === 'sbag' || it.t === 'plank' || it.t === 'splinter') continue;
-    mark(it.x - it.hx, it.z - it.hz, it.x + it.hx, it.z + it.hz);
+    if (it.t === 'stairs') { const k = 0.1; mark(it.x - it.hx + k, it.z - it.hz + k, it.x + it.hx - k, it.z + it.hz - k); continue; }
+    mark(it.x - it.hx, it.z - it.hz, it.x + it.hx, it.z + it.hz, it.st === 'bar' && it.door ? 2 : 1); // 2: a barricade, which can be pulled down again
   }
   for (const w of L.walls) mark(w.x0, w.z0, w.x1, w.z1);
-  L.nav = { t: W.t, x0, z0, nx, nz, g };
+  L.nav = { t: W.t, sum, x0, z0, nx, nz, g, ex: null, st: null };
   return L.nav;
 }
+// ---------- distance maps: how many steps every spot in the building is from the door, the stairs, or a set of people ----------
+export const FAR = 65535;
+export const cellOf = (N, x, z) => Math.max(0, Math.min(N.nz - 1, Math.floor((z - N.z0) / NC))) * N.nx + Math.max(0, Math.min(N.nx - 1, Math.floor((x - N.x0) / NC)));
+export const cellAt = (N, q) => [N.x0 + (q % N.nx + 0.5) * NC, N.z0 + (((q / N.nx) | 0) + 0.5) * NC];
+const NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+let Q = new Int32Array(4096);
+export function spread(N, seeds, out, soft = false, max = FAR) {
+  const n = N.nx * N.nz, F = out && out.length === n ? out : new Uint16Array(n), g = N.g, nx = N.nx, nz = N.nz; F.fill(FAR); if (Q.length < n) Q = new Int32Array(n);
+  let h = 0, e = 0; for (const q of seeds) if (F[q] === FAR) { F[q] = 0; Q[e++] = q; }
+  while (h < e) {
+    const c = Q[h++], v = F[c] + 1, i = c % nx, j = (c / nx) | 0; if (v > max) break;
+    for (let k = 0; k < 8; k++) {
+      const a = i + NB[k][0], b = j + NB[k][1]; if (a < 0 || b < 0 || a >= nx || b >= nz) continue;
+      const q = b * nx + a; if (F[q] !== FAR || g[q] === 1 || (g[q] === 2 && !soft)) continue;
+      if (k > 3 && (g[j * nx + a] || g[b * nx + i])) continue;
+      F[q] = v; Q[e++] = q;
+    }
+  }
+  return F;
+}
+export function exitField(b) {
+  const N = navOf(b); if (N.ex) return N.ex; const d = b.door, seeds = [];
+  for (let k = 0.7; k < 2; k += 0.4) for (const s of [-0.35, 0, 0.35]) seeds.push(cellOf(N, d.wx - d.nx * k + d.nz * s, d.wz - d.nz * k - d.nx * s)); // the doormat
+  return (N.ex = spread(N, seeds, null, true));
+}
+export function stairField(b) { const N = navOf(b), s = b.lay.stairs; if (!s) return null; return N.st || (N.st = spread(N, [cellOf(N, s.fx, s.fz)])); }
+export function crossesWall(L, ax, az, bx, bz) {
+  const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.08);
+  for (let k = 0; k <= n; k++) { const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n; for (const w of L.walls) if (x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1) return true; }
+  return false;
+}
+// the closest place to stand on this side of the wall
+export function standNear(b, x, z) {
+  const N = navOf(b), L = b.lay, i = Math.floor((x - N.x0) / NC), j = Math.floor((z - N.z0) / NC), X = exitField(b);
+  let alt = -1; for (let r = 0; r < 9; r++) { let best = -1, bd = 1e9; for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+    if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue; const a = i + di, c = j + dj; if (a < 0 || c < 0 || a >= N.nx || c >= N.nz) continue; const q = c * N.nx + a; if (N.g[q] || X[q] === FAR) continue;
+    const [px, pz] = cellAt(N, q), d = (px - x) ** 2 + (pz - z) ** 2; if (d >= bd) continue; if (crossesWall(L, x, z, px, pz)) { if (alt < 0) alt = q; continue; } bd = d; best = q;
+  } if (best >= 0) return best; }
+  return alt;
+}
+// follow a distance map downhill (or uphill, to get away): real steps across open floor, never through anything
+export function followField(b, a, F, dist, up = false) {
+  const N = navOf(b); let left = dist, guard = 12, moved = 0;
+  while (left > 1e-4 && guard-- > 0) {
+    let q = cellOf(N, a.x, a.z); if (N.g[q]) { const s = standNear(b, a.x, a.z); if (s < 0) return moved; const [x, z] = cellAt(N, s); const d = walkTo(a, x, z, left); left -= d; moved += d; if (d < 1e-4) return moved; continue; }
+    let tx = 0, tz = 0, ok = false;
+    for (let k = 0; k < 6; k++) {
+      const i = q % N.nx, j = (q / N.nx) | 0; let bq = -1, bv = F[q];
+      for (let m = 0; m < 8; m++) { const c = i + NB[m][0], e = j + NB[m][1]; if (c < 0 || e < 0 || c >= N.nx || e >= N.nz) continue; const p = e * N.nx + c; if (N.g[p] || F[p] === FAR) continue; if (m > 3 && (N.g[j * N.nx + c] || N.g[e * N.nx + i])) continue; if (up ? F[p] > bv : F[p] < bv) { bv = F[p]; bq = p; } }
+      if (bq < 0) break; const [x, z] = cellAt(N, bq); if (ok && !lineFree(N, a.x, a.z, x, z)) break; tx = x; tz = z; ok = true; q = bq;
+    }
+    if (!ok) break; const d = walkTo(a, tx, tz, left); left -= d; moved += d; if (d < 1e-4) break;
+  }
+  return moved;
+}
+export function walkTo(a, x, z, dist) { const ex = x - a.x, ez = z - a.z, l = Math.hypot(ex, ez); if (l < 1e-5) return 0; const s = Math.min(l, dist); a.x += (ex / l) * s; a.z += (ez / l) * s; a.h = Math.atan2(ex, ez); return s; }
 function freeCell(N, i, j) {
   if (i >= 0 && j >= 0 && i < N.nx && j < N.nz && !N.g[j * N.nx + i]) return [i, j];
   for (let r = 1; r < 8; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
@@ -275,7 +335,8 @@ let heapF, heapI, gs, came, seen, stamp = 0;
 export function findPath(b, ax, az, bx, bz) {
   const N = navOf(b); if (!N) return null;
   const toC = (x, z) => [Math.floor((x - N.x0) / NC), Math.floor((z - N.z0) / NC)];
-  const s0 = freeCell(N, ...toC(ax, az)), g0 = freeCell(N, ...toC(bx, bz));
+  const near = (x, z) => { const c = toC(x, z); if (c[0] >= 0 && c[1] >= 0 && c[0] < N.nx && c[1] < N.nz && !N.g[c[1] * N.nx + c[0]]) return c; const q = standNear(b, x, z); return q < 0 ? freeCell(N, ...c) : [q % N.nx, (q / N.nx) | 0]; };
+  const s0 = near(ax, az), g0 = near(bx, bz);
   if (!s0 || !g0) return null;
   const n = N.nx * N.nz;
   if (!gs || gs.length < n) { gs = new Float32Array(n); came = new Int32Array(n); seen = new Uint32Array(n); heapF = new Float32Array(n * 4); heapI = new Int32Array(n * 4); }
@@ -303,7 +364,7 @@ export function findPath(b, ax, az, bx, bz) {
   if (!found) return null;
   const pts = [];
   for (let c = G; c >= 0 && c !== S; c = came[c]) pts.push([N.x0 + (c % N.nx + 0.5) * NC, N.z0 + (((c / N.nx) | 0) + 0.5) * NC]);
-  pts.reverse(); pts.push([bx, bz]);
+  pts.reverse(); { const [px, pz] = pts.length ? pts[pts.length - 1] : [ax, az]; if (Math.hypot(px - bx, pz - bz) < 1.3 && !crossesWall(b.lay, px, pz, bx, bz)) pts.push([bx, bz]); }
   // drop waypoints we can see past
   const out = []; let px = ax, pz = az;
   for (let k = 0; k < pts.length; k++) {

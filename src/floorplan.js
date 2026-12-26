@@ -303,6 +303,7 @@ function apartment(P) {
   if (Wd < 11 && D < 13) return home(new Zone(P, 0, 0, Wd, D), P.F.du);
   corridors(P, deep, 1.9 + 0.5 * P.r(), hall, (z) => slice(z, 7.6 + 2 * P.r(), (q, a0, a1, k, n, g) => {
     const u = q.sub(a0, 0, a1, q.d), r = P.r();
+    if (!P.stairHall && a1 - a0 > 3.2) { P.stairHall = true; P.room(u.u0, u.v0, u.u1, u.v1, hall, 'stair hall'); u.keepS = true; u.row('washer', 'R', u.d * 0.5, u.d - 0.5, 0.05); u.row('shelf', 'B', u.w * 0.45, u.w - 1, 0.1); u.corner('bin'); u.corner('plant'); return; }
     if (n > 2 && r < 0.05) { P.room(u.u0, u.v0, u.u1, u.v1, 'linoG', 'laundry'); u.row('washer', 'B', 0.3, u.w - 0.3, 0.05); u.row('washer', 'L', 0.6, u.d - 1, 0.05); u.table('dtable', u.w / 2, u.d * 0.45, []); u.corner('bin'); } else if (n > 2 && r < 0.09) { P.room(u.u0, u.v0, u.u1, u.v1, 'conc', 'store room'); store(u); } else home(u, g);
   }), D > 20 ? 3.2 : 0);
   const lob = new Zone(P, 0, 0, Wd, 3.2); if (D > 20) { lob.row('shelf', 'F', P.F.du + 2, P.F.du + 5, 0.05); lob.try('sofa', 'F', [P.F.du - 3.4, P.F.du - 5]); lob.corner('plant'); lob.corner('bin'); }
@@ -441,8 +442,50 @@ function stronghold(P) {
 }
 
 export const MAKE = { station, apartment, house: (P) => home(new Zone(P, 0, 0, P.F.Wd, P.F.D), P.F.du), office, shop, restaurant, warehouse, church, hospital, clinic, hall };
+// how many storeys people use, and the stairs up to the rest of them
+export const storeys = (b, use) => (['warehouse', 'church', 'hall'].includes(use) ? 1 : use === 'house' ? (b.h > 5.4 ? 2 : 1) : Math.max(1, Math.round(b.h / 3.6)));
+const RANK = { 'stair hall': 0, lobby: 1, reception: 1, 'front desk': 1, 'waiting room': 1, clinic: 1, hallway: 2, 'living room': 3, office: 3, 'squad room': 3, 'stock room': 4, 'shop floor': 5, 'dining room': 5, 'open office': 5, kitchen: 7, 'store room': 7 };
+// can every spot that could be walked to before still be walked to with something new put down?
+const FC = 0.4;
+function walkable(P, solid, extra) {
+  const { Wd, D, du } = P.F, nx = Math.max(2, Math.ceil(Wd / FC)), nz = Math.max(2, Math.ceil(D / FC)), g = new Uint8Array(nx * nz), pad = 0.24;
+  const mark = (s, p) => { for (let j = Math.max(0, Math.floor((s[1] - p) / FC)); j <= Math.min(nz - 1, Math.floor((s[3] + p) / FC)); j++) for (let i = Math.max(0, Math.floor((s[0] - p) / FC)); i <= Math.min(nx - 1, Math.floor((s[2] + p) / FC)); i++) g[j * nx + i] = 1; };
+  for (const s of solid) mark(s, pad); let under = 0; const before = extra ? g.slice() : null; if (extra) { mark(extra, 0.12); }
+  const seen = new Uint8Array(nx * nz), Q = []; for (let j = 1; j < 6 && !Q.length; j++) { const q = j * nx + Math.max(0, Math.min(nx - 1, Math.floor(du / FC))); if (!g[q]) { seen[q] = 1; Q.push(q); } }
+  let n = Q.length; while (Q.length) { const c = Q.pop(), i = c % nx, j = (c / nx) | 0; for (const [a, e] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) { const q = e * nx + a; if (a < 0 || e < 0 || a >= nx || e >= nz || seen[q] || g[q]) continue; seen[q] = 1; n++; Q.push(q); } }
+  if (before) for (let q = 0; q < g.length; q++) if (g[q] && !before[q]) under++;
+  return { n, under, seen, nx };
+}
+function addStairs(P) {
+  const f = FT.stairs, S = P.solid, { Wd, D, du } = P.F, foot = 1.15;
+  const rooms = P.rooms.filter((q) => q.name !== 'corridor' && q.name !== 'aisle').map((q) => ({ q, r: (RANK[q.name] ?? 8) * 100 + Math.hypot((q.u0 + q.u1) / 2 - du, (q.v0 + q.v1) / 2) })).sort((a, b) => a.r - b.r).map((x) => x.q);
+  const pieces = new Map(); for (const it of P.items) if (it.rc) pieces.set(it.rc, it);
+  let tries = 0; const W0 = walkable(P, S, null).n;
+  for (const clear of [false, true]) for (const q of rooms) {
+    const u0 = Math.max(0, q.u0), u1 = Math.min(Wd, q.u1), v0 = Math.max(0, q.v0), v1 = Math.min(D, q.v1), L = [];
+    const add = (cu, cv, k) => L.push([cu, cv, k]), g = f.w / 2 + 0.1, h = f.d / 2 + 0.1;
+    for (let v = v0 + h; v <= v1 - h + 1e-6; v += 0.35) for (const k of [0, 1]) { add(u0 + g, v, k); add(u1 - g, v, k); } // running along a side wall
+    for (let u = u0 + h; u <= u1 - h + 1e-6; u += 0.35) for (const k of [2, 3]) { add(u, v0 + g, k); add(u, v1 - g, k); } // or along the front or back one
+    L.sort((a, b) => Math.hypot(a[0] - du, a[1]) - Math.hypot(b[0] - du, b[1]));
+    for (const [cu, cv, k] of L) {
+      const hu = (k >= 2 ? f.d : f.w) / 2, hv = (k >= 2 ? f.w : f.d) / 2, dv = k === 0 ? -1 : k === 1 ? 1 : 0, dd = k === 2 ? 1 : k === 3 ? -1 : 0;
+      const R = [cu - hu, cv - hv, cu + hu, cv + hv], fu = cu + dd * (hu + foot / 2), fv = cv + dv * (hv + foot / 2), T = [fu - (dd ? foot / 2 : 0.6), fv - (dv ? foot / 2 : 0.6), fu + (dd ? foot / 2 : 0.6), fv + (dv ? foot / 2 : 0.6)];
+      if (T[0] < u0 - 0.05 || T[1] < v0 - 0.05 || T[2] > u1 + 0.05 || T[3] > v1 + 0.05 || P.hits(P.keep, ...R)) continue;
+      const inWay = S.filter((s) => (R[0] < s[2] && R[2] > s[0] && R[1] < s[3] && R[3] > s[1]) || (T[0] < s[2] && T[2] > s[0] && T[1] < s[3] && T[3] > s[1]));
+      if (inWay.length && (!clear || inWay.some((s) => !pieces.has(s)))) continue;
+      if (tries++ > (P.F.Wd * P.F.D > 3000 ? 400 : 60)) return;
+      const rest = inWay.length ? S.filter((s) => !inWay.includes(s)) : S, now = walkable(P, rest, R), fc = Math.floor(fv / FC) * now.nx + Math.floor(fu / FC);
+      if (!now.seen[fc] || now.n + now.under < W0 - 2) continue; // it would shut something off, or can't be reached itself
+      const go = new Set(inWay.map((s) => pieces.get(s))); if (go.size) { P.items = P.items.filter((it) => !go.has(it)); P.solid = S.filter((s) => !inWay.includes(s)); }
+      const it = P.put('stairs', cu, cv, k, { pad: 0 }); if (!it) continue;
+      P.keepClear(...T); const at = (n) => P.F.toW(cu + dd * n, cv + dv * n), a = at(f.d / 2 + 0.6), b = at(f.d / 2 - 0.05), c = at(-f.d / 2 + 0.2);
+      P.stairs = { fx: a[0], fz: a[1], x0: b[0], z0: b[1], x1: c[0], z1: c[1], h: 2.6 }; return;
+    }
+  }
+}
 export function drawUp(b, use) {
   const P = new Plan(b); (MAKE[use] || office)(P);
+  if (storeys(b, use) > 1) addStairs(P);
   if (b.strong) stronghold(P);
   return P;
 }

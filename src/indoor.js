@@ -1,0 +1,422 @@
+// Everyone indoors. The people in a building are real: each has a name, clothes, a place in a room and
+// somewhere to be. Whoever walks out of a door is the person who was standing in the hall a moment ago,
+// whoever walks in keeps going to a chair, and nobody turns unless something actually got to them.
+//
+// A building nobody has looked at or touched is only a list of names (b.occ of them). The first time it matters
+// (someone opens it up, or something gets in) those names are given bodies, and from then on b.occ and b.inf
+// are simply how many of them there are.
+import { C } from './city.js';
+import { W, CFG, addNoise } from './state.js';
+import { R, RI, clamp } from './util.js';
+import { A, ST, RO, MD, spawnCiv, spawnZombie, civOut, walkOut, breakDoor, setLooks, zk } from './sim.js';
+import { P, ident, insidersOf, noteEnter, lifeEv, hf, where, stranger } from './persons.js';
+import { looksOf, drain } from './looks.js';
+import { layout, standSpot, clearLine, findPath, navOf, exitField, stairField, spread, cellOf, cellAt, followField, walkTo, standNear, crossesWall, FAR } from './interiors.js';
+import { work, lendHand, helpStep, syncBarricade, dropJob, clearDoor, slideAside } from './barricade.js';
+import { isMed, hospitalPrep, hospitalCiv } from './hospital.js';
+import { pickAct, actStep, leaveAct, settleIn } from './routine.js';
+import { fx_blood } from './render.js';
+import { sfx } from './audio.js';
+import { knewThem } from './brain.js';
+
+let live = [];
+export function resetIndoor() { live = []; }
+export const real = (b) => !!(b && b.draw && !b.collapsed && !b.shelter && !b.channel && b.door && b.door.wx !== undefined);
+
+function body(pid, x, z) {
+  const id = ident(pid);
+  return { pid, x, z, h: hf(pid, 78) * 6.28, y: 0, zom: false, fem: id.fem, role: hf(pid, 77), nerve: id.stats.nerve, fit: id.stats.fitness, L: looksOf(pid), hp: 100, bite: 0, clip: 'idle', ct: 0, t: hf(pid, 79) * 5, act: null, plan: null, stun: 0 };
+}
+function infect(a) { // from here on they're one of them
+  const f = CFG.zspeed === 'runners' ? 1 : CFG.zspeed === 'mixed' ? (Math.random() < 0.3 ? 1 : 0) : 0;
+  Object.assign(a, { zom: true, bite: 0, hp: 70, fast: f, spd: f ? R(2.9, 3.6) : R(0.85, 1.3), L: a.L.drained ? a.L : Object.assign(drain(a.L, a.pid), { drained: 1 }), act: null, pat: null, staff: false, leave: null, plan: null, vic: null, feed: 0, lv: 0, go: false, pin: null, down: false, path: null, worker: false });
+}
+
+// ---------- giving the people in a building their bodies ----------
+export function ensure(b) {
+  if (b.sc) return b.sc;
+  if (!real(b)) return null;
+  const L = layout(b); if (!L) return null;
+  const sc = b.sc = { civ: [], zom: [], up: [], upZ: [], dead: [], lag: Math.random() * 0.4, seen: -99, doorT: 0, stT: 0, alarm: -99, t: 0, fT: 0, Fc: null, Fz: null };
+  const ids = insidersOf(b), area = (b.x1 - b.x0) * (b.z1 - b.z0), cap = b.hospital ? 60 : 36;
+  const down = L.stairs ? Math.min(ids.length, cap, Math.max(Math.ceil(ids.length / L.floors), Math.round(area / 24))) : ids.length;
+  // anyone we know, or who's hiding a bite, is on the floor you can see
+  const bites = new Map(); let loose = []; for (const q of b.pend) { if (q.pid >= 0 && ids.includes(q.pid)) bites.set(q.pid, q.t); else loose.push(q.t); }
+  ids.sort((p, q) => (bites.has(q) ? 2 : 0) + (P.has(q) ? 1 : 0) - (bites.has(p) ? 2 : 0) - (P.has(p) ? 1 : 0) || hf(p, 80) - hf(q, 80));
+  ids.forEach((pid, k) => {
+    const c = body(pid, 0, 0); if (bites.has(pid)) c.bite = Math.max(0.5, bites.get(pid)); else if (loose.length) c.bite = Math.max(0.5, loose.pop());
+    if (k < down) sc.civ.push(c); else sc.up.push(c);
+  });
+  if (isMed(b)) hospitalPrep(b, sc, true);
+  for (const c of sc.civ) if (!c.pat) settleIn(b, sc, c);
+  live.push(b); count(b, sc);
+  return sc;
+}
+function count(b, sc) {
+  b.occ = sc.civ.length + sc.up.length; b.inf = sc.zom.length + sc.upZ.length;
+  b.pend.length = 0; for (const l of [sc.civ, sc.up]) for (const c of l) if (c.bite > 0) b.pend.push(c); for (const d of sc.dead) if (d.rise > 0) b.pend.push(d);
+}
+const cut = (l, a) => { const k = l.indexOf(a); if (k >= 0) l.splice(k, 1); return k >= 0; };
+const gone = (b, sc, c) => { dropJob(c); if (c.act) leaveAct(c, true); if (c.pat) { c.pat.occBy = null; c.pat = null; } cut(sc.civ, c) || cut(sc.up, c) || cut(sc.zom, c) || cut(sc.upZ, c) || cut(sc.dead, c); };
+export function findIn(b, pid) { const sc = b.sc; if (!sc) return null; for (const l of [sc.civ, sc.zom, sc.dead, sc.up, sc.upZ]) for (const a of l) if (a.pid === pid) return a; return null; }
+export const upstairs = (b, a) => b.sc.up.includes(a) || b.sc.upZ.includes(a) || !!a.up;
+
+// ---------- coming in ----------
+// the agent in slot i has stepped through the door (or over a window sill); from here they carry on as themselves
+export function comeIn(b, i, via = null) {
+  const pid = A.pid[i], z = A.st[i] === ST.ZOMBIE;
+  if (!real(b)) { noteEnter(pid, b); if (z) b.inf++; else { b.occ++; if (A.bite[i] > 0) b.pend.push({ pid, t: Math.max(1, A.bite[i]) }); } return; }
+  const sc = z || A.bite[i] > 0 || A.role[i] !== RO.CIV || b.sc ? ensure(b) : null; noteEnter(pid, b);
+  if (!sc) { b.occ++; return; }
+  const c = body(pid, A.x[i], A.z[i]); c.h = A.h[i]; c.hp = Math.max(5, A.hp[i]); c.bite = z ? 0 : A.bite[i];
+  c.L = { shirt: [A.cr[i], A.cg[i], A.cb[i]], pants: [A.pr[i], A.pg[i], A.pb[i]], hair: [A.hr[i], A.hg[i], A.hb[i]], skin: [A.kr[i], A.kg[i], A.kb[i]] };
+  if (z) { c.L.drained = 1; infect(c); c.hp = A.hp[i]; c.fast = A.fast[i]; c.spd = c.fast ? R(2.9, 3.6) : A.spd[i]; sc.zom.push(c); }
+  else { const p = P.get(pid); if (p && c.bite > 0) p.biteEnd = W.t + c.bite; sc.civ.push(c); c.clip = 'walk'; }
+  if (via) { c.mv = { x0: c.x, z0: c.z, y0: 0.5, h0: via.h, x1: via.x, z1: via.z, y1: 0, h1: via.h, t: 0, d: 1.2, clip: 'climb' }; }
+  count(b, sc);
+}
+// people brought in who never had a body outside (the street was too full)
+export function arrive(b, n, bites = []) {
+  if (!real(b) || !b.sc) { b.occ += n; for (const t of bites) b.pend.push({ pid: -1, t }); return; }
+  for (let k = 0; k < n; k++) { const pid = stranger(); noteEnter(pid, b); const d = b.door, c = body(pid, d.wx - d.nx * 0.9, d.wz - d.nz * 0.9); c.bite = bites[k] || 0; b.sc.civ.push(c); }
+  count(b, b.sc);
+}
+
+// ---------- going out ----------
+function toStreet(b, sc, c, panic) {
+  const j = c.zom ? spawnZombie(c.x, c.z, -1, c.pid) : spawnCiv(c.x, c.z, 0, c.pid); if (j < 0) return -1;
+  gone(b, sc, c); where.set(c.pid, { b: -1 }); if (b.vis) { const k = b.vis.indexOf(c.pid); if (k >= 0) b.vis.splice(k, 1); } if (b.firstZ === c.pid) b.firstZ = -1;
+  setLooks(j, c.L.shirt, c.L.pants, c.L.hair, c.L.skin); A.hp[j] = c.hp; A.h[j] = c.h;
+  if (c.zom) { A.fast[j] = c.fast; if (!c.fast) A.spd[j] = c.spd; }
+  else { A.bite[j] = Math.max(0, c.bite); if (c.bite > 0) A.hid[j] = Math.random() < CFG.hidden ? 1 : 0; A.panic[j] = panic; if (panic > 0) A.mode[j] = MD.FLEE; }
+  walkOut(j, b, c.x, c.z); count(b, sc);
+  return j;
+}
+// ask someone to leave. They walk to the door first; `then` is told which agent they became once they're out
+export function sendOut(b, panic = 0, pid = -1, then = null) {
+  if (!b.sc) { if (b.occ <= 0) return false; const j = civOut(b, panic, pid); if (j < 0) return false; b.occ--; if (then) then(j); return true; }
+  const sc = b.sc; let c = null;
+  if (pid >= 0) c = sc.civ.find((q) => q.pid === pid) || sc.up.find((q) => q.pid === pid);
+  else { let bd = 1e9; const X = exitField(b), N = navOf(b); for (const q of sc.civ) { if (q.leave || q.pat || q.staff || q.job || q.down || q.pin || q.sts || (P.has(q.pid) && panic < 0.5)) continue; const d = X[cellOf(N, q.x, q.z)] + Math.random() * 60; if (d < bd) { bd = d; c = q; } } if (!c) c = sc.up.find((q) => !q.leave); }
+  if (!c || c.down) return false;
+  c.leave = { panic, then, t: 0 }; if (c.job || c.helpOn) dropJob(c); return true;
+}
+function out(b, sc, c) { // at the door
+  if (sc.doorT > 0) return false;
+  const l = c.leave || { panic: 1 }, j = toStreet(b, sc, c, l.panic); if (j < 0) { sc.doorT = 2; return false; }
+  // whatever was after them goes out after them
+  if (!c.zom && l.panic > 0 && sc.zom.length) { const N = navOf(b), X = exitField(b); let k = 2; for (const z of sc.zom) if (k > 0 && !z.go && !z.vic && !(z.feed > 0) && X[cellOf(N, z.x, z.z)] < 34 && Math.random() < 0.55) { z.go = true; k--; } }
+  sc.doorT = l.panic > 0 || c.zom ? 0.32 : 0.7; if (l.then) l.then(j); return true;
+}
+// lifted off the roof: whoever is upstairs goes first, the rest start climbing
+export function offRoof(b, n) {
+  const sc = b.sc; if (!sc) { n = Math.min(n, b.occ); b.occ -= n; return n; }
+  let k = 0; while (k < n && sc.up.length) { const c = sc.up.shift(); where.set(c.pid, { b: -1 }); lifeEv(c.pid, 'lifted'); const p = P.get(c.pid); if (p) { p.gone = 'AIRLIFTED OUT'; p.goneT = W.t; } k++; }
+  callUp(b, 24); count(b, sc); return k;
+}
+export function callUp(b, n) { const sc = b.sc; if (!sc) return; for (const c of sc.civ) if (n > 0 && !c.goUp && !c.pin && !c.down) { c.goUp = true; if (c.job || c.helpOn) dropJob(c); n--; } }
+
+// ---------- dying in there ----------
+function fall(b, sc, c, cause, rise) {
+  const wasDown = c.down || c.y > 0.3, wasZ = c.zom, inUp = sc.up.includes(c) || sc.upZ.includes(c), hb = c.pat ? c.y : 0;
+  gone(b, sc, c); Object.assign(c, { up: inUp, dead: true, ct: wasDown ? 9 : 0, clip: wasDown ? 'dead' : 'death', rise, pin: null, down: false, sts: null, mv: null, leave: null, y: hb, wasZ, bite: 0 });
+  sc.dead.push(c); lifeEv(c.pid, wasZ ? 'destroyed' : 'died', { cause, x: c.x, z: c.z });
+  if (wasZ) W.stats.zombiesKilled++; else W.stats.killed++;
+  if (!wasZ) { sc.alarm = W.t; const p = P.get(c.pid); if (p) p.biteEnd = 0; }
+  if (sc.vis && !inUp) { sfx(wasZ ? 'zdeath' : c.fem ? 'hurtF' : 'hurtM', c.x, c.z, 0.8); }
+  const old = sc.dead.filter((d) => !(d.rise > 0)); if (old.length > 14 && !sc.vis) cut(sc.dead, old[0]);
+}
+export function killLiving(b, n, cause = 'shot') {
+  const sc = b.sc; if (!sc) { n = Math.min(n, b.occ); b.occ -= n; W.stats.killed += n; return n; }
+  const d = b.door; let k = 0;
+  while (k < n && b.occ > 0) { const l = sc.civ.filter((c) => !c.sts).sort((p, q) => (p.x - d.wx) ** 2 + (p.z - d.wz) ** 2 - (q.x - d.wx) ** 2 - (q.z - d.wz) ** 2), c = l[0] || sc.up[0]; if (!c) break; fall(b, sc, c, cause, c.bite > 0 ? R(7, 16) : -1); count(b, sc); k++; }
+  return k;
+}
+export function killInfected(b, n) {
+  const sc = b.sc; if (!sc) { n = Math.min(n, b.inf); b.inf -= n; return n; }
+  let k = 0; while (k < n) { const z = sc.zom.find((q) => q.vic) || sc.zom[0] || sc.upZ[0]; if (!z) break; free(z); fall(b, sc, z, 'headshot', -1); k++; }
+  count(b, sc); return k;
+}
+// the building comes down on them
+export function buried(b) {
+  const sc = b.sc; if (!sc) return null; const out = [];
+  for (const c of sc.civ.concat(sc.up)) { if (Math.random() < 0.7) { W.stats.killed++; lifeEv(c.pid, 'died', { cause: 'crush' }); } else out.push(c.pid); where.set(c.pid, { b: -1 }); }
+  const zs = sc.zom.concat(sc.upZ, sc.dead.filter((d) => d.rise > 0)).map((z) => z.pid);
+  b.sc = null; b.occ = b.inf = 0; b.pend.length = 0; return { out, zs };
+}
+export function allOutZ(b) { if (b.sc) for (const z of b.sc.zom.concat(b.sc.upZ)) z.lv = 0.01; }
+
+// ---------- moving ----------
+const mover = (b, dt) => (a, tx, tz, sp) => {
+  let left = sp * dt;
+  if (Math.hypot(tx - a.x, tz - a.z) < 0.7 && !crossesWall(b.lay, a.x, a.z, tx, tz) || clearLine(b, a.x, a.z, tx, tz)) { a.path = null; walkTo(a, tx, tz, left); }
+  else {
+    if (!a.path || Math.hypot((a.ptx || 0) - tx, (a.ptz || 0) - tz) > 0.5 || W.t - (a.pT || 0) > 4) { a.path = findPath(b, a.x, a.z, tx, tz) || []; a.ptx = tx; a.ptz = tz; a.pT = W.t; }
+    while (left > 1e-4 && a.path.length) { const [px, pz] = a.path[0]; left -= walkTo(a, px, pz, left); if (Math.hypot(px - a.x, pz - a.z) < 0.04) a.path.shift(); else break; }
+  }
+  return Math.hypot(tx - a.x, tz - a.z);
+};
+// a short move that isn't walking: sitting down, getting out of bed, over a sill. It takes time and goes where it says
+export function glide(a, x, z, y, h, d, clip) { a.mv = { x0: a.x, z0: a.z, y0: a.y || 0, h0: a.h, x1: x, z1: z, y1: y, h1: h, t: 0, d, clip }; }
+function gliding(a, dt) {
+  const m = a.mv; m.t += dt; const k = Math.min(1, m.t / m.d), e = k * k * (3 - 2 * k); let dh = m.h1 - m.h0; while (dh > Math.PI) dh -= 6.2832; while (dh < -Math.PI) dh += 6.2832;
+  a.x = m.x0 + (m.x1 - m.x0) * e; a.z = m.z0 + (m.z1 - m.z0) * e; a.y = m.y0 + (m.y1 - m.y0) * e; a.h = m.h0 + dh * e; a.clip = m.clip; a.ct = m.t; if (k >= 1) a.mv = null;
+}
+// out of a seat or a bed and onto the floor beside it
+function standUp(b, c, d = 0.4) {
+  const q = standNear(b, c.x, c.z); if (q < 0) { c.y = 0; return; }
+  const [x, z] = cellAt(navOf(b), q); if (Math.hypot(x - c.x, z - c.z) < 0.12 && c.y < 0.05) return;
+  glide(c, x, z, 0, Math.atan2(x - c.x, z - c.z), d, c.zom ? 'zwalk' : 'walk');
+}
+function startStairs(b, sc, c, up) { const s = b.lay.stairs; sc.stT = 0.75; c.sts = { up, k: up ? 0 : 1, d: c.zom ? 4.5 : c.leave && c.leave.panic > 0 || c.plan === 'up' ? 1.5 : 3 }; if (up) glide(c, s.x0, s.z0, 0, Math.atan2(s.x1 - s.x0, s.z1 - s.z0), 0.4, c.zom ? 'zwalk' : 'walk'); else { c.x = s.x1; c.z = s.z1; c.y = s.h; } }
+function onStairs(b, sc, c, dt) {
+  const s = b.lay.stairs, t = c.sts; t.k += (t.up ? 1 : -1) * dt / t.d; const k = clamp(t.k, 0, 1), sx = t.up ? 1 : -1;
+  c.x = s.x0 + (s.x1 - s.x0) * k; c.z = s.z0 + (s.z1 - s.z0) * k; c.y = s.h * k; c.h = Math.atan2((s.x1 - s.x0) * sx, (s.z1 - s.z0) * sx);
+  c.clip = c.zom ? 'zwalk' : t.d < 2 ? 'run' : 'stairs';
+  if (t.up && t.k >= 1) { c.sts = null; c.y = 0; c.plan = null; c.goUp = false; if (c.zom) { cut(sc.zom, c); sc.upZ.push(c); c.at = R(1.5, 5); } else { cut(sc.civ, c); sc.up.push(c); } }
+  else if (!t.up && t.k <= 0) { c.sts = null; c.y = 0; }
+}
+
+// ---------- being caught ----------
+const free = (z) => { if (z.vic) { if (z.vic.pin === z) { z.vic.pin = null; } z.vic = null; } };
+function bitten(b, c, z) {
+  if (c.bite > 0) return; c.bite = R(CFG.incubMin, CFG.incubMax); W.stats.bites = (W.stats.bites || 0) + 1;
+  lifeEv(c.pid, 'bitten', { x: c.x, z: c.z, by: z ? z.pid : -1 }); const p = P.get(c.pid); if (p) p.biteEnd = W.t + c.bite;
+}
+function claw(b, sc, c, z) {
+  const K = zk(), pinned = c.down; c.hp -= R(16, 30) * Math.sqrt(K); if (Math.random() < Math.min(1, CFG.bite * (0.75 + 0.25 * K)) * (pinned ? 1.6 : 1)) bitten(b, c, z);
+  if (sc.vis) { sfx(Math.random() < 0.5 ? 'claw' : 'bite', c.x, c.z, 0.7); if (Math.random() < 0.5) sfx(c.fem ? 'screamF' : 'screamM', c.x, c.z, 0.8); fx_blood(c.x, c.z, 0.5); }
+  if (Math.random() < 0.3) addNoise(b.door.x, b.door.z, 35, 2); sc.alarm = Math.max(sc.alarm, W.t - 1);
+}
+function held(b, sc, c, dt) {
+  const z = c.pin; if (!z || z.vic !== c || !sc.zom.includes(z)) { c.pin = null; if (c.down) { c.down = false; c.stun = 1.4; c.clip = 'getup'; c.ct = 0; c.act = null; } return false; }
+  c.gr += dt; c.hit = (c.hit ?? 0.5) - dt * (1 + 0.6 * (c.crowd || 0)); if (c.hit <= 0) { c.hit = R(0.9, 1.4) / Math.sqrt(zk()); claw(b, sc, c, z); }
+  if (c.hp <= 0) { const y = c.y; free(z); z.feed = R(2.5, 6); z.fx = c; fall(b, sc, c, 'zombie', R(7, 16) / zk()); c.y = y; return true; }
+  if (c.pat) { c.clip = 'bedfear'; return true; }
+  if (!c.down) {
+    c.clip = 'grabbed'; c.h = Math.atan2(z.x - c.x, z.z - c.z);
+    if (c.gr > 0.9) { if (Math.random() < 0.12 + c.fit * 0.03 - 0.15 * (c.crowd || 0)) { loose(c, z); return true; } c.down = true; c.ft = 0; c.y = 0; }
+    return true;
+  }
+  c.ft += dt; c.clip = c.ft < 0.8 ? 'tackled' : 'pinned'; c.ct = c.ft;
+  if (c.ft > 1 && Math.random() < dt * (0.03 + 0.012 * c.fit)) { loose(c, z); c.stun = 1.4; c.clip = 'getup'; c.ct = 0; }
+  return true;
+}
+function loose(c, z) { free(z); z.stun = R(1, 1.8); c.pin = null; c.down = false; c.stun = 0.5; c.clip = 'shoveOff'; c.ct = 0; c.plan = null; }
+
+// ---------- the living ----------
+function doorway(b, sc, c, dt) { // at the door: pull whatever's piled up out of the way first
+  if (b.dst === 0 && (b.barr > 0.02 || b.doorPl > 0)) { c.clip = 'pushF'; b.barr = Math.max(0, b.barr - dt * 0.16); if (b.barr <= 0.02) { b.doorPl = 0; clearDoor(b); } else syncBarricade(b); return; }
+  if (!out(b, sc, c)) c.clip = c.leave && c.leave.panic > 0 ? 'pushF' : 'idle';
+}
+function toDoor(b, sc, c, sp, dt) {
+  const N = navOf(b), X = exitField(b), d = b.door, dx = d.wx - d.nx * 0.95 - c.x, dz = d.wz - d.nz * 0.95 - c.z, v = X[cellOf(N, c.x, c.z)];
+  if (v === 0 || dx * dx + dz * dz < 0.8 || (v < 6 && b.dst === 0 && b.barr > 0.02)) { c.h = Math.atan2(d.nx, d.nz); doorway(b, sc, c, dt); return; }
+  const m = followField(b, c, X, sp * dt); c.clip = sp > 2 ? 'run' : 'walk'; if (m < sp * dt * 0.2) c.clip = 'idle';
+}
+function toStairs(b, sc, c, sp, dt) {
+  const s = b.lay.stairs; if (Math.hypot(s.fx - c.x, s.fz - c.z) < 0.5) { if (sc.stT <= 0 && !sc.civ.concat(sc.zom).some((o) => o.sts && !o.sts.up)) startStairs(b, sc, c, true); else c.clip = 'idle'; return; }
+  const F = stairField(b), v = F[cellOf(navOf(b), c.x, c.z)]; if (v <= 2) walkTo(c, s.fx, s.fz, sp * dt); else followField(b, c, F, sp * dt); c.clip = sp > 2 ? 'run' : 'walk';
+}
+function escape(b, sc, c, dt) {
+  const N = navOf(b), q = cellOf(N, c.x, c.z), fz = sc.Fz[q];
+  const aware = c.scared || fz < 30 || W.t - sc.alarm < 40 && W.t - sc.alarm > c.role * 3.5; if (!aware) return false;
+  if (!c.scared) { c.scared = W.t; c.react = c.role * 0.9; if (c.job || c.helpOn) dropJob(c); if (sc.vis && Math.random() < 0.3) sfx(c.fem ? 'screamF' : 'screamM', c.x, c.z, 0.6); }
+  if (c.react > 0 && fz > 5) { c.react -= dt; if (!c.act && !c.pat) c.clip = 'startle'; return true; }
+  if (c.act || c.y > 0.05) { if (c.pat && (c.role > 0.45 || c.bite > 0)) { c.clip = 'bedfear'; return true; } if (c.pat) { c.pat.occBy = null; c.pat = null; } leaveAct(c, true); standUp(b, c); if (c.mv) return true; }
+  if (c.staff && c.role > 0.2 && hospitalCiv(b, sc, c, dt, mover(b, dt), sc.zom[0], fz * 0.4)) return true;
+  c.pt = (c.pt ?? 0) - dt;
+  if (!c.plan || c.pt <= 0) {
+    c.pt = R(1.2, 2.2); const X = exitField(b), S = stairField(b); let zx = FAR, zs = FAR;
+    for (const z of sc.zom) { const k = cellOf(N, z.x, z.z); zx = Math.min(zx, X[k]); if (S) zs = Math.min(zs, S[k]); }
+    const okX = X[q] < FAR && (X[q] < zx * 0.95 || X[q] < 8 && fz > 3), okS = S && S[q] < FAR && S[q] < zs * 0.95 && !b.burn, w = c.leave ? 1 : c.role;
+    c.plan = okX && (w > 0.42 || !okS) ? 'out' : okS ? 'up' : fz > 26 && w < 0.7 ? 'hide' : 'away';
+  }
+  const sp = 2.3 + c.fit * 0.09;
+  if (c.plan === 'out') { if (!c.leave) c.leave = { panic: 1, t: 0 }; c.leave.panic = 1; toDoor(b, sc, c, sp, dt); if (c.clip === 'run' && c.role > 0.6) c.clip = 'panic'; }
+  else if (c.plan === 'up') toStairs(b, sc, c, sp, dt);
+  else if (c.plan === 'away') { const m = followField(b, c, sc.Fz, sp * dt, true); if (m > sp * dt * 0.3) c.clip = 'panic'; else { c.clip = 'cower'; if (fz < 8) face(c, near(sc.zom, c)); } }
+  else c.clip = 'cower';
+  return true;
+}
+const near = (l, a) => { let n = null, d = 1e9; for (const o of l) { const q = (o.x - a.x) ** 2 + (o.z - a.z) ** 2; if (q < d) { d = q; n = o; } } return n; };
+const face = (a, o) => { if (o) a.h = Math.atan2(o.x - a.x, o.z - a.z); };
+
+function civStep(b, sc, c, dt, go, q) {
+  if (c.mv) { gliding(c, dt); return; }
+  if (c.sts) { onStairs(b, sc, c, dt); return; }
+  if (c.pin || c.down) { if (held(b, sc, c, dt)) return; }
+  if (c.stun > 0) { c.stun -= dt; c.ct += dt; return; }
+  if (sc.zom.length && sc.Fz) { if (escape(b, sc, c, dt)) return; } else if (c.scared && W.t - sc.alarm > 25) { c.scared = 0; c.plan = null; }
+  if (c.leave) {
+    if (c.act || c.y > 0.05) { leaveAct(c, true); standUp(b, c, 0.8); if (c.mv) return; }
+    if (c.pat) { c.pat.occBy = null; c.pat = null; }
+    c.leave.t += dt; toDoor(b, sc, c, c.leave.panic > 0 ? 2.6 : 1.25, dt); return;
+  }
+  if (c.goUp && b.lay.stairs) { if (c.act || c.y > 0.05) { leaveAct(c, true); standUp(b, c); if (c.mv) return; } if (c.pat) { c.pat.occBy = null; c.pat = null; } toStairs(b, sc, c, 1.8, dt); return; }
+  if (c.goUp) { c.goUp = false; }
+  if (!sc.vis) return; // nobody watching and nothing wrong: they get on with it
+  let busy = false;
+  if (c.pat && hospitalCiv(b, sc, c, dt, go, null, 1e9)) return;
+  if (c.helpOn) busy = helpStep(sc, c, go);
+  else if (c.worker || c.job) {
+    if (c.act) { leaveAct(c, true); standUp(b, c); if (c.mv) return; }
+    busy = work(b, sc, c, dt, go, q.threat);
+    if (!busy && c.worker && lendHand(b, sc, c, go)) busy = helpStep(sc, c, go);
+    if (!busy && !q.threat && !q.winWork) c.worker = false;
+  }
+  if (busy) return;
+  if (q.med && hospitalCiv(b, sc, c, dt, go, null, 1e9)) return;
+  if (b.bang > 0 && c.role < 0.5) { // something is hammering on the door: away from it, and down
+    if (c.act) { leaveAct(c, true); standUp(b, c); if (c.mv) return; }
+    const X = exitField(b), v = X[cellOf(navOf(b), c.x, c.z)]; if (v < 16) { const m = followField(b, c, X, 1.7 * dt, true); c.clip = m > 0.3 * dt ? 'walk' : 'cower'; } else c.clip = 'cower'; return;
+  }
+  actStep(b, sc, c, dt, go);
+}
+
+// ---------- the infected ----------
+function zomStep(b, sc, z, dt, go) {
+  if (z.mv) { gliding(z, dt); return; }
+  if (z.sts) { onStairs(b, sc, z, dt); return; }
+  if (z.y > 0.05) { standUp(b, z, 0.9); if (z.mv) return; }
+  if (z.stun > 0) { z.stun -= dt; z.clip = 'stagger'; return; }
+  const v = z.vic;
+  if (v) {
+    if (v.pin !== z || !sc.civ.includes(v)) z.vic = null;
+    else {
+      const bx = Math.sin(v.h), bz = Math.cos(v.h), k = Math.min(1, dt * 9);
+      if (v.pat || v.y > 0.05) { z.h = Math.atan2(v.x - z.x, v.z - z.z); z.clip = 'zfeed'; }
+      else if (v.down) { z.x += (v.x + bx * 0.15 - z.x) * k; z.z += (v.z + bz * 0.15 - z.z) * k; z.h = Math.atan2(-bx, -bz); z.clip = 'zmaul'; }
+      else { z.h = Math.atan2(v.x - z.x, v.z - z.z); z.clip = 'zattack'; }
+      return;
+    }
+  }
+  if (z.feed > 0) { z.feed -= dt; z.clip = 'zfeed'; if (z.fx) { face(z, z.fx); } return; }
+  const N = navOf(b), q = cellOf(N, z.x, z.z), F = sc.Fc ? sc.Fc[q] : FAR;
+  if (!z.go && F > 24 && sc.civ.length && Math.random() < dt * 0.012) z.go = true; // drawn by the noise outside
+  if (F < FAR && !(z.go && F > 5)) {
+    // close enough to touch?
+    let nc = null, nd = 1e9; for (const c of sc.civ) { if (c.sts || c.mv && c.y > 1) continue; const d = Math.hypot(c.x - z.x, c.z - z.z); if (d < nd) { nd = d; nc = c; } }
+    const reach = nc && (nc.act || nc.pat || N.g[cellOf(N, nc.x, nc.z)]) ? 1.45 : 0.95;
+    if (nc && nd < reach && !crossesWall(b.lay, z.x, z.z, nc.x, nc.z)) {
+      face(z, nc);
+      if (!nc.pin) { nc.pin = z; nc.gr = 0; nc.hit = 0.35; nc.crowd = 0; nc.mv = null; z.vic = nc; z.clip = 'zattack'; if (nc.job || nc.helpOn) dropJob(nc); sc.alarm = Math.min(W.t, Math.max(sc.alarm, W.t - 2)); if (nc.act && nc.y <= 0.05) leaveAct(nc, true); }
+      else { z.clip = nc.down || nc.pat ? 'zfeed' : 'zattack'; nc.crowdN = (nc.crowdN || 0) + 1; }
+      return;
+    }
+    const hunt = F < 14 ? 1.45 : 1, sp = z.fast ? z.spd : z.spd * hunt, m = nd < 1.6 && nc && !nc.act && clearLine(b, z.x, z.z, nc.x, nc.z) ? walkTo(z, nc.x, nc.z, Math.min(sp * dt, nd - 0.6)) : followField(b, z, sc.Fc, sp * dt);
+    z.clip = m < sp * dt * 0.15 ? 'zidle' : z.fast ? 'zrun' : F < 14 && z.role > 0.4 ? 'zreach' : 'zwalk'; return;
+  }
+  if (sc.up.length && b.lay.stairs && !z.go) { toStairs(b, sc, z, z.fast ? 2 : z.spd, dt); z.clip = z.clip === 'idle' ? 'zidle' : z.fast ? 'zrun' : 'zwalk'; return; }
+  // nobody left to reach: they mill about, then find their way out
+  if (!z.lv) z.lv = b.occ > 0 ? R(20, 60) : R(2, 22) + sc.zom.length * 0.2;
+  z.lv -= dt;
+  if (z.lv <= 0 || z.go) {
+    z.lv = -1; const X = exitField(b), d = b.door, far = Math.hypot(d.wx - d.nx - z.x, d.wz - d.nz - z.z);
+    if (X[q] === 0 || far < 0.95) {
+      z.h = Math.atan2(d.nx, d.nz);
+      if (b.dst === 0) { z.clip = 'zpound'; b.dhp -= dt * 14; b.bang = 0.4; if (sc.vis && Math.random() < dt * 1.6) sfx('doorHit', d.x, d.z, 0.8); if (b.dhp <= 0) breakDoor(b); return; }
+      if (!out(b, sc, z)) z.clip = 'zidle'; return;
+    }
+    const sp = z.fast ? 2 : z.spd; if (followField(b, z, X, sp * dt) < sp * dt * 0.1) { z.clip = 'zidle'; } else z.clip = z.fast ? 'zrun' : 'zwalk'; return;
+  }
+  if (!sc.vis) return;
+  if (!z.tgt && Math.random() < dt * 0.3) z.tgt = standSpot(b);
+  if (z.tgt) { const l = go(z, z.tgt[0], z.tgt[1], z.fast ? 1.4 : z.spd * 0.8); z.clip = 'zwalk'; if (l < 0.3 || z.path && !z.path.length && l > 0.7) z.tgt = null; } else z.clip = 'zidle';
+}
+
+// what happens on the floors above, one person at a time
+function upperFloors(b, sc, dt) {
+  if (sc.upZ.length) {
+    if (sc.up.length) {
+      for (const z of sc.upZ.slice()) {
+        z.at = (z.at ?? R(3, 8)) - dt; if (z.at > 0 || !sc.up.length) continue; z.at = R(6, 12) / (z.fast ? 1.6 : 1);
+        const c = sc.up[(Math.random() * sc.up.length) | 0]; sc.alarm = W.t;
+        if (Math.random() < 0.12 + c.fit * 0.035) { if (Math.random() < CFG.bite * 0.4) bitten(b, c, z); c.leave = { panic: 1, t: 0 }; c.scared = W.t; }
+        else { bitten(b, c, z); fall(b, sc, c, 'zombie', R(7, 16) / zk()); if (Math.random() < 0.3) addNoise(b.door.x, b.door.z, 35, 2); }
+      }
+      for (const c of sc.up) if (!c.leave && Math.random() < dt * 0.05 * Math.min(4, sc.upZ.length)) { c.leave = { panic: 1, t: 0 }; c.scared = W.t; }
+    } else for (const z of sc.upZ) if (sc.stT <= 0 && Math.random() < dt * 0.4) { cut(sc.upZ, z); sc.zom.push(z); startStairs(b, sc, z, false); break; }
+  }
+  if (!b.lay.stairs) { for (const c of sc.up.splice(0)) sc.civ.push(c); return; }
+  if (sc.stT > 0) sc.stT -= dt;
+  else if (!sc.civ.some((o) => o.sts && o.sts.up)) { const c = sc.up.find((q) => q.leave && !(sc.zom.length > 2 && !sc.upZ.length)); if (c) { cut(sc.up, c); sc.civ.push(c); startStairs(b, sc, c, false); } }
+  // life goes on: someone comes down, someone goes up
+  if (sc.vis && !b.inf && W.phase < 3 && Math.random() < dt * 0.06) { if (Math.random() < 0.5 && sc.up.length && sc.stT <= 0) { const c = sc.up.find((q) => !q.leave); if (c) { cut(sc.up, c); sc.civ.push(c); startStairs(b, sc, c, false); } } else { const c = sc.civ.find((q) => !q.act && !q.job && !q.leave && !q.pat && !q.staff && !q.sts && !q.mv && !P.has(q.pid)); if (c && sc.civ.length > 3) c.goUp = true; } }
+}
+
+// ---------- a building, one step ----------
+function stepBuilding(b, sc, dt) {
+  const L = b.lay; sc.t += dt; if (sc.doorT > 0) sc.doorT -= dt;
+  // the ones who died in here get up again
+  for (const d of sc.dead.slice()) {
+    d.ct += dt; if (!(d.rise > 0)) continue; d.rise -= dt; d.clip = d.rise < 1.5 ? 'getup' : d.clip; if (d.rise > 0) continue;
+    cut(sc.dead, d); d.dead = false; if (!d.wasZ) W.stats.turned++; infect(d); d.stun = 0.3; lifeEv(d.pid, 'turned', { x: d.x, z: d.z, inside: b.id }); if (P.has(d.pid)) { P.get(d.pid).turnedIn = b.id; knewThem(P.get(d.pid), b.id); }
+    if (W.outbreakT < 0) { W.outbreakT = W.t; W.outbreakClock = W.clock; }
+    if (d.up) { d.up = false; sc.upZ.push(d); } else sc.zom.push(d);
+  }
+  for (const l of [sc.civ, sc.up]) for (const c of l.slice()) if (c.bite > 0) {
+    c.bite -= dt; if (c.bite > 0) continue; if (c.pin) free(c.pin); fall(b, sc, c, 'turn', R(3, 8) / zk());
+  }
+  upperFloors(b, sc, dt);
+  const N = navOf(b);
+  if (sc.zom.length && sc.civ.length) {
+    sc.fT -= dt; if (sc.fT <= 0 || !sc.Fz || sc.Fz.length !== N.g.length) {
+      sc.fT = 0.35; const seed = (l) => { const o = []; for (const a of l) { if (a.sts || a.dead) continue; let q = cellOf(N, a.x, a.z); if (N.g[q]) { const s = standNear(b, a.x, a.z); if (s >= 0) q = s; } o.push(q); } return o; };
+      sc.Fz = spread(N, seed(sc.zom), sc.Fz); sc.Fc = spread(N, seed(sc.civ), sc.Fc);
+    }
+  } else { sc.Fc = sc.Fz = null; sc.fT = 0; }
+  const med = isMed(b), go = mover(b, dt), q = { med, threat: b.dst === 0 && (b.bang > 0 || W.phase >= 3), winWork: false };
+  if (sc.vis) {
+    if (med && sc.civ.some((c) => !c.hr)) hospitalPrep(b, sc, false);
+    syncBarricade(b, !sc.synced); sc.synced = true;
+    if (!sc.zom.length) {
+      q.winWork = !!(b.win && b.win.some((w) => (w.st === 1 || w.bang > 0) && !w.brace && w.planks < w.maxPl && w.plan !== 'leave'));
+      const want = q.threat || q.winWork ? Math.min(sc.civ.length, sc.civ.length > 6 ? 3 : 2) : 0; let nw = 0; for (const c of sc.civ) if (c.worker) nw++;
+      if (nw < want) { const d = b.door; sc.civ.filter((c) => !c.worker && !c.pat && !c.sts && !c.leave && !c.goUp).sort((p, r) => (p.x - d.wx) ** 2 + (p.z - d.wz) ** 2 - (r.x - d.wx) ** 2 - (r.z - d.wz) ** 2).slice(0, want - nw).forEach((c) => { c.worker = true; }); }
+    }
+  }
+  for (const c of sc.civ) { c.crowd = c.crowdN || 0; c.crowdN = 0; }
+  for (const c of sc.civ.slice()) civStep(b, sc, c, dt, go, q);
+  for (const z of sc.zom.slice()) if (b.sc === sc) zomStep(b, sc, z, dt, go);
+  if (sc.vis) apart(b, sc, dt);
+  slideAside(b, dt);
+  count(b, sc);
+}
+// nobody stands inside anybody else
+function apart(b, sc, dt) {
+  const l = sc.civ.concat(sc.zom).filter((a) => !a.mv && !a.sts && !a.pin && !a.vic && !a.down && !(a.feed > 0) && !a.pat && !(a.act && a.act.ph === 'use') && !a.job && !a.helpOn), N = navOf(b);
+  for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
+    const p = l[i], q = l[j], dx = q.x - p.x, dz = q.z - p.z, d2 = dx * dx + dz * dz; if (d2 > 0.25 || d2 < 1e-6) continue;
+    const d = Math.sqrt(d2), k = Math.min(0.5 - d, dt * 0.9) / 2 / d;
+    for (const [a, s] of [[p, -1], [q, 1]]) { const x = a.x + dx * k * s, z = a.z + dz * k * s; if (!N.g[cellOf(N, x, z)] && !crossesWall(b.lay, a.x, a.z, x, z)) { a.x = x; a.z = z; } }
+  }
+}
+
+// ---------- every building ----------
+export const INS = { ms: 0, n: 0 };
+export function updateIndoor(dt) {
+  const t0 = performance.now(); indoorStep(dt); INS.ms += performance.now() - t0;
+}
+function indoorStep(dt) {
+  for (const b of W.openB || []) if (b.open > 0.02 && real(b)) { const sc = ensure(b); if (!sc) continue; if (W.t - sc.seen > 9 && sc.seen > 0 && !sc.zom.length) tidy(b, sc); sc.seen = W.t; }
+  INS.n = live.length;
+  for (let k = live.length - 1; k >= 0; k--) {
+    const b = live[k], sc = b.sc; if (!sc || b.collapsed) { live.splice(k, 1); continue; }
+    sc.vis = W.t - sc.seen < 0.25; sc.lag += dt;
+    let iv = 0;
+    if (!sc.vis) {
+      const fight = sc.civ.length && sc.zom.length;
+      iv = fight ? 0.3 : sc.upZ.length && sc.up.length || sc.civ.some((c) => c.leave || c.sts || c.goUp) || sc.up.some((c) => c.leave) || b.pend.length ? 0.5 : sc.zom.length ? 0.7 : 3;
+    }
+    if (sc.lag < iv) continue;
+    const n = Math.max(1, Math.min(4, Math.ceil(sc.lag / 0.5))), s = Math.min(sc.lag, 3) / n; sc.lag = 0;
+    if (iv === 3) { count(b, sc); continue; }
+    for (let i = 0; i < n && b.sc === sc; i++) stepBuilding(b, sc, s);
+  }
+}
+// they've been getting on with things while nobody looked: put each of them where they'd have got to
+function tidy(b, sc) {
+  sc.synced = false;
+  for (const c of sc.civ) { if (c.mv || c.sts || c.leave || c.pat || c.job || c.pin || c.goUp || c.scared) continue; if (c.act) leaveAct(c, true); c.y = 0; settleIn(b, sc, c); }
+}

@@ -6,6 +6,8 @@ import { Grid, R, RI, pick, clamp, angDiff, rnd } from './util.js';
 import { RD, fx_blood, fx_bloodPool, fx_spurt, fx_tracer, fx_explosion, fx_fire, fx_smoke, fx_dust, fx_glass, updateBuilding } from './render.js';
 import { radio, call911, onCopDown, onRise, onBuildingOverrun, unitOf, UNITS, updateTask } from './response.js';
 import { sfx } from './audio.js';
+import { looksOf, drain } from './looks.js';
+import { comeIn, sendOut, ensure, real, buried, allOutZ } from './indoor.js';
 import { winsOf, hitWindow } from './windows.js';
 import { fatigueOf, tire, shakeAround, resetFatigueAt } from './fatigue.js';
 import { GUNNER } from './humvee.js';
@@ -31,6 +33,7 @@ export const MD = { WALK: 0, IDLE: 1, FLEE: 2, HIDE: 3, EVAC: 4, WATCH: 5, EXIT:
   ZW: 10, ZC: 11, ZF: 12, ZN: 13, ZD: 14, ZT: 15, ZH: 16, RM: 20, RE: 21 };
 // zombie strength multiplier (1 = the old balance)
 let ZK = 1.7;
+export const zk = () => ZK;
 export const FIELD = { NONE: 0, EXIT: 1, EVAC: 2, CUSTOM: 3 };
 // per-agent destination fields for people with somewhere specific to go (home, family, a shop)
 export const customField = new Map();
@@ -53,18 +56,12 @@ export const fields = { exit: null, evac: null, exitRoad: null };
 export const pending = []; // delayed explosions
 let vid = 1;
 
-const SKIN = [[0.94, 0.78, 0.65], [0.85, 0.66, 0.5], [0.72, 0.52, 0.38], [0.55, 0.38, 0.27], [0.4, 0.28, 0.2], [0.96, 0.84, 0.72]];
-const PANTS = [[0.18, 0.22, 0.35], [0.12, 0.12, 0.13], [0.35, 0.33, 0.3], [0.55, 0.5, 0.42], [0.22, 0.26, 0.4], [0.4, 0.4, 0.42], [0.62, 0.58, 0.5]];
-const HAIR = [[0.08, 0.06, 0.05], [0.12, 0.09, 0.06], [0.3, 0.2, 0.12], [0.55, 0.42, 0.25], [0.8, 0.68, 0.42], [0.55, 0.55, 0.55], [0.05, 0.05, 0.05], [0.45, 0.2, 0.1]];
-function setLooks(i, shirt, pants, hair, skin) {
+export function setLooks(i, shirt, pants, hair, skin) {
   A.cr[i] = shirt[0]; A.cg[i] = shirt[1]; A.cb[i] = shirt[2];
   A.pr[i] = pants[0]; A.pg[i] = pants[1]; A.pb[i] = pants[2];
   A.hr[i] = hair[0]; A.hg[i] = hair[1]; A.hb[i] = hair[2];
   A.kr[i] = skin[0]; A.kg[i] = skin[1]; A.kb[i] = skin[2];
 }
-const SHIRT = [[0.85, 0.85, 0.85], [0.15, 0.17, 0.2], [0.3, 0.39, 0.55], [0.6, 0.27, 0.25], [0.38, 0.5, 0.38], [0.76, 0.66, 0.42], [0.5, 0.42, 0.52],
-  [0.76, 0.54, 0.46], [0.42, 0.54, 0.62], [0.55, 0.55, 0.5], [0.95, 0.95, 0.9], [0.25, 0.25, 0.28], [0.75, 0.6, 0.45]];
-
 // ---------------- setup ----------------
 export function resetSim() {
   A.n = 0; free.length = 0; permDead.length = 0; V.length = 0; pending.length = 0;
@@ -125,8 +122,7 @@ export function spawnCiv(x, z, panic = 0, pid = -1) {
   A.st[i] = ST.ALIVE; A.role[i] = RO.CIV; A.mode[i] = MD.WALK;
   A.x[i] = x; A.z[i] = z; A.h[i] = Math.random() * 6.28;
   A.spd[i] = R(1.15, 1.55); A.hp[i] = 100;
-  const s = pick(SHIRT), j = R(0.85, 1.1);
-  setLooks(i, [s[0] * j, s[1] * j, s[2] * j], pick(PANTS), Math.random() < 0.06 ? pick(SKIN) : pick(HAIR), pick(SKIN));
+  { const l = looksOf(A.pid[i]); setLooks(i, l.shirt, l.pants, l.hair, l.skin); }
   A.nd[i] = nearPed(x, z);
   if (panic > 0) { A.panic[i] = panic; startFlee(i, x + R(-5, 5), z + R(-5, 5)); }
   return i;
@@ -141,24 +137,21 @@ export function spawnResponder(x, z, role, unit, opts = {}) {
   A.ammo[i] = A.weap[i] === 2 ? 30 : 15;
   const c = role === RO.COP ? [0.1, 0.13, 0.25] : role === RO.SWAT ? [0.12, 0.12, 0.13] : [0.36, 0.38, 0.24];
   const hat = role === RO.COP ? [0.06, 0.07, 0.14] : role === RO.SWAT ? [0.07, 0.07, 0.08] : [0.3, 0.32, 0.2];
-  setLooks(i, c, [c[0] * 0.8, c[1] * 0.8, c[2] * 0.8], hat, pick(SKIN));
+  setLooks(i, c, [c[0] * 0.8, c[1] * 0.8, c[2] * 0.8], hat, looksOf(A.pid[i]).skin);
   return i;
 }
-export function spawnZombie(x, z, fromIdx = -1) {
+export function spawnZombie(x, z, fromIdx = -1, pid = -1) {
   const i = fromIdx >= 0 ? fromIdx : alloc(); if (i < 0) return -1;
   if (fromIdx < 0) {
-    assignPid(i, pidForStreet());
+    assignPid(i, pid >= 0 ? pid : pidForStreet());
     A.role[i] = RO.CIV; A.x[i] = x; A.z[i] = z; A.h[i] = Math.random() * 6.28;
-    setLooks(i, pick(SHIRT), pick(PANTS), pick(HAIR), pick(SKIN));
+    { const l = looksOf(A.pid[i]); setLooks(i, l.shirt, l.pants, l.hair, l.skin); }
   }
   if (fromIdx >= 0 && A.pid[i] >= 0 && P.has(A.pid[i])) lifeEv(A.pid[i], 'turned', { x: A.x[i], z: A.z[i] });
   A.st[i] = ST.ZOMBIE; A.mode[i] = MD.ZW; A.hp[i] = (A.hp[i] > 0 && fromIdx >= 0 ? 70 : 100) * ZK; A.tgt[i] = -1; A.bite[i] = 0; A.stun[i] = 0.5;
   A.fast[i] = CFG.zspeed === 'runners' ? 1 : CFG.zspeed === 'mixed' ? (Math.random() < 0.3 ? 1 : 0) : 0;
   A.spd[i] = A.fast[i] ? R(4.7, 5.8) : R(0.8, 1.25); A.stam[i] = 1;
-  A.kr[i] = R(0.5, 0.6); A.kg[i] = R(0.6, 0.68); A.kb[i] = R(0.45, 0.52);
-  // the turned are drained of colour: filthy clothes, ashen skin
-  { const g = (A.cr[i] + A.cg[i] + A.cb[i]) / 3, q = Math.random() * 0.06; A.cr[i] = A.cr[i] * 0.45 + g * 0.2 + 0.14 + q; A.cg[i] = A.cg[i] * 0.42 + g * 0.2 + 0.1 + q; A.cb[i] = A.cb[i] * 0.4 + g * 0.2 + 0.09 + q; }
-  A.pr[i] = A.pr[i] * 0.7 + 0.07; A.pg[i] = A.pg[i] * 0.66 + 0.06; A.pb[i] = A.pb[i] * 0.62 + 0.055;
+  { const l = drain({ shirt: [A.cr[i], A.cg[i], A.cb[i]], pants: [A.pr[i], A.pg[i], A.pb[i]], hair: [A.hr[i], A.hg[i], A.hb[i]] }, A.pid[i]); setLooks(i, l.shirt, l.pants, l.hair, l.skin); }
   A.unit[i] = -1; A.shield[i] = 0; A.weap[i] = 0;
   return i;
 }
@@ -581,6 +574,11 @@ function startExit(i, b) {
   if (b.dst === 0) sfx('doorOpen', b.door.x, b.door.z, 0.5);
   A.h[i] = Math.atan2(b.door.nx, b.door.nz);
 }
+// out from wherever they were standing in the hall
+export function walkOut(i, b, x, z) {
+  startExit(i, b); A.x[i] = A.cfx[i] = x; A.z[i] = A.cfz[i] = z;
+  const l = Math.hypot(A.clx[i] - x, A.clz[i] - z), dur = (b.dst === 0 ? 0.45 : 0) + l / (A.st[i] === ST.ZOMBIE ? (A.fast[i] ? 3 : 1.1) : A.panic[i] > 0 ? 2.6 : 1.4); A.entT[i] = A.edur[i] = dur;
+}
 export function civOut(b, panic = 1, pid = -1) {
   if (pid < 0) pid = pidFromBuilding(b);
   if (!b.door || b.door.wx === undefined) return spawnCiv(b.door.x + R(-1.5, 1.5), b.door.z + R(-1.5, 1.5), panic, pid);
@@ -591,7 +589,7 @@ export function civOut(b, panic = 1, pid = -1) {
 function zedOut(b) {
   if (!b.door || b.door.wx === undefined) return spawnZombie(b.door.x + R(-2, 2), b.door.z + R(-2, 2));
   const i = spawnZombie(b.door.x, b.door.z); if (i < 0) return -1;
-  if (b.firstZ >= 0) { assignPid(i, b.firstZ); b.firstZ = -1; } else assignPid(i, pidFromBuilding(b));
+  assignPid(i, pidFromBuilding(b));
   startExit(i, b); return i;
 }
 function updateDoorway(i, dt) {
@@ -612,10 +610,7 @@ function updateDoorway(i, dt) {
   if (A.entIn[i] && b) {
     // now inside: hand over to the building's indoor crowd at this exact spot
     if (b.dst === 0) sfx('doorClose', b.door.x, b.door.z, 0.5);
-    noteEnter(A.pid[i], b);
-    { const tp = A.pid[i] >= 0 ? P.get(A.pid[i]) : null; if (tp && A.st[i] === ST.ALIVE && A.bite[i] > 0) tp.biteEnd = W.t + A.bite[i]; }
-    if (A.st[i] === ST.ZOMBIE) { b.inf++; b.arrZ = (b.arrZ || []); b.arrZ.push([A.x[i], A.z[i]]); }
-    else { b.occ++; if (A.bite[i] > 0) b.pend.push(Math.max(1, A.bite[i])); b.arrC = (b.arrC || []); b.arrC.push([A.x[i], A.z[i]]); }
+    comeIn(b, i);
     release(i);
     return false;
   }
@@ -891,16 +886,14 @@ function updateCiv(i, dt, perceive, sight) {
         if (Math.random() < dt * 0.6) { say(i, pick(['Let us in!', 'Please, open the door!', "They're coming, open up!", 'Help us!']), 1.6); }
         if (Math.random() < dt * 2.5) sfx('doorHit', b.door.x, b.door.z, 0.35);
         if (A.tm[i] > R(3, 7)) {
-          if ((b.letIn > W.t || (Math.random() < 0.4 && !(b.keepShut > W.t))) && !zombiesNear(b.door.x, b.door.z, 12)) { b.barr = Math.max(0, b.barr - 0.35); if (startEnter(i, b)) return true; b.occ++; noteEnter(A.pid[i], b); release(i); return false; }
+          if ((b.letIn > W.t || (Math.random() < 0.4 && !(b.keepShut > W.t))) && !zombiesNear(b.door.x, b.door.z, 12)) { b.barr = Math.max(0, b.barr - 0.35); if (startEnter(i, b)) return true; comeIn(b, i); release(i); return false; }
           b.refused = i; A.tm[i] = 0; A.mode[i] = MD.FLEE; startFlee(i, A.x[i] + b.door.nx * 5, A.z[i] + b.door.nz * 5);
         }
         break;
       }
       if (d < 1.4) {
         if (startEnter(i, b)) return true;
-        b.occ++; noteEnter(A.pid[i], b);
-        if (A.bite[i] > 0) b.pend.push(Math.max(1, A.bite[i]));
-        release(i); return false;
+        comeIn(b, i); release(i); return false;
       }
       break;
     }
@@ -1046,8 +1039,7 @@ function updateZombie(i, dt, perceive, sight) {
           if (hitWindow(b, w, dt * (A.fast[i] ? 2.2 : 1.6) * ZK)) {
             // nothing left in the way: haul themselves in over the sill
             if (b.occ > 0) addNoise(w.x, w.z, 30, 2);
-            (b.arrZ || (b.arrZ = [])).push([w.x - w.nx * 1.0, w.z - w.nz * 1.0]);
-            b.inf++; noteEnter(A.pid[i], b); release(i); return;
+            comeIn(b, i, { x: w.x - w.nx * 1.0, z: w.z - w.nz * 1.0, h: Math.atan2(-w.nx, -w.nz) }); release(i); return;
           }
         }
         if (A.tm[i] <= -60 || (b.occ <= 0 && A.tm[i] <= 0)) { A.mode[i] = MD.ZW; WINB[i] = -1; }
@@ -1065,7 +1057,7 @@ function updateZombie(i, dt, perceive, sight) {
         if (A.tm[i] <= -60 || (b.occ <= 0 && A.tm[i] <= 0)) A.mode[i] = MD.ZW;
         break;
       }
-      if (b.dst === 1 && d < 2.2) { if (b.occ > 0 && Math.random() < 0.5) addNoise(b.door.x, b.door.z, 40, 2); if (!startEnter(i, b)) { b.inf++; noteEnter(A.pid[i], b); release(i); } return; }
+      if (b.dst === 1 && d < 2.2) { if (b.occ > 0 && Math.random() < 0.5) addNoise(b.door.x, b.door.z, 40, 2); if (!startEnter(i, b)) { comeIn(b, i); release(i); } return; }
       if (A.tm[i] <= 0) { A.mode[i] = MD.ZW; }
       break;
     }
@@ -1905,19 +1897,15 @@ export function igniteBuilding(b) {
   b.burn = 1; b.fireT = 0; sfx('fire', b.door.x, b.door.z, 0.9);
   // occupants flood out
   const out = Math.min(b.occ, RI(4, 14));
-  for (let k = 0; k < out; k++) {
-    const i = civOut(b, 0.9);
-    if (i < 0) break;
-    b.occ--;
-  }
-  for (let k = 0; k < Math.min(b.inf, 4); k++) { zedOut(b); b.inf--; }
+  for (let k = 0; k < out; k++) if (!sendOut(b, 0.9)) break;
+  if (b.sc) allOutZ(b); else for (let k = 0; k < Math.min(b.inf, 4); k++) { zedOut(b); b.inf--; }
 }
 function collapse(b) {
   if (b.collapsed) return;
   b.collapsed = true; b.hTarget = Math.max(3, b.h0 * 0.22); b.collapseT = 3.5; b.soot = 1; b.solid = true; b.burn = Math.max(b.burn, 1);
-  W.stats.killed += Math.round(b.occ * 0.7); b.occ = 0;
-  for (let k = 0; k < Math.min(b.inf, 6); k++) spawnZombie(b.door.x + R(-3, 3), b.door.z + R(-3, 3));
-  b.inf = 0;
+  const who = buried(b);
+  if (who) { for (const pid of who.out.slice(0, 10)) { const i = spawnCiv(b.door.x + R(-3, 3), b.door.z + R(-3, 3), 1, pid); if (i >= 0) A.hp[i] = R(30, 70); } for (const pid of who.zs.slice(0, 6)) spawnZombie(b.door.x + R(-3, 3), b.door.z + R(-3, 3), -1, pid); }
+  else { W.stats.killed += Math.round(b.occ * 0.7); b.occ = 0; for (let k = 0; k < Math.min(b.inf, 6); k++) spawnZombie(b.door.x + R(-3, 3), b.door.z + R(-3, 3)); b.inf = 0; b.pend.length = 0; }
   W.stats.buildingsLost++;
   const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
   for (let k = 0; k < 30; k++) fx_dust(cx + R(-1, 1) * (b.x1 - b.x0) / 2, cz + R(-1, 1) * (b.z1 - b.z0) / 2, 3);
@@ -2011,7 +1999,7 @@ export function updateBuildingsTick(dt) {
       b.hp -= step * 0.35 * (CFG.wind ? 2 : 1) * (1 + (W.heatK || 0) * 0.6 - (W.rainK || 0) * 0.5) * (b.hoseT ? 0.15 : 1);
       if (b.hoseT) { b.hoseT -= step; if (b.hoseT <= 0) { b.hoseT = 0; b.burn = 0; b.soot = Math.max(b.soot, 0.6); updateBuilding(b); } }
       b.soot = Math.min(1, b.soot + step * 0.01);
-      if (b.occ > 0 && Math.random() < 0.3) { const n = Math.min(b.occ, RI(1, 4)); for (let k = 0; k < n; k++) civOut(b, 1); b.occ -= n; }
+      if (b.occ > 0 && Math.random() < 0.3) { const n = Math.min(b.occ, RI(1, 4)); for (let k = 0; k < n; k++) sendOut(b, 1); if (b.sc) allOutZ(b); }
       if (b.hp <= 0) collapse(b);
       if (Math.random() < step * 0.05) sfx('window', (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, 0.6);
       if (b.burn > (b.collapsed ? 150 : 240) && Math.random() < 0.01) { b.burn = 0; updateBuilding(b); } // burns out
@@ -2027,13 +2015,15 @@ export function updateBuildingsTick(dt) {
       if (Math.random() < 0.05) updateBuilding(b);
     }
     // bitten people inside turn
-    if (b.pend.length) {
-      for (let k = b.pend.length - 1; k >= 0; k--) { b.pend[k] -= step; if (b.pend[k] <= 0) { b.pend.splice(k, 1); b.inf++; if (b.occ > 0) b.occ--; } }
+    if (!b.sc && b.pend.length) {
+      if (real(b)) { for (const q of b.pend) q.t -= step; if (b.pend.some((q) => q.t < 6)) ensure(b); } // give them their bodies in time for it
+      else for (let k = b.pend.length - 1; k >= 0; k--) { b.pend[k].t -= step; if (b.pend[k].t <= 0) { b.pend.splice(k, 1); b.inf++; if (b.occ > 0) b.occ--; } }
     }
     if (b.dst === 0 && b.occ > 0 && b.inf === 0 && b.barr < 1 && !(W.t - (b.scT || -99) < 2) && (W.phase >= 3 || zombiesNear(b.door.x, b.door.z, 35) > 0)) b.barr = Math.min(1, b.barr + step * 0.02 * Math.min(1, b.occ / 5));
     if (!(b.occ >= 0)) b.occ = 0; if (!(b.inf >= 0)) b.inf = 0;
     if (b.knock > 0) b.knock -= step; if (b.bang > 0) b.bang -= step;
-    if (b.inf > 0) {
+    if (b.inf >= 6 && b.occ > 0 && !b.overrunMsg && b.sc) { b.overrunMsg = true; onBuildingOverrun(b); }
+    if (b.inf > 0 && !b.sc) {
       if (b.occ > 0) {
         const conv = Math.min(b.occ, Math.random() < Math.min(0.38, 0.04 + b.inf * 0.025) ? 1 + Math.floor(b.inf * 0.05 * Math.random()) : 0);
         b.occ -= conv; b.inf += conv; W.stats.turned += conv; W.stats.killed += conv;
@@ -2055,7 +2045,7 @@ export function updateBuildingsTick(dt) {
     for (let k = 0; k < n; k++) {
       if (Math.random() < 0.6) {
         const b = C.buildings[(Math.random() * C.buildings.length) | 0];
-        if (b.occ > 2 && b.door && !b.shelter && !b.channel && b.inf === 0) { const i = civOut(b, 0); if (i >= 0) { b.occ--; A.mode[i] = MD.WALK; } }
+        if (b.occ > 2 && b.door && !b.shelter && !b.channel && b.inf === 0) sendOut(b, 0, -1, (i) => { A.mode[i] = MD.WALK; });
       } else {
         const e = pick(C.pedExits); const P = C.ped[e];
         const i = spawnCiv(P.x, P.z); if (i >= 0) { A.nd[i] = P.nb[0]; }

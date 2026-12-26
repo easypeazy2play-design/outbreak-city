@@ -1,6 +1,7 @@
 // Survivor strongholds: a few buildings where people band together, barricade properly, and fight
 // back from the windows with whatever guns they have. Their gunfire draws the hordes. They call for
 // help on the CB; the military (or you) can send a helicopter to lift them off the roof.
+import { offRoof, callUp, killInfected } from './indoor.js';
 import { W, addNoise, addEvent } from './state.js';
 import { musicSting, musicHope } from './music.js';
 import { C, MAP, locName } from './city.js';
@@ -94,12 +95,12 @@ function heliUpd(v, dt) {
   if (Math.random() < dt * 0.8) addNoise(v.x, v.z, 120, 2, 0);
   if (v.phase === 'out') { if (v.x > MAP + 300) v.state = 'gone'; return; }
   if (d < 6) {
-    if (v.phase !== 'load') { v.phase = 'load'; radio('AIR', `Dustoff is over ${nameOf(s)}. Get to the roof, now.`); }
+    if (v.phase !== 'load') { v.phase = 'load'; callUp(b, 24); radio('AIR', `Dustoff is over ${nameOf(s)}. Get to the roof, now.`); }
     v.loadT -= dt;
     if (v.loadT <= 0 && b.occ > 0) {
       v.loadT = R(1.6, 2.6);
-      const n = Math.min(b.occ, RI(1, 3), v.cap - v.load);
-      b.occ -= n; v.load += n; s.saved += n; W.stats.evacuated += n; W.stats.airlifted = (W.stats.airlifted || 0) + n;
+      const n = offRoof(b, Math.min(RI(1, 3), v.cap - v.load));
+      v.load += n; s.saved += n; W.stats.evacuated += n; W.stats.airlifted = (W.stats.airlifted || 0) + n;
       if (s.armed > b.occ) s.armed = b.occ;
       if (v.load >= v.cap || b.occ <= 0) {
         v.phase = 'out'; s.heli = null;
@@ -159,7 +160,7 @@ export function updateStrongholds(dt) {
     // the infected got in: the armed ones fight it out on the stairs
     if (b.inf > 0 && s.armed > 0) {
       const k = Math.min(b.inf, Math.random() < 0.6 ? RI(1, Math.min(3, s.armed)) : 0);
-      b.inf -= k; s.killed += k; s.ammo = Math.max(0, s.ammo - k * 3);
+      killInfected(b, k); s.killed += k; s.ammo = Math.max(0, s.ammo - k * 3);
       if (k) sfx(Math.random() < 0.5 ? 'shotgun' : 'pistol', b.door.x, b.door.z, 0.7);
       if (Math.random() < 0.12 && s.armed > 0) s.armed--;
       if (!s.breachSaid) { s.breachSaid = true; radio('CB', `${nameOf(s)}: they're through the door! Everyone upstairs! Shoot them in the head!`); }

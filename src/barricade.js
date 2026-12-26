@@ -76,7 +76,7 @@ export function syncBarricade(b, first = false) {
   while (s > b.barr + 0.3 && guard-- > 0) {
     const bars = L.items.filter((q) => q.st === 'bar' && q.door); if (!bars.length) break;
     const it = bars[bars.length - 1];
-    it.st = 'p'; it.door = false; const [x, z] = L.F.toW(L.F.du + (Math.random() < 0.5 ? -1.8 : 1.8), 1.2 + Math.random()); it.x = x; it.z = z;
+    aside(L, it);
     s -= FT[it.t].str; L.colD = null;
   }
   // windows braced off-screen get a real piece of furniture behind them
@@ -86,6 +86,12 @@ export function syncBarricade(b, first = false) {
     const p = windowSpot(w, it); it.x = p.x; it.z = p.z; setYaw(it, p.yaw); it.st = 'bar'; it.bar = w; w.brace.item = it;
   }
 }
+
+// somebody inside wants out: everything comes away from the door
+export function clearDoor(b) { const L = b.lay; if (!L) return; for (const it of L.items) if (it.st === 'bar' && it.door) aside(L, it); L.colD = null; }
+// dragged clear of the doorway (it slides there, it doesn't jump)
+function aside(L, it) { it.st = 'p'; it.door = false; const s = it.x === undefined ? 1 : Math.random() < 0.5 ? -1 : 1, [x, z] = L.F.toW(Math.max(0.9, Math.min(L.F.Wd - 0.9, L.F.du + s * 1.9)), 1.2 + Math.random()); (L.slide || (L.slide = [])).push({ it, x, z }); }
+export function slideAside(b, dt) { const L = b.lay; if (!L || !L.slide || !L.slide.length) return; for (let k = L.slide.length - 1; k >= 0; k--) { const s = L.slide[k], dx = s.x - s.it.x, dz = s.z - s.it.z, l = Math.hypot(dx, dz), m = dt * 1.3; if (l <= m || s.it.st !== 'p') { if (s.it.st === 'p') { s.it.x = s.x; s.it.z = s.z; } L.slide.splice(k, 1); } else { s.it.x += dx / l * m; s.it.z += dz / l * m; } } }
 
 function pickJob(b, L, sc, c, threat) {
   const ws = winsOf(b);
