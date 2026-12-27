@@ -147,7 +147,7 @@ function signTex() {
   [...SHOP, ...FOOD].forEach((t, k) => {
     const x = (k % 2) * 512, y = Math.floor(k / 2) * 128;
     g.fillStyle = SIGNC[k % SIGNC.length]; g.fillRect(x, y, 512, 128); g.strokeStyle = 'rgba(255,244,214,.85)'; g.lineWidth = 6; g.strokeRect(x + 9, y + 9, 494, 110);
-    g.fillStyle = '#fff6df'; g.font = '800 78px "Arial Narrow", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x + 256, y + 68, 460);
+    g.fillStyle = '#f4ecd6'; g.font = '800 78px "Arial Narrow", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x + 256, y + 68, 460);
   });
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
 }

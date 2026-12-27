@@ -8,7 +8,7 @@ import { W, addNoise, addEvent, roofY } from './state.js';
 import { musicSting, musicHope } from './music.js';
 import { nearestPed, C, MAP, locName, insideBuilding } from './city.js';
 import { A, ST, RO, MD, FIELD, customField, zgrid, grid, kill, makeVehicle, V, missPoint, KEPT, setTrapped, steerTo, move, walkGraph, startEnter, startFlee, say, zombiesNear } from './sim.js';
-import { radio, sendUnit } from './response.js';
+import { radio, sendUnit, troubleFrom } from './response.js';
 import { fx_tracer, fx_spurt, fx_blood, fx_dust } from './render.js';
 import { sfx } from './audio.js';
 import { toolClip, TOOLC } from './acts.js';
@@ -24,7 +24,7 @@ const NAMES = {
   mid: ['Hotel Valencia', 'the Grand Ave Apartments', 'St. Brigid\'s Church', 'the Arroyo Lofts', 'Metro Hardware', 'the Old Courthouse', 'Lincoln High School', 'the Third St Laundry'],
 };
 let tick = 0, spawnT = 0, total = 0, rescueT = 0, chatT = 0;
-export function resetStrongholds() { setTrapped(shutBehind); W.strong = []; W.crates = []; KEPT.clear(); for (const b of C.buildings) { b.strong = null; b.fort = null; } tick = 0; spawnT = 0; total = 0; rescueT = 90; chatT = 0; }
+export function resetStrongholds() { setTrapped(shutBehind); W.strong = []; W.crates = []; KEPT.clear(); for (const b of C.buildings) { b.strong = null; b.fort = null; } tick = 0; spawnT = 12; total = 0; rescueT = 90; chatT = 0; }
 
 const cx = (b) => (b.x0 + b.x1) / 2, cz = (b) => (b.z0 + b.z1) / 2;
 const nameOf = (s) => s.name, Name = (s) => s.name[0].toUpperCase() + s.name.slice(1), live = (s) => !s.fallen && !s.done;
@@ -42,7 +42,7 @@ function candidates() {
     const k = b.place && b.place.kind;
     if (!b.draw || !b.door || b.channel || b.shelter || b.collapsed || b.burn > 0 || b.strong || b.style === 4 || b.hospital || b.station || k === 'fire' || b.dst !== 0 || b.inf !== 0 || b.occ < (k ? 8 : 18) || W.strong.some((s) => Math.hypot(cx(s.b) - cx(b), cz(s.b) - cz(b)) < 220)) continue;
     const p = plan(b); if (!p) continue;
-    out.push({ b, q: Math.min(60, b.occ) + (k ? 45 : 0) + (p.sides >= 2 ? 30 : 0) + p.sides * 6 - Math.max(0, p.long - 170) * 0.5 - Math.max(0, b.h - 30) * 0.6 - zombiesNear(b.door.x, b.door.z, 40) * 3 + Math.random() * 25 });
+    out.push({ b, q: Math.min(60, b.occ) + (k ? 45 : 0) + (p.sides >= 2 ? 30 : 0) + p.sides * 6 - Math.max(0, p.long - 170) * 0.5 - Math.max(0, b.h - 30) * 0.6 - zombiesNear(b.door.x, b.door.z, 40) * 3 - Math.max(0, troubleFrom(b.door.x, b.door.z) - 320) * 0.25 + Math.random() * 25 });
   }
   return out.sort((a, c) => c.q - a.q);
 }
@@ -51,7 +51,7 @@ export function makeStronghold(b) {
   const name = b.hospital || k ? b.name : pool.length ? pick(pool) : `the building on ${locName(b.door.x, b.door.z)}`, ammo0 = RI(200, 340) + (k === 'guns' ? 240 : 0);
   const food0 = Math.max(40, b.occ * useUp * R(230, 330)) + (k === 'market' ? 160 : 0);
   const hue = HUES[(hueN = (hueN || 0) + 1) % HUES.length], s = { b, name, hue: hue[0], col: hue[1], ammo0, armed: Math.max(2, Math.min(k === 'guns' ? 8 : 6, RI(2, 4) + Math.floor(b.occ / 45) + (k === 'guns' ? 2 : 0))), ammo: ammo0, food: food0, food0, born: W.t, fallen: false, saved: 0, heli: null, low: false, out: false, done: false, killed: 0,
-    stage: 1, state: 'calm', yard: [], runs: [], guards: [], log: [], runT: R(22, 38), troubleT: R(110, 170), hungry: 0, floors: 0, lostF: 0, holdT: 0, near: 0, calmT: 0, helpT: {} };
+    stage: 1, state: 'calm', yard: [], runs: [], guards: [], log: [], runT: R(70, 115), troubleT: R(110, 170), hungry: 0, floors: 0, lostF: 0, holdT: 0, near: 0, calmT: 0, helpT: {} };
   b.strong = s; b.name = name; b.barr = 1; b.dmax = Math.max(b.dmax || 0, 320); b.dhp = b.dmax; s.floors = Math.max(1, Math.min(6, Math.round(b.h / 3.5)));
   W.strong.push(s); total++; build(s); if (s.fort) s.fort.isIn = (x, z) => inYard(s, x, z); postGuards(s, s.armed, () => pidFromBuilding(b));
   note(s, `${b.occ} people shut themselves in and closed off the front door.`);
@@ -327,8 +327,9 @@ export function updateStrongholds(dt) {
   tick += dt; if (tick < 1) return; const step = tick; tick = 0;
   // new strongholds form once people understand what is happening
   if (W.phase >= 3 && !W.ended) {
-    spawnT -= step; const n = W.strong.filter(live).length;
-    if (spawnT <= 0 && n < 5 && total < 9) { spawnT = R(28, 60); const c = candidates(); if (c.length) makeStronghold(c[Math.min(c.length - 1, RI(0, 1))].b); }
+    // one at a time, as it comes closer: nobody walls themselves in over trouble in a single building across town
+    spawnT -= step; const n = W.strong.filter(live).length, room = W.phase >= 5 ? 5 : Math.max(0, Math.min(5, Math.floor((W.spread - 4) / 4), Math.floor((W.hit.size - 4) / 6)));
+    if (spawnT <= 0 && n < room && total < 9) { spawnT = R(28, 60); const c = candidates(); if (c.length) makeStronghold(c[Math.min(c.length - 1, RI(0, 1))].b); }
   }
   for (const s of W.strong) if (live(s)) one(s, step);
   chatter(step);

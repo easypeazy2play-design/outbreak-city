@@ -230,7 +230,7 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
   }
   { // the stadium's floodlights, while there is power for them (their own generators once it's a shelter)
     const s = C.special.stadiumB, S = W.stadium; if (s && night > 0.05 && S && !S.lost && (S.open || C.lots[s.lot].power)) { const cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2, f = S.dark > W.t ? 0.12 : 1;
-      for (const [x, w] of [[-34, 74], [0, 80], [34, 74]]) glow.add(cx + x, 0.35, cz, w, 66, 0, 1, 0.95, 0.82, 0.5 * night * f); for (const x of [-60, -20, 20, 60]) glow.add(cx + x, 9, cz - 33, 60, 40, 0, 1, 0.95, 0.85, 0.22 * night * f);
+      for (const [x, w] of [[-34, 74], [0, 80], [34, 74]]) glow.add(cx + x, 0.35, cz, w, 66, 0, 0.95, 0.96, 0.84, 0.27 * night * f); for (const x of [-60, -20, 20, 60]) glow.add(cx + x, 9, cz - 33, 60, 40, 0, 1, 0.95, 0.85, 0.16 * night * f);
       for (const q of [-1, 1]) for (const r of [-1, 1]) glow.add(cx + q * 67.4, 29, cz + r * 36.9, 13, 13, 0, 1, 0.97, 0.88, 0.8 * night * f); glow.add(s.door.x, 0.4, s.door.z + 8, 18, 30, 0, 1, 0.93, 0.75, 0.4 * night * f); }
   }
   for (const g of C.pumps) if (g.blown) glow.add(g.cx, 0.4, g.cz, 50, 50, 0, 1, 0.45, 0.1, 0.3 + 0.3 * night);

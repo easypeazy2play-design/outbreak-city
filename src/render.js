@@ -28,6 +28,14 @@ function canvasTex(size, draw, repeat = true) {
   t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
   return t;
 }
+// a white shape that is only see-through or not: f(across, down) gives how solid it is
+function maskTex(size, f) {
+  const d = new Uint8Array(size * size * 4).fill(255);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) d[(y * size + x) * 4 + 3] = Math.round(255 * f((x + 0.5) / size, 1 - (y + 0.5) / size));
+  const t = new THREE.DataTexture(d, size, size);
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
+  return t;
+}
 function noiseFill(g, s, base, amp, n = 9000, sz = 2) {
   g.fillStyle = base; g.fillRect(0, 0, s, s);
   for (let i = 0; i < n; i++) {
@@ -68,21 +76,19 @@ function makeTextures() {
   T.dirt = canvasTex(256, (g, s) => { noiseFill(g, s, '#857660', 0.16, 12000, 3); blot(g, s, 14, 10, 40, () => 'rgba(112,128,62,0.14)'); });
   T.concrete = canvasTex(256, (g, s) => { noiseFill(g, s, '#a29b8f', 0.10, 9000, 2); g.strokeStyle = 'rgba(70,56,48,0.3)'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, s / 2); g.lineTo(s, s / 2); g.stroke(); });
   T.water = canvasTex(256, (g, s) => { noiseFill(g, s, '#4a6c6e', 0.10, 3000, 4); blot(g, s, 30, 8, 26, () => 'rgba(190,230,225,0.10)'); });
-  T.splat = canvasTex(128, (g, s) => {
-    g.clearRect(0, 0, s, s);
-    g.fillStyle = '#fff';
-    g.beginPath(); g.arc(s / 2, s / 2, s * 0.22, 0, 7); g.fill();
-    for (let i = 0; i < 26; i++) { const a = Math.random() * 7, r = s * (0.1 + Math.random() * 0.3); g.beginPath(); g.arc(s / 2 + Math.cos(a) * r, s / 2 + Math.sin(a) * r, s * (0.02 + Math.random() * 0.08), 0, 7); g.fill(); }
-  }, false);
-  T.scorch = canvasTex(128, (g, s) => { const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, s, s); }, false);
-  T.soft = canvasTex(64, (g, s) => { const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, s, s); }, false);
-  T.puff = canvasTex(128, (g, s) => {
-    g.clearRect(0, 0, s, s);
-    for (let i = 0; i < 14; i++) { const x = s / 2 + (Math.random() - 0.5) * s * 0.4, y = s / 2 + (Math.random() - 0.5) * s * 0.4, r = s * (0.15 + Math.random() * 0.15); const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,0.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, s, s); }
-  }, false);
-  T.cone = canvasTex(64, (g, s) => { const gr = g.createLinearGradient(0, 0, 0, s); gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(s * 0.4, 0); g.lineTo(s * 0.6, 0); g.lineTo(s, s); g.lineTo(0, s); g.fill(); }, false);
+  // soft white shapes for light, smoke and blood. Built from plain numbers, never drawn on a canvas: some browsers and privacy
+  // add-ons scramble canvases a little, and pure white then tips over into red, green and blue (a rainbow under every lamp)
+  const disc = (u, v, x, y, r, s) => clamp((r - Math.hypot(u - x, v - y)) * s + 0.5, 0, 1), spots = [[0.5, 0.5, 0.22]], blobs = [];
+  for (let i = 0; i < 26; i++) { const q = Math.random() * 7, r = 0.1 + Math.random() * 0.3; spots.push([0.5 + Math.cos(q) * r, 0.5 + Math.sin(q) * r, 0.02 + Math.random() * 0.08]); }
+  for (let i = 0; i < 14; i++) blobs.push([0.5 + (Math.random() - 0.5) * 0.4, 0.5 + (Math.random() - 0.5) * 0.4, 0.15 + Math.random() * 0.15]);
+  const fall = (u, v, k, m) => { const d = Math.hypot(u - 0.5, v - 0.5) * 2; return d >= 1 ? 0 : d < k ? 1 - (1 - m) * d / k : m * (1 - d) / (1 - k); };
+  T.splat = maskTex(128, (u, v) => { let q = 0; for (const o of spots) q = Math.max(q, disc(u, v, o[0], o[1], o[2], 128)); return q; });
+  T.scorch = maskTex(128, (u, v) => fall(u, v, 0.6, 0.7));
+  T.soft = maskTex(64, (u, v) => fall(u, v, 0.4, 0.55));
+  T.puff = maskTex(128, (u, v) => { let q = 1; for (const o of blobs) q *= 1 - 0.5 * Math.max(0, 1 - Math.hypot(u - o[0], v - o[1]) / o[2]); return 1 - q; });
+  T.cone = maskTex(64, (u, v) => 0.9 * (1 - v) * clamp((0.1 + 0.4 * v - Math.abs(u - 0.5)) * 64 + 0.5, 0, 1));
   T.helipad = canvasTex(256, (g, s) => { g.clearRect(0, 0, s, s); g.strokeStyle = '#f2f2f2'; g.lineWidth = 10; g.beginPath(); g.arc(s / 2, s / 2, s * 0.4, 0, 7); g.stroke(); g.fillStyle = '#f2f2f2'; g.font = 'bold 150px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('H', s / 2, s / 2 + 8); }, false);
-  T.cross = canvasTex(256, (g, s) => { g.clearRect(0, 0, s, s); g.fillStyle = '#fff'; g.fillRect(s * 0.1, s * 0.1, s * 0.8, s * 0.8); g.fillStyle = '#d22'; g.fillRect(s * 0.4, s * 0.2, s * 0.2, s * 0.6); g.fillRect(s * 0.2, s * 0.4, s * 0.6, s * 0.2); }, false);
+  T.cross = canvasTex(256, (g, s) => { g.clearRect(0, 0, s, s); g.fillStyle = '#eeeae0'; g.fillRect(s * 0.1, s * 0.1, s * 0.8, s * 0.8); g.fillStyle = '#d22'; g.fillRect(s * 0.4, s * 0.2, s * 0.2, s * 0.6); g.fillRect(s * 0.2, s * 0.4, s * 0.6, s * 0.2); }, false);
   return T;
 }
 

@@ -20,5 +20,5 @@ export function updateDirector(dt) {
   const base = 0.5 + 0.065 * Math.max(0, Math.min(16, m * D.fate - 5)); D.hungry += (Math.max(0.3, Math.min(2.8, base + (f - want) * 5)) - D.hungry) * 0.15;
   // and when the city is holding out too well, exhaustion does the rest: tired soldiers miss, barricades give way sooner, people run out of patience
   W.slack = W.phase < 4 ? 0 : Math.max(0, Math.min(1, (f - want - 0.02) * 7)) * Math.min(1, m / 14);
-  W.hunt = W.phase < 2 ? 0 : W.phase === 2 ? 0.25 : D.hungry * (0.85 + 0.45 * W.night) * (W.t < W.lull ? 0.4 : 1); // the first hour of a morning is theirs, not the infected's
+  W.hunt = W.phase < 2 ? 0 : W.phase === 2 ? Math.min(0.9, 0.25 + 0.12 * Math.max(0, m - 2.5)) : D.hungry * (0.85 + 0.45 * W.night) * (W.t < W.lull ? 0.4 : 1); // the first hour of a morning is theirs, not the infected's
 }

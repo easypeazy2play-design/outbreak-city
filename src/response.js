@@ -117,6 +117,15 @@ export function onBuildingOverrun(b) {
 export function unitOf(i) { const id = A.unit[i]; return id >= 0 ? UNITS.find((u) => u.id === id) : null; }
 
 // ---------------- phases ----------------
+// how many city blocks it has got to (a full hospital is still one block). The city reacts to this, not only to the number of infected
+const BLK = 126;
+function measureSpread() {
+  const c = new Map(), add = (x, z, n) => { const k = ((x / BLK) | 0) * 64 + ((z / BLK) | 0); c.set(k, (c.get(k) || 0) + n); };
+  for (const i of zlist) add(A.x[i], A.z[i], 1); for (const b of C.buildings) if (b.inf > 0 && b.door) { W.hit.add(b.id); add(b.door.x, b.door.z, b.inf); }
+  W.trouble = []; for (const [k, n] of c) if (n >= 3) W.trouble.push([(((k / 64) | 0) + 0.5) * BLK, ((k & 63) + 0.5) * BLK]); W.spread = W.trouble.length;
+}
+export const troubleFrom = (x, z) => { let d = 1e9; for (const q of W.trouble || []) d = Math.min(d, Math.hypot(q[0] - x, q[1] - z)); return d; };
+export const sealable = () => { const Z = S.zombies + S.indoorZ; return W.spread >= 13 && ((W.hit.size >= 16 && Z > 300) || Z > 900); }; // bad enough to close off downtown
 export function setPhase(p, reason = '') {
   if (p <= W.phase) return;
   for (let q = W.phase + 1; q <= p; q++) enterPhase(q, reason);
@@ -573,16 +582,16 @@ export function updateResponse(dt) {
   if (W.phase >= 2 && !W.lethal && (W.stats.copsDown + W.stats.copsBitten >= 2 || W.t - W.phaseSimT[2] > 120)) W.lethal = true;
   if (W.lethal && !W.lethalAnnounced && CFG.roe === 'auto') { W.lethalAnnounced = true; radio('CMD', 'Command authorizes lethal force. Weapons free.'); }
   // escalation
-  const Z = S.zombies + S.indoorZ;
+  const Z = S.zombies + S.indoorZ; if (W.phase < 6) measureSpread(); const B = W.spread;
   const inP = W.t - W.phaseSimT[W.phase];
-  if (W.phase === 1 && inP > 45 && (W.calls >= 14 || W.stats.copsDown >= 1 || Z >= 22)) setPhase(2, W.stats.copsDown ? 'officer down' : 'call volume');
-  else if (W.phase === 2 && ((W.witnessed && Z > 20 && inP > 90) || (inP > 300 && Z > 60) || Z > 250)) setPhase(3, W.witnessed ? 'officer witnessed reanimation' : 'casualty reports');
-  else if (W.phase === 3 && ((inP > 150 * CFG.resp && Z > 60) || Z > 400)) setPhase(4, 'infection spreading');
+  if (W.phase === 1 && inP > 45 && (W.calls >= 14 || W.stats.copsDown >= 1 || Z >= 22) && (B >= 2 || Z >= 30)) setPhase(2, W.stats.copsDown ? 'officer down' : 'call volume');
+  else if (W.phase === 2 && B >= 5 && (W.hit.size >= 4 || Z > 250) && ((W.witnessed && Z > 40 && inP > 60) || (inP > 200 && Z > 60) || Z > 250)) setPhase(3, W.witnessed ? 'officer witnessed reanimation' : 'casualty reports');
+  else if (W.phase === 3 && sealable() && (inP > 75 * CFG.resp || Z > 700)) setPhase(4, 'infection spreading');
   else if (W.phase === 4) {
     // a finished, intact quarantine wall holds the line: only infected loose outside it count
     const held = W.q && W.q.stage === 'done';
     const Zc = held ? (W.q.zOut || 0) * 3 : Z;
-    if ((inP > 330 && (Zc > S.westLiving + S.indoor * 0.05 || Zc > 1000)) || Zc > 2000) setPhase(5, held ? 'infected spreading outside the wall' : 'containment failing');
+    if ((inP > 210 && (Zc > S.westLiving + S.indoor * 0.05 || Zc > 1000)) || Zc > 2000) setPhase(5, held ? 'infected spreading outside the wall' : 'containment failing');
   }
   updateBroadcast(step); stationTick();
   // dispatch
@@ -1135,6 +1144,10 @@ export function gasAt(x, z) {
 }
 export function skipTo(p) {
   if (W.outbreakT < 0) { const h = { x: RP(5) + 40, z: RP(5) + 40 }; hordeAt(h.x, h.z, 8); W.firstCall = h; }
+  if (p >= 3 && !W.skipped) { // the city as it would be by then: a good many streets already have it
+    W.skipped = true; const at = W.firstCall || { x: RP(5), z: RP(5) }, L = C.nodes.filter((n) => !n.exit && n.x < RP(RIVER)).map((n) => [Math.hypot(n.x - at.x, n.z - at.z) * R(0.75, 1.25), n]).sort((a, b) => a[0] - b[0]).slice(0, p === 3 ? 6 : p === 4 ? 13 : 22); measureSpread();
+    if (W.spread < L.length) for (const [, n] of L) hordeAt(n.x, n.z, p === 3 ? 9 : p === 4 ? 16 : 26);
+  }
   setPhase(p, 'skipped by observer');
 }
 

@@ -3,7 +3,7 @@
 import { W, CFG, PHASES } from './state.js';
 import { A, ST, zlist, S } from './sim.js';
 import { locName } from './city.js';
-import { UNITS, sendUnit, airstrike, setPhase, radio } from './response.js';
+import { UNITS, sendUnit, airstrike, setPhase, sealable, radio } from './response.js';
 import { AI, aiActive, enqueue, chat, parseJSON, SYS_CMD, SYS_RADIO } from './ai.js';
 
 let cmdT = 15, radT = 25, spots = [];
@@ -52,7 +52,7 @@ export function updateAICmd(dt) {
             SENT.add(sendUnit(t, s.x, s.z, 0)); sends++;
           } else if (o.do === 'roe' && CFG.roe === 'auto') {
             W.lethal = o.value === 'lethal' || (W.lethal && W.phase >= 3);
-          } else if (o.do === 'evac' && W.phase === 3) {
+          } else if (o.do === 'evac' && W.phase === 3 && sealable()) {
             setPhase(4, 'ordered by the incident commander');
           } else if (o.do === 'airstrike' && CFG.airstrikes && W.phase >= 4) {
             const s = spot(o.at); if (s && s.n >= 8) airstrike(s.x, s.z, true);

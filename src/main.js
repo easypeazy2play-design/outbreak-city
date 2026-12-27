@@ -72,7 +72,7 @@ function freshWorld() {
   Object.assign(W, {
     t: 0, clock: 13.25 * 3600, phase: 0, phaseT: [null, null, null, null, null, null], phaseSimT: [0, 0, 0, 0, 0, 0],
     outbreakT: -1, lethal: false, headDoc: false, witnessed: false, calls: 0, events: [], noises: [], history: [], timeline: [],
-    ended: null, lastCrash: null, fwCrashT: 0, standDown: false, tool: null, news: '', lastMsg: '', firstCall: null, endShown: false,
+    ended: null, lastCrash: null, fwCrashT: 0, standDown: false, spread: 0, hit: new Set(), trouble: [], skipped: false, tool: null, news: '', lastMsg: '', firstCall: null, endShown: false,
   });
   for (const k in W.stats) W.stats[k] = 0;
   if (CFG.tod === 'night') W.clock = 22 * 3600;
