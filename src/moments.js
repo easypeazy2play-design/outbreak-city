@@ -110,7 +110,7 @@ export function bigHorde(x, z) {
 export function fromOutside(x, z, size = 0) {
   if (x === undefined) { const b = somewhere((q) => q.occ > 15 && !q.strong && !isEast(q.door.x)); if (!b) return false; x = b.door.x; z = b.door.z; } const v = W.camView; let ex = null, bd = 1e9;
   for (const e of C.pedExits) { const P = C.ped[e]; if (isEast(P.x) !== isEast(x) || v && Math.hypot(P.x - v.cx, P.z - v.cz) < 210) continue; const d = Math.hypot(P.x - x, P.z - z) * R(0.85, 1.2); if (d < bd) { bd = d; ex = P; } } if (!ex) return false;
-  const n = Math.min(size || Math.round(clamp(presence(minutes()) - S.zombies, v && x !== undefined ? 140 : 110, 230)), 6300 - S.zombies - S.street); if (n < 40) return false; W.p0 = true; if (W.outbreakT < 0) { W.outbreakT = W.t; W.outbreakClock = W.clock; } const H = ex.side === 'N' || ex.side === 'S', ix = ex.x < 1 ? 1 : ex.x > MAP - 1 ? -1 : 0, iz = ex.z < 1 ? 1 : ex.z > MAP - 1 ? -1 : 0, at = locName(ex.x + ix * 40, ex.z + iz * 40);
+  const n = Math.min(size || Math.round(clamp(presence(minutes()) - S.zombies, v && x !== undefined ? 140 : 130, 270)), 6300 - S.zombies - S.street); if (n < 40) return false; W.p0 = true; if (W.outbreakT < 0) { W.outbreakT = W.t; W.outbreakClock = W.clock; } const H = ex.side === 'N' || ex.side === 'S', ix = ex.x < 1 ? 1 : ex.x > MAP - 1 ? -1 : 0, iz = ex.z < 1 ? 1 : ex.z > MAP - 1 ? -1 : 0, at = locName(ex.x + ix * 40, ex.z + iz * 40);
   for (let k = 0; k < 6; k++) after(k * 2.6, () => { for (let q = 0; q < n / 6; q++) { const a = R(-9, 9), b = R(0.5, 9); spawnZombie(ex.x + (H ? a : ix * b), ex.z + (H ? iz * b : a)); } }); // a column, not a crowd out of nowhere
   after(17, () => { const g = { x, z, b: null, until: W.t + 210 }; for (const h of W.hordes || []) if (!h.into && Math.hypot(h.x - ex.x, h.z - ex.z) < 170) { h.goal = g; h.field = null; h.retT = 0; h.dwell = 0; } muster(ex.x + ix * 30, ex.z + iz * 30, 190, n + 40, g, (q) => isEast(q) === isEast(x)); });
   after(9, () => { banner('They are coming in from outside', `About ${Math.round(n / 10) * 10} of them, walking in along ${at}.`, ex.x + ix * 45, ex.z + iz * 45); radio('AIR', pick([`They're coming in off the highway. This isn't ours. This is from the next town over. Around ${Math.round(n / 10) * 10}, on ${at}.`, `Edge of the city, ${at}: a column on foot, all of them infected. I can't see the end of it.`])); W.news = 'Contact has been lost with several neighbouring towns. Infected are entering San Aurelio on foot.'; line(`A horde walks in from outside along ${at}`); musicSting('horde'); });
@@ -158,8 +158,8 @@ export const cause = { fire: fireStorm, gasmain: gasBlast, heli: heliDown, plane
 // ---------- how it ends (and then goes on) ----------
 function ends(m) {
   if (M.over || W.ended || W.outbreakT < 0 || m < 4) return; const n = alive(), f = n / Math.max(1, D.pop), z = S.zombies + S.indoorZ, X = W.stats, out = (X.escaped || 0) + (X.evacuated || 0);
-  if (f < 0.13 || m > 33 && f < 0.3 || m > 24 && f < 0.18) over('San Aurelio has fallen', `${fmt(n)} people are still alive somewhere in the city. ${fmt(out)} got out. There is nobody left to come for the rest.`);
-  else if (m > 31 && f >= 0.3 && !M.night && M.morning && W.t - M.morning > 20 || m > 38) over('San Aurelio is still standing', `${fmt(n)} people held on. ${fmt(z)} infected are still out there, and the city has not given up.`);
+  if (f < 0.13 || m > 33 && f < 0.34 || m > 24 && f < 0.18) over('San Aurelio has fallen', `${fmt(n)} people are still alive somewhere in the city. ${fmt(out)} got out. There is nobody left to come for the rest.`);
+  else if (m > 31 && f >= 0.34 && !M.night && M.morning && W.t - M.morning > 20 || m > 38) over('San Aurelio is still standing', `${fmt(n)} people held on. ${fmt(z)} infected are still out there, and the city has not given up.`);
 }
 function over(title, sub) { M.over = true; W.over = { title, sub, clock: W.clock, t: W.t + 7 }; line(title); W.banner = { text: title, sub, t: 7 }; W.news = title.includes('fallen') ? 'SAN AURELIO HAS FALLEN. This station will stay on the air as long as there is power.' : 'SAN AURELIO IS STILL STANDING. Relief columns are being organised outside the city.'; }
 
@@ -168,6 +168,6 @@ export function updateMoments(dt) {
   for (let k = timers.length - 1; k >= 0; k--) { timers[k][0] -= step; if (timers[k][0] <= 0) timers.splice(k, 1)[0][1](); }
   burnOn(step); drops(step); clockRate(); nights(); if (W.outbreakT < 0 || W.ended) return; const m = minutes(); ends(m);
   if (W.phase < 3) return; // gone quiet? then it's somebody else's turn
-  if (CFG.moments !== false && !M.over && W.t > (W.lull || 0) && S.zombies < presence(m)) { M.thin = (M.thin || 0) + step; if (M.thin > 35 && W.t > (M.outT || 0) && (M.out || 0) < 5 && fromOutside()) { M.out = (M.out || 0) + 1; M.outT = W.t + 130; M.thin = 0; M.next = Math.max(M.next || 0, W.t + 50); } } else M.thin = 0;
+  if (CFG.moments !== false && !M.over && W.t > (W.lull || 0) && S.zombies < presence(m)) { M.thin = (M.thin || 0) + step; if (M.thin > 35 && W.t > (M.outT || 0) && (M.out || 0) < 4 && fromOutside()) { M.out = (M.out || 0) + 1; M.outT = W.t + 130; M.thin = 0; M.next = Math.max(M.next || 0, W.t + 50); } } else M.thin = 0;
   if (!M.next) M.next = W.t + R(60, 95); if (W.t > M.next) { M.next = W.t + (next(m) ? R(80, 125) : 20) * (M.over ? 2 : 1); }
 }

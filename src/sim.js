@@ -21,7 +21,7 @@ const WIN = new Int16Array(65536).fill(-1), WINB = new Int32Array(65536).fill(-1
 import { BARS, BTYPE, barsAt, barsNear, local, knockOver, markDirty } from './barriers.js';
 import { survey, howFar, wayTo, updatePaths } from './paths.js';
 
-export const MAXA = 7000, MAXV = 900;
+export const MAXA = 7000, MAXV = 900, STREETS = 5400; // with that many infected out there the rest stay inside, so there's room left for everyone else
 const F = () => new Float32Array(MAXA), I32 = () => new Int32Array(MAXA).fill(-1), U8 = () => new Uint8Array(MAXA);
 export const A = {
   n: 0, x: F(), z: F(), vx: F(), vz: F(), h: F(), hp: F(), panic: F(), bite: F(), tm: F(), cd: F(), stun: F(), rise: F(),
@@ -2213,7 +2213,7 @@ export function updateBuildingsTick(dt) {
         if (!b.overrunMsg && b.inf >= 6) { b.overrunMsg = true; onBuildingOverrun(b); }
       }
       const spill = (b.occ === 0 ? 0.6 : 0.08) * (b.dst === 1 ? 1 : 0.35 * (1 - b.barr * 0.8));
-      if (Math.random() < spill) {
+      if (S.zombies < STREETS && Math.random() < spill) {
         if (b.dst === 0) breakDoor(b); const n = Math.min(b.inf, b.occ === 0 ? RI(2, 3 + Math.min(9, b.inf >> 3)) : 1); for (let k = 0; k < n; k++) zedOut(b); b.inf -= n; }
     }
     indoor += b.occ; indoorZ += b.inf;

@@ -277,11 +277,14 @@ export function spread(N, seeds, out, soft = false, max = FAR, doors = null, cos
   let h = 0, e = 0, late = null, lk = 0; for (const q of seeds) if (F[q] === FAR) { F[q] = 0; Q[e++] = q; }
   for (;;) {
     let c; if (late && lk < late.length && (h >= e || F[Q[h]] >= late[lk][0])) { const [v, q] = late[lk++]; if (F[q] !== FAR) continue; F[q] = v; c = q; } else if (h < e) c = Q[h++]; else break;
-    const v = F[c] + 1, i = c % nx, j = (c / nx) | 0; if (v > max) break;
-    for (let k = 0; k < 8; k++) {
-      const a = i + NB[k][0], b = j + NB[k][1]; if (a < 0 || b < 0 || a >= nx || b >= nz) continue;
-      const q = b * nx + a; if (F[q] !== FAR || g[q] === 1 || (g[q] === 2 && !soft)) continue;
-      if (k > 3 && (g[j * nx + a] || g[b * nx + i])) continue;
+    const v = F[c] + 1, i = c % nx, j = (c / nx) | 0; if (v > max) break; const W0 = i > 0, E0 = i < nx - 1, N0 = j > 0, S0 = j < nz - 1;
+    for (let k = 0; k < 8; k++) { // the four sides, then the corners (only round them if both sides are clear)
+      let q; switch (k) {
+        case 0: if (!E0) continue; q = c + 1; break; case 1: if (!W0) continue; q = c - 1; break; case 2: if (!S0) continue; q = c + nx; break; case 3: if (!N0) continue; q = c - nx; break;
+        case 4: if (!E0 || !S0 || g[c + 1] || g[c + nx]) continue; q = c + nx + 1; break; case 5: if (!E0 || !N0 || g[c + 1] || g[c - nx]) continue; q = c - nx + 1; break;
+        case 6: if (!W0 || !S0 || g[c - 1] || g[c + nx]) continue; q = c + nx - 1; break; default: if (!W0 || !N0 || g[c - 1] || g[c - nx]) continue; q = c - nx - 1;
+      }
+      if (F[q] !== FAR || g[q] === 1 || (g[q] === 2 && !soft)) continue;
       if (dr && dr[q] && !dr[c] && shut(doors[dr[q] - 1])) { (late = late || []).push([v + cost, q]); continue; }
       F[q] = v; Q[e++] = q;
     }

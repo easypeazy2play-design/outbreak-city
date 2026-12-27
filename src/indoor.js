@@ -8,7 +8,7 @@
 import { C } from './city.js';
 import { W, CFG, addNoise } from './state.js';
 import { R, RI, clamp } from './util.js';
-import { A, ST, RO, MD, spawnCiv, spawnResponder, spawnZombie, civOut, walkOut, breakDoor, setLooks, zk } from './sim.js';
+import { A, S, STREETS, ST, RO, MD, spawnCiv, spawnResponder, spawnZombie, civOut, walkOut, breakDoor, setLooks, zk } from './sim.js';
 import { P, duty, ident, insidersOf, noteEnter, lifeEv, hf, where, stranger } from './persons.js';
 import { looksOf, drain } from './looks.js';
 import { layout, standSpot, clearLine, findPath, navOf, exitField, stairField, spread, cellOf, cellAt, followField, walkTo, standNear, crossesWall, FAR } from './interiors.js';
@@ -370,7 +370,7 @@ function zomStep(b, sc, z, dt, go) {
   if (sc.up.length && b.lay.stairs && !z.go) { toStairs(b, sc, z, z.fast ? 2 : z.spd, dt); z.clip = z.clip === 'idle' ? 'zidle' : z.fast ? 'zrun' : 'zwalk'; return; }
   // nobody left to reach: they mill about, then find their way out
   if (!z.lv) z.lv = b.occ > 0 ? R(20, 60) : R(2, 22) + sc.zom.length * 0.2;
-  z.lv -= dt;
+  if (z.lv > 0 && (z.lv -= dt) <= 0 && S.zombies > STREETS) z.lv = R(6, 14);
   if (z.lv <= 0 || z.go) {
     z.lv = -1; const X = exitField(b), d = b.door, far = Math.hypot(d.wx - d.nx - z.x, d.wz - d.nz - z.z);
     if (X[q] === 0 || far < 0.95) {
@@ -423,7 +423,7 @@ function stepBuilding(b, sc, dt) {
   const N = navOf(b);
   if (sc.zom.length && sc.civ.length) {
     sc.fT -= dt; if (sc.fT <= 0 || !sc.Fz || sc.Fz.length !== N.g.length) {
-      sc.fT = 0.35; const seed = (l) => { const o = []; for (const a of l) { if (a.sts || a.dead) continue; let q = cellOf(N, a.x, a.z); if (N.g[q]) { const s = standNear(b, a.x, a.z); if (s >= 0) q = s; } o.push(q); } return o; };
+      sc.fT = sc.vis ? 0.35 : 0.8; const seed = (l) => { const o = []; for (const a of l) { if (a.sts || a.dead) continue; let q = cellOf(N, a.x, a.z); if (N.g[q]) { const s = standNear(b, a.x, a.z); if (s >= 0) q = s; } o.push(q); } return o; };
       sc.Fz = spread(N, seed(sc.zom), sc.Fz, false, FAR, L.doors, 28); sc.Fc = spread(N, seed(sc.civ), sc.Fc, false, FAR, L.doors, 28);
     }
   } else { sc.Fc = sc.Fz = null; sc.fT = 0; }
