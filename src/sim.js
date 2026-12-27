@@ -1,5 +1,5 @@
 // Agent + vehicle simulation: civilians, panic, zombies, responders, traffic, crashes, fires, explosions.
-import { initPeople, pidForStreet, pidFromBuilding, pidForResponder, noteEnter, setSlot, pidSlot, ident, P, lifeEv } from './persons.js';
+import { initPeople, pidForStreet, pidFromBuilding, pidForResponder, noteEnter, setSlot, pidSlot, ident, P, duty, lifeEv } from './persons.js';
 import { C, MAP, RP, N, hwV, hwH, FWY_Z, FWY_Y, FWY_HW, FW_LANES, LANES, RIVER, edgeBox, lotAt, insideBuilding, pedField, roadField, nearestPed, locName, cellOf } from './city.js';
 import { W, CFG, addEvent, addNoise, roofY } from './state.js';
 import { Grid, R, RI, pick, clamp, angDiff, rnd } from './util.js';
@@ -135,7 +135,7 @@ export function spawnCiv(x, z, panic = 0, pid = -1) {
 export function spawnResponder(x, z, role, unit, opts = {}) {
   const i = alloc(); if (i < 0) return -1;
   A.st[i] = ST.ALIVE; A.role[i] = role; A.mode[i] = MD.RM; A.unit[i] = unit; resetFatigueAt(i);
-  assignPid(i, pidForResponder(), role);
+  assignPid(i, opts.pid ?? pidForResponder(), role);
   A.x[i] = x; A.z[i] = z; A.h[i] = Math.random() * 6.28; A.gx[i] = x; A.gz[i] = z;
   A.spd[i] = role === RO.SOLDIER ? 2.6 : 2.4; A.hp[i] = 100;
   A.shield[i] = opts.shield ? 1 : 0; A.weap[i] = opts.weap ?? (role === RO.COP ? 1 : 2);
@@ -661,6 +661,10 @@ export function walkOut(i, b, x, z) {
 export function civOut(b, panic = 1, pid = -1) {
   if (pid < 0) pid = pidFromBuilding(b);
   if (!b.door || b.door.wx === undefined) return spawnCiv(b.door.x + R(-1.5, 1.5), b.door.z + R(-1.5, 1.5), panic, pid);
+  if (duty.get(pid) === 1) { // an officer comes out of the station armed, and holds the street in front of it
+    const i = spawnResponder(b.door.x, b.door.z, RO.COP, -1, { pid }); if (i < 0) return -1;
+    startExit(i, b); A.gx[i] = b.door.x + b.door.nx * R(2, 6) + b.door.nz * R(-5, 5); A.gz[i] = b.door.z + b.door.nz * R(2, 6) + b.door.nx * R(-5, 5); return i;
+  }
   const i = spawnCiv(b.door.x, b.door.z, 0, pid); if (i < 0) return -1;
   startExit(i, b); A.panic[i] = panic; if (panic > 0) A.mode[i] = MD.FLEE;
   return i;

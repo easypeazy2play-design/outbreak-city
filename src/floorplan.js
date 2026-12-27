@@ -442,7 +442,11 @@ function camp(P) {
     for (let k = 0; k < 6; k++) P.put(P.r() < 0.5 ? 'crate' : 'cans', U(22 + k * 1.5), D - 1.2, 0);
     for (let c = 0; c < 5; c++) for (let r = 0; r < 3; r++) if (P.r() < 0.7) P.put(P.r() < 0.75 ? 'cot' : 'chair', U(6.5 + c * 2.4), 15 + r * 4 + P.r(), P.r() < 0.5 ? 0 : 2);
   }
-  for (let k = 0; k < 3; k++) for (const q of [-1, 1]) { const [x, z] = st(du + q * (1.9 + 1.25 + k * 2.5 - (k ? 0 : 0)), -0.55); if (k < 1) P.items.push({ pl: P.plan, t: 'crowdfence', x, z, yaw: P.F.yawU + Math.PI / 2, hx: 1.25, hz: 0.1, st: 'p', mov: false, home: { x, z, yaw: 0 } }); }
+  for (let k = 0; k < 3; k++) for (const q of [-1, 1]) { const [x, z] = st(du + q * (1.9 + 1.25 + k * 2.5 - (k ? 0 : 0)), -0.55); if (k < 1) P.items.push({ pl: P.plan, t: 'crowdfence', x, z, yaw: P.F.yawU, hx: 1.25, hz: 0.1, st: 'p', mov: false, home: { x, z, yaw: 0 } }); }
+  // along the way in: blast walls, a line for people to keep to, somebody's table
+  const away = (t, u, v, yaw) => { const [x, z] = st(u, v); P.items.push({ pl: P.plan, t, x, z, yaw, hx: 0.05, hz: 0.05, st: 'p', mov: false, tag: 'bay', home: { x, z, yaw } }); };
+  for (const q of [-1, 1]) { for (let k = 0; k < 4; k++) away('blastwall', du + q * 3.95, -14.6 - k * 1.52, P.F.yawU + Math.PI / 2); for (let k = 0; k < 3; k++) away('crowdfence', du + q * 1.7, -3.4 - k * 2.55, P.F.yawU + Math.PI / 2); }
+  away('desk', du - 3.3, -5, P.F.yawU + Math.PI / 2); away('firstaid', du - 3.5, -7, P.F.yawU + Math.PI / 2); away('floodlight', du + 3.4, -8, 0);
   const a = st(du, D - 3.4), b = st(du, D - 2.6), c = st(du, D + 10.5); P.stairs = { fx: a[0], fz: a[1], x0: b[0], z0: b[1], x1: c[0], z1: c[1], h: 6.2 };
 }
 function hall(P) { const { Wd, D } = P.F; P.room(0, 0, Wd, D, 'lino', 'shelter'); for (let v = 3.5; v < D - 1.5; v += 2.5) for (let u = 1; u < Wd - 1; u += 1.25) P.put('cot', u, v, 0, { pad: 0.1 }); }

@@ -15,7 +15,7 @@ export function pickStations(map) {
       if (w < 16 || d < 16 || w * d > 1500) continue;
       const q = (b.x0 - u * map) ** 2 + (b.z0 - v * map) ** 2; if (q < bd) { bd = q; best = b; }
     }
-    if (best) S.push(Object.assign(best, { station: { id: k + 1, name: NAMES[k] + ' Station', lost: false }, name: NAMES[k] + ' Police Station', use: 'station', style: 1, h: 8.4, h0: 8.4, wall: [0.7, 0.67, 0.6], occ: 16 }));
+    if (best) S.push(Object.assign(best, { station: { id: k + 1, name: NAMES[k] + ' Station', lost: false }, name: NAMES[k] + ' Police Station', use: 'station', style: 1, h: 8.4, h0: 8.4, wall: [0.7, 0.67, 0.6], occ: 28 }));
   });
   if (hq) { hq.station = { id: 0, name: 'Headquarters', lost: false, hq: true }; S.unshift(hq); }
   C.special.stations = S;

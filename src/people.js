@@ -308,11 +308,12 @@ function drawIndoor(vx0, vz0, vx1, vz1, dt) {
       if (LODB.n >= LODB.cap) return; if (a.up) continue;
       if (l === sc.up || l === sc.upZ) { const q = SEATS[a.seat]; if (!q || q[0] < vx0 || q[0] > vx1 || q[1] < vz0 || q[1] > vz1) continue; if (!a.sts) { a.x = q[0]; a.z = q[1]; a.y = q[2]; a.h = q[3] + (a.role - 0.5) * 0.5; a.clip = a.zom ? 'zidle' : sc.upZ.length ? 'cower' : a.role < 0.5 ? 'sit' : a.role < 0.65 ? 'sitlean' : a.role < 0.8 ? 'sitphone' : a.role < 0.9 ? 'sitread' : 'siteat'; } }
       const L = a.L; pose(a, dt);
-      c0[0] = L.shirt[0]; c0[1] = L.shirt[1]; c0[2] = L.shirt[2]; c0[3] = sleeves(a.pid);
+      c0[0] = L.shirt[0]; c0[1] = L.shirt[1]; c0[2] = L.shirt[2]; c0[3] = a.duty ? 1 : sleeves(a.pid);
       c1[0] = L.pants[0]; c1[1] = L.pants[1]; c1[2] = L.pants[2]; c1[3] = 0;
       c2[0] = L.skin[0]; c2[1] = L.skin[1]; c2[2] = L.skin[2]; c2[3] = 0;
       c3[0] = L.hair[0]; c3[1] = L.hair[1]; c3[2] = L.hair[2]; c3[3] = a.zom ? gore(a.pid) : a.dead ? 0.5 : a.hp < 70 ? (70 - a.hp) / 100 : 0;
       const k = LODB.n++; writeBody(k, a.x, a.z, a.h, Af, Bf, c0, c1, c2, c3, (a.y || 0) + (a.lift || 0));
+      if (a.duty === 1) { if (a.role < 0.6 || a._c === 'aimP' || a._c === 'fireP') writeProp('cap', k, Af, Bf, 0.07, 0.08, 0.16); if (!a.zom && !a.dead && (a._c === 'aimP' || a._c === 'fireP' || a._c === 'walkP')) writeProp('pistol', k, Af, Bf, 1, 1, 1); }
       const p = HELD[a._c]; if (p) writeProp(p, k, Af, Bf, 1, 1, 1);
     }
   }

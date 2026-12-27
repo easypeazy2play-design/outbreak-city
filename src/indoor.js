@@ -8,14 +8,14 @@
 import { C } from './city.js';
 import { W, CFG, addNoise } from './state.js';
 import { R, RI, clamp } from './util.js';
-import { A, ST, RO, MD, spawnCiv, spawnZombie, civOut, walkOut, breakDoor, setLooks, zk } from './sim.js';
-import { P, ident, insidersOf, noteEnter, lifeEv, hf, where, stranger } from './persons.js';
+import { A, ST, RO, MD, spawnCiv, spawnResponder, spawnZombie, civOut, walkOut, breakDoor, setLooks, zk } from './sim.js';
+import { P, duty, ident, insidersOf, noteEnter, lifeEv, hf, where, stranger } from './persons.js';
 import { looksOf, drain } from './looks.js';
 import { layout, standSpot, clearLine, findPath, navOf, exitField, stairField, spread, cellOf, cellAt, followField, walkTo, standNear, crossesWall, FAR } from './interiors.js';
 import { work, lendHand, helpStep, syncBarricade, dropJob, clearDoor, slideAside } from './barricade.js';
 import { isMed, hospitalPrep, hospitalCiv } from './hospital.js';
 import { pickAct, actStep, leaveAct, settleIn } from './routine.js';
-import { fx_blood } from './render.js';
+import { fx_blood, fx_tracer } from './render.js';
 import { sfx } from './audio.js';
 import { knewThem } from './brain.js';
 import { lieSeg, SEG, placeAt, place, PLACE_N, REACH } from './bodies.js';
@@ -27,7 +27,7 @@ export const real = (b) => !!(b && (b.draw || b.arena) && !b.collapsed && !b.cha
 
 function body(pid, x, z) {
   const id = ident(pid);
-  return { pid, x, z, h: hf(pid, 78) * 6.28, y: 0, zom: false, fem: id.fem, role: hf(pid, 77), nerve: id.stats.nerve, fit: id.stats.fitness, L: looksOf(pid), hp: 100, bite: 0, clip: 'idle', ct: 0, t: hf(pid, 79) * 5, act: null, plan: null, stun: 0 };
+  return { pid, x, z, h: hf(pid, 78) * 6.28, y: 0, zom: false, fem: id.fem, role: hf(pid, 77), nerve: id.stats.nerve, fit: id.stats.fitness, L: looksOf(pid), hp: 100, bite: 0, duty: duty.get(pid) || 0, ammo: 45, clip: 'idle', ct: 0, t: hf(pid, 79) * 5, act: null, plan: null, stun: 0 };
 }
 function infect(a) { // from here on they're one of them
   const f = CFG.zspeed === 'runners' ? 1 : CFG.zspeed === 'mixed' ? (Math.random() < 0.3 ? 1 : 0) : 0;
@@ -86,9 +86,10 @@ export function arrive(b, n, bites = []) {
 
 // ---------- going out ----------
 function toStreet(b, sc, c, panic) {
-  const j = c.zom ? spawnZombie(c.x, c.z, -1, c.pid) : spawnCiv(c.x, c.z, 0, c.pid); if (j < 0) return -1;
+  const cop = !c.zom && c.duty === 1, j = c.zom ? spawnZombie(c.x, c.z, -1, c.pid) : cop ? spawnResponder(c.x, c.z, RO.COP, -1, { pid: c.pid }) : spawnCiv(c.x, c.z, 0, c.pid); if (j < 0) return -1;
   gone(b, sc, c); where.set(c.pid, { b: -1 }); if (b.vis) { const k = b.vis.indexOf(c.pid); if (k >= 0) b.vis.splice(k, 1); } if (b.firstZ === c.pid) b.firstZ = -1;
-  setLooks(j, c.L.shirt, c.L.pants, c.L.hair, c.L.skin); A.hp[j] = c.hp; A.h[j] = c.h;
+  if (!cop) setLooks(j, c.L.shirt, c.L.pants, c.L.hair, c.L.skin); A.hp[j] = c.hp; A.h[j] = c.h;
+  if (cop) { A.ammo[j] = Math.max(6, c.ammo); A.bite[j] = Math.max(0, c.bite); A.gx[j] = b.door.x + b.door.nx * R(1, 5) + b.door.nz * R(-4, 4); A.gz[j] = b.door.z + b.door.nz * R(1, 5) + b.door.nx * R(-4, 4); } else
   if (c.zom) { A.fast[j] = c.fast; if (!c.fast) A.spd[j] = c.spd; }
   else { A.bite[j] = Math.max(0, c.bite); if (c.bite > 0) A.hid[j] = Math.random() < CFG.hidden ? 1 : 0; A.panic[j] = panic; if (panic > 0) A.mode[j] = MD.FLEE; }
   walkOut(j, b, c.x, c.z); count(b, sc);
@@ -99,7 +100,7 @@ export function sendOut(b, panic = 0, pid = -1, then = null) {
   if (!b.sc) { if (b.occ <= 0) return false; const j = civOut(b, panic, pid); if (j < 0) return false; b.occ--; if (then) then(j); return true; }
   const sc = b.sc; let c = null;
   if (pid >= 0) c = sc.civ.find((q) => q.pid === pid) || sc.up.find((q) => q.pid === pid);
-  else { let bd = 1e9; const X = exitField(b), N = navOf(b); for (const q of sc.civ) { if (q.leave || q.pat || q.staff || q.job || q.down || q.pin || q.sts || (P.has(q.pid) && panic < 0.5)) continue; const d = X[cellOf(N, q.x, q.z)] + Math.random() * 60; if (d < bd) { bd = d; c = q; } } if (!c) c = sc.up.find((q) => !q.leave); }
+  else { let bd = 1e9; const X = exitField(b), N = navOf(b); for (const q of sc.civ) { if (q.leave || q.pat || q.staff || q.job || q.down || q.pin || q.sts || (P.has(q.pid) && panic < 0.5) || q.duty && panic < 1) continue; const d = X[cellOf(N, q.x, q.z)] + Math.random() * 60; if (d < bd) { bd = d; c = q; } } if (!c) c = sc.up.find((q) => !q.leave && !(q.duty && panic < 1)); }
   if (!c || c.down) return false;
   c.leave = { panic, then, t: 0 }; if (c.job || c.helpOn) dropJob(c); return true;
 }
@@ -110,6 +111,8 @@ function out(b, sc, c) { // at the door
   if (!c.zom && l.panic > 0 && sc.zom.length) { const N = navOf(b), X = exitField(b); let k = 2; for (const z of sc.zom) if (k > 0 && !z.go && !z.vic && !(z.feed > 0) && X[cellOf(N, z.x, z.z)] < 34 && Math.random() < 0.55) { z.go = true; k--; } }
   sc.doorT = l.panic > 0 || c.zom ? 0.32 : 0.7; if (l.then) l.then(j); return true;
 }
+// a crew goes out to a car. Whoever is out of sight goes first
+export function crewOut(b, n) { if (!b.sc) { b.occ = Math.max(Math.min(b.occ, 7), b.occ - n); return; } const sc = b.sc; for (const l of [sc.up, sc.civ]) for (const c of l.slice()) if (n > 0 && b.occ > 7 && c.duty === 1 && !c.leave && !c.pin && (l === sc.up || !sc.vis)) { gone(b, sc, c); where.set(c.pid, { b: -1 }); count(b, sc); n--; } }
 // lifted off the roof: whoever is upstairs goes first, the rest start climbing
 export function offRoof(b, n) {
   const sc = b.sc; if (!sc) { n = Math.min(n, b.occ); b.occ -= n; return n; }
@@ -170,7 +173,7 @@ function standUp(b, c, d = 0.4) {
   const [x, z] = cellAt(navOf(b), q); if (Math.hypot(x - c.x, z - c.z) < 0.12 && c.y < 0.05) return;
   glide(c, x, z, 0, Math.atan2(x - c.x, z - c.z), d, c.zom ? 'zwalk' : 'walk');
 }
-function startStairs(b, sc, c, up) { const s = b.lay.stairs; sc.stT = 0.75; c.sts = { up, k: up ? 0 : 1, d: c.zom ? 4.5 : c.leave && c.leave.panic > 0 || c.plan === 'up' ? 1.5 : 3 }; if (up) glide(c, s.x0, s.z0, 0, Math.atan2(s.x1 - s.x0, s.z1 - s.z0), 0.4, c.zom ? 'zwalk' : 'walk'); else { c.x = s.x1; c.z = s.z1; c.y = s.h; } }
+function startStairs(b, sc, c, up) { const s = b.lay.stairs; sc.stT = b.arena ? 0.22 : 0.75; c.sts = { up, k: up ? 0 : 1, d: c.zom ? 4.5 : c.leave && c.leave.panic > 0 || c.plan === 'up' ? 1.5 : 3 }; if (up) glide(c, s.x0, s.z0, 0, Math.atan2(s.x1 - s.x0, s.z1 - s.z0), 0.4, c.zom ? 'zwalk' : 'walk'); else { c.x = s.x1; c.z = s.z1; c.y = s.h; } }
 function onStairs(b, sc, c, dt) {
   const s = b.lay.stairs, t = c.sts; t.k += (t.up ? 1 : -1) * dt / t.d; const k = clamp(t.k, 0, 1), sx = t.up ? 1 : -1;
   c.x = s.x0 + (s.x1 - s.x0) * k; c.z = s.z0 + (s.z1 - s.z0) * k; c.y = s.h * k; c.h = Math.atan2((s.x1 - s.x0) * sx, (s.z1 - s.z0) * sx);
@@ -236,12 +239,27 @@ function toDoor(b, sc, c, sp, dt) {
   const m = followField(b, c, X, sp * dt); c.clip = sp > 2 ? 'run' : 'walk'; if (m < sp * dt * 0.2) c.clip = 'idle';
 }
 function toStairs(b, sc, c, sp, dt) {
-  const s = b.lay.stairs; if (Math.hypot(s.fx - c.x, s.fz - c.z) < 0.5) { if (sc.stT <= 0 && !sc.civ.concat(sc.zom).some((o) => o.sts && !o.sts.up)) startStairs(b, sc, c, true); else c.clip = 'idle'; return; }
+  const s = b.lay.stairs; if (Math.hypot(s.fx - c.x, s.fz - c.z) < 0.5) { if (sc.stT <= 0 && (b.arena || !sc.civ.concat(sc.zom).some((o) => o.sts && !o.sts.up))) startStairs(b, sc, c, true); else c.clip = 'idle'; return; }
   const F = stairField(b), v = F[cellOf(navOf(b), c.x, c.z)]; if (v <= 2) walkTo(c, s.fx, s.fz, sp * dt); else followField(b, c, F, sp * dt); c.clip = sp > 2 ? 'run' : 'walk';
+}
+// police inside their own station stand and shoot. true while they're at it
+function defend(b, sc, c, dt, fz) {
+  if (c.ammo <= 0 || c.hp < 25) return false; let z = null, bd = 15; for (const q of sc.zom) { if (q.sts) continue; const d = Math.hypot(q.x - c.x, q.z - c.z); if (d < bd && !crossesWall(b.lay, c.x, c.z, q.x, q.z)) { bd = d; z = q; } }
+  if (c.act || c.y > 0.05) { leaveAct(c, true); standUp(b, c); if (c.mv) return true; } if (c.job || c.helpOn) dropJob(c);
+  c.fireT = (c.fireT || 0) - dt; c.cd = (c.cd ?? c.role) - dt;
+  if (!z) { if (fz > 70) return false; if (c.role < 0.5 && fz > 9) { followField(b, c, sc.Fz, 1.2 * dt); c.clip = 'walkP'; } else { face(c, near(sc.zom, c)); c.clip = 'aimP'; } return true; } // going to look, or covering the way in
+  const n = sc.zom.filter((q) => Math.hypot(q.x - c.x, q.z - c.z) < 2.6).length; if (n > 2) return false;
+  if (bd < 4) followField(b, c, sc.Fz, 1.3 * dt, true); c.h = turn(c.h, Math.atan2(z.x - c.x, z.z - c.z), Math.min(1, dt * 12));
+  if (c.cd <= 0) {
+    c.cd = R(0.55, 1.2); c.fireT = 0.2; c.ammo--; if (sc.vis) { sfx('pistol', c.x, c.z, 0.8); fx_tracer(c.x + Math.sin(c.h) * 0.8, c.z + Math.cos(c.h) * 0.8, z.x, z.z, 1, 0.85, 0.5); } addNoise(b.door.x, b.door.z, 80, 1.2);
+    if (Math.random() < 0.7 - bd * 0.025) { if (sc.vis) fx_blood(z.x, z.z, 0.4); z.hp -= 34; z.stun = Math.max(z.stun || 0, 0.25); if (z.hp <= 0 || Math.random() < 0.28) { free(z); fall(b, sc, z, 'headshot', -1); } }
+  }
+  c.clip = c.fireT > 0 ? 'fireP' : 'aimP'; c.scared = W.t; return true;
 }
 function escape(b, sc, c, dt) {
   const N = navOf(b), q = cellOf(N, c.x, c.z), fz = sc.Fz[q];
   const aware = c.scared || fz < 30 || W.t - sc.alarm < 40 && W.t - sc.alarm > c.role * 3.5; if (!aware) return false;
+  if (c.duty === 1 && defend(b, sc, c, dt, fz)) return true;
   if (!c.scared) { c.scared = W.t; c.react = c.role * 0.9; if (c.job || c.helpOn) dropJob(c); if (sc.vis && Math.random() < 0.3) sfx(c.fem ? 'screamF' : 'screamM', c.x, c.z, 0.6); }
   if (c.react > 0 && fz > 5) { c.react -= dt; if (!c.act && !c.pat) c.clip = 'startle'; return true; }
   if (c.act || c.y > 0.05) { if (c.pat && (c.role > 0.45 || c.bite > 0)) { c.clip = 'bedfear'; return true; } if (c.pat) { c.pat.occBy = null; c.pat = null; } leaveAct(c, true); standUp(b, c); if (c.mv) return true; }
@@ -389,7 +407,7 @@ function stepBuilding(b, sc, dt) {
       sc.Fz = spread(N, seed(sc.zom), sc.Fz); sc.Fc = spread(N, seed(sc.civ), sc.Fc);
     }
   } else { sc.Fc = sc.Fz = null; sc.fT = 0; }
-  const med = isMed(b), go = mover(b, dt), q = { med, threat: b.dst === 0 && (b.bang > 0 || W.phase >= 3), winWork: false };
+  const med = isMed(b), go = mover(b, dt), q = { med, threat: !b.arena && b.dst === 0 && (b.bang > 0 || W.phase >= 3), winWork: false };
   if (sc.vis) {
     if (med && sc.civ.some((c) => !c.hr)) hospitalPrep(b, sc, false);
     syncBarricade(b, !sc.synced); sc.synced = true;

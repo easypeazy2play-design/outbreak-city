@@ -49,8 +49,11 @@ export const P = new Map();      // tracked people (full records), created lazil
 export const where = new Map();  // pid -> { b: buildingId, in: true } for people who moved from their default place
 export const pidSlot = new Map();// pid -> agent slot (if they are an agent right now)
 
+// who is at work in a uniform: pid -> 1 police, 4 fire crew. (The stations are full of the people who work there)
+export const duty = new Map();
+function rota(b) { const s = b.station, fire = b.place && b.place.kind === 'fire'; if (!s && !fire || b.pid0 < 0) return; for (let k = 0; k < b.home0; k++) if (fire || (s.hq ? k % 14 : k % 8) > 0) duty.set(b.pid0 + k, fire ? 4 : 1); }
 export function initPeople() {
-  P.clear(); where.clear(); pidSlot.clear();
+  P.clear(); duty.clear(); where.clear(); pidSlot.clear();
   W.pseed = h32(CFG.seed * 7919 + 101, 77);
   const totalOcc = C.buildings.reduce((s, b) => s + (b.door && !b.shelter && !b.noOcc ? b.occ : 0), 0) || 1;
   const ratio = CFG.pop / totalOcc;
@@ -59,7 +62,7 @@ export function initPeople() {
     b.pid0 = -1; b.res = 0; b.away = 0; b.awayUsed = 0; b.vis = [];
     if (!b.door || b.shelter || b.noOcc || b.occ <= 0) continue;
     b.away = Math.max(0, Math.round(b.occ * ratio * (0.8 + hf(b.id, 9) * 0.4)));
-    b.home0 = b.occ; b.res = b.occ + b.away; b.pid0 = total; total += b.res;
+    b.home0 = b.occ; b.res = b.occ + b.away; b.pid0 = total; total += b.res; rota(b);
     homeStarts.push(b.pid0); homeIds.push(b.id); cum.push(total);
   }
   nextStranger = STRANGER_BASE; nextResp = RESP_BASE;
@@ -126,6 +129,7 @@ export function insideOf(pid) {
 // ---------- identity ----------
 const IDC = new Map();
 export function ident(pid, role = 0) {
+  role = role || duty.get(pid) || 0;
   const key = pid * 8 + role;
   let id = IDC.get(key); if (id) return id;
   const fem = hf(pid, 1) < 0.5;
@@ -145,7 +149,7 @@ export function ident(pid, role = 0) {
       if (j[5] !== 'home' && C.buildings.length) work = workplaceFor(pid, j[5]);
     }
   }
-  const home = homeOf(pid);
+  const home = duty.has(pid) && homeIds.length ? homeIds[Math.floor(hf(pid, 61) * homeIds.length)] : homeOf(pid);
   // stats 1..10, shaped by age, job and a bit of luck
   const st = (salt, base) => Math.max(1, Math.min(10, Math.round(base + (hf(pid, salt) - 0.5) * 6)));
   const young = age < 15, old = age > 64;

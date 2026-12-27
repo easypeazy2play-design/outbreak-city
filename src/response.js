@@ -1,6 +1,6 @@
 // The city's own response: belief phases, 911 dispatch, police/SWAT/Guard/military,
 // EMS, evacuation buses, checkpoints, power failures, bridge demolition, airstrikes, endings.
-import { findIn, ensure } from './indoor.js';
+import { findIn, ensure, crewOut } from './indoor.js';
 import { C, MAP, RP, N, hwV, hwH, RIVER, BRIDGES, SIDEWALK, roadPath, nearestNode, locName, edgeBox, unlinkPed, lotAt, insideBuilding, nearestPed, pedField } from './city.js';
 import { placeHumvee, setupHumvee, mount, climbUp } from './humvee.js';
 import { W, CFG, PHASES, addEvent, addNoise } from './state.js';
@@ -157,7 +157,7 @@ function enterPhase(p, reason) {
     for (const pk of W.pickups) pk.active = true;
     recomputeFields();
     for (const br of C.bridges) if (br.up) setupCheckpoint(br);
-    sendUnit('guard', C.special.stadiumB.door.x, C.special.stadiumB.door.z + 10, 0, { fixed: true, name: 'stadium' });
+    if (!W.stadium.unit || W.stadium.unit.dead || !W.stadium.unit.members.length) W.stadium.unit = sendUnit('guard', C.special.stadiumB.door.x, 181, 0, { fixed: true, name: 'stadium', post: { x: C.special.stadiumB.door.x, z: 178, fx: 0, fz: 1 } });
     sendUnit('guard', hot.x, hot.z, 5);
     for (const e of C.edges) if (e.bridge >= 0) e.blocked = true;
     W.nextBus = W.t + 2; W.nextPower = W.t + 40;
@@ -241,7 +241,7 @@ export function sendUnit(type, tx, tz, delay = 0, opts = {}) {
         const v = makeVehicle(vt, 'unit', S0 ? S0.x : tx, S0 ? S0.z : tz, 0);
         v.unit = u.id; v.siren = vt !== 'humvee'; v.armored = vt === 'swat' || vt === 'humvee';
         if (vt === 'humvee') setupHumvee(v);
-        v.crewRole = k; if (opts.ghost) v.ghostT = 1e6;
+        if (st) crewOut(st, vt === 'police' ? 2 : 4); v.crewRole = k; if (opts.ghost) v.ghostT = 1e6;
         u.veh.push(v);
         if (route) { v.path = route.path; v.pi = 0; v.lane = 1; placeOnEdge(v, route.e, route.dir, route.s); v.from = { x: st.door.x + st.door.nx * 2.5, z: st.door.z + st.door.nz * 2.5, t: 0 }; sfx('carDoor', st.door.x, st.door.z, 0.7); }
         else if (path && path.length) startVehicleOnPath(v, S0, path);
