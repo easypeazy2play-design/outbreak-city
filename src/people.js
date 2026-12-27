@@ -14,7 +14,7 @@ import { drawWorkProps } from './barricade.js';
 import * as THREE from 'three';
 import { C } from './city.js';
 import { W, CFG, roofY } from './state.js';
-import { A, ST, RO, MD, MAXA } from './sim.js';
+import { KEPT, A, ST, RO, MD, MAXA } from './sim.js';
 import { BARS } from './barriers.js';
 import { bakeCharacters, bodyMaterial, bodyDepthMaterial, propMaterial, propDepthMaterial, clipFrames, CLIP, CLIPS, CH, PROPS } from './chars.js';
 
@@ -219,6 +219,7 @@ export function drawPeople(dt, vx0, vz0, vx1, vz1, dotMode) {
       const k = LODB.n++;
       writeBody(k, x, z, A.h[i], Af, Bf, c0, c1, c2, c3, GUNNER.has(i) ? 1.25 : ACT.has(i) ? actY(i) : BD.lift[i]);
       // props
+      const kf = s === ST.ALIVE && role === RO.CIV ? KEPT.get(i) : null; if (kf && (kf.col || kf.pack)) { const c = kf.col || kf.pack; writeProp('pack', k, Af, Bf, c[0], c[1], c[2]); if (kf.col) writeProp('band', k, Af, Bf, c[0] * 1.25, c[1] * 1.25, c[2] * 1.25); }
       if (role === RO.CIV && s === ST.ALIVE && A.weap[i]) { const clip = clipName(i); if (clip.endsWith('P')) writeProp('pistol', k, Af, Bf, 1, 1, 1); }
       if (role === RO.COP) {
         writeProp('cap', k, Af, Bf, 0.07, 0.08, 0.16);

@@ -6,7 +6,7 @@
 import { offRoof, callUp, killInfected, sendOut } from './indoor.js';
 import { W, addNoise, addEvent, roofY } from './state.js';
 import { musicSting, musicHope } from './music.js';
-import { C, MAP, locName, insideBuilding } from './city.js';
+import { nearestPed, C, MAP, locName, insideBuilding } from './city.js';
 import { A, ST, RO, MD, FIELD, customField, zgrid, grid, kill, makeVehicle, V, missPoint, KEPT, setTrapped, steerTo, move, walkGraph, startEnter, startFlee, say, zombiesNear } from './sim.js';
 import { radio, sendUnit } from './response.js';
 import { fx_tracer, fx_spurt, fx_blood, fx_dust } from './render.js';
@@ -29,6 +29,8 @@ export function resetStrongholds() { setTrapped(shutBehind); W.strong = []; W.cr
 const cx = (b) => (b.x0 + b.x1) / 2, cz = (b) => (b.z0 + b.z1) / 2;
 const nameOf = (s) => s.name, Name = (s) => s.name[0].toUpperCase() + s.name.slice(1), live = (s) => !s.fallen && !s.done;
 export const headcount = (s) => s.b.occ + s.yard.length + s.runs.reduce((n, r) => n + r.mem.length, 0);
+// every stronghold ties its own colour round its people's arms
+const HUES = [['#c98f2e', [0.72, 0.44, 0.1]], ['#a8452f', [0.56, 0.13, 0.08]], ['#4d8584', [0.12, 0.36, 0.36]], ['#d8cdb4', [0.8, 0.74, 0.6]], ['#7f8f45', [0.32, 0.4, 0.12]], ['#48678c', [0.1, 0.2, 0.42]]]; let hueN = 0;
 const note = (s, text) => { s.log.unshift({ clock: W.clock, text }); if (s.log.length > 7) s.log.pop(); };
 const useUp = 0.011; // food one person gets through in a second
 export const foodLeft = (s) => Math.min(1, s.food / Math.max(30, headcount(s) * useUp * 340)), ammoLeft = (s) => Math.min(1, s.ammo / 420);
@@ -48,7 +50,7 @@ export function makeStronghold(b) {
   const used = new Set(W.strong.map((s) => s.name)), pool = (b.h > 40 ? NAMES.tower : NAMES.mid).filter((n) => !used.has(n)), k = b.place && b.place.kind;
   const name = b.hospital || k ? b.name : pool.length ? pick(pool) : `the building on ${locName(b.door.x, b.door.z)}`, ammo0 = RI(200, 340) + (k === 'guns' ? 240 : 0);
   const food0 = Math.max(40, b.occ * useUp * R(230, 330)) + (k === 'market' ? 160 : 0);
-  const s = { b, name, ammo0, armed: Math.max(2, Math.min(k === 'guns' ? 8 : 6, RI(2, 4) + Math.floor(b.occ / 45) + (k === 'guns' ? 2 : 0))), ammo: ammo0, food: food0, food0, born: W.t, fallen: false, saved: 0, heli: null, low: false, out: false, done: false, killed: 0,
+  const hue = HUES[(hueN = (hueN || 0) + 1) % HUES.length], s = { b, name, hue: hue[0], col: hue[1], ammo0, armed: Math.max(2, Math.min(k === 'guns' ? 8 : 6, RI(2, 4) + Math.floor(b.occ / 45) + (k === 'guns' ? 2 : 0))), ammo: ammo0, food: food0, food0, born: W.t, fallen: false, saved: 0, heli: null, low: false, out: false, done: false, killed: 0,
     stage: 1, state: 'calm', yard: [], runs: [], guards: [], log: [], runT: R(22, 38), troubleT: R(110, 170), hungry: 0, floors: 0, lostF: 0, holdT: 0, near: 0, calmT: 0, helpT: {} };
   b.strong = s; b.name = name; b.barr = 1; b.dmax = Math.max(b.dmax || 0, 320); b.dhp = b.dmax; s.floors = Math.max(1, Math.min(6, Math.round(b.h / 3.5)));
   W.strong.push(s); total++; build(s); if (s.fort) s.fort.isIn = (x, z) => inYard(s, x, z); postGuards(s, s.armed, () => pidFromBuilding(b));
@@ -158,10 +160,11 @@ function chooseShop(s) {
 function startRun(s) {
   const b = s.b, to = chooseShop(s); if (!to) return false; const n = Math.min(4, Math.max(2, RI(2, 4)), b.occ - 5); if (n < 2) return false;
   const r = { s, to, kind: to.place ? to.place.kind : useOf(to), mem: [], sent: n, back: 0, lost: 0, st: 'out', t: 0, went: false }; s.runs.push(r); to.pickedT = W.t + 120;
-  for (let k = 0; k < n; k++) sendOut(b, 0, -1, (j) => { if (r.over || A.brain[j]) { r.sent--; return; } const m = { pid: A.pid[j], i: j, st: 'out', t: 0 }; r.mem.push(m); r.went = true; if (s.ammo > 30 && r.mem.length < 3) { arm(j, 14); s.ammo -= 12; } KEPT.set(j, (i, dt, see) => runStep(r, m, i, dt, see)); });
+  for (let k = 0; k < n; k++) sendOut(b, 0, -1, (j) => { if (r.over || A.brain[j]) { r.sent--; return; } const m = { pid: A.pid[j], i: j, st: 'out', t: 0 }; r.mem.push(m); r.went = true; if (s.ammo > 30 && r.mem.length < 3) { arm(j, 14); s.ammo -= 12; } KEPT.set(j, worn(r, (i, dt, see) => runStep(r, m, i, dt, see))); });
   const what = r.kind === 'guns' ? 'ammunition' : 'food', at = to.place ? to.name : `the shops on ${locName(to.door.x, to.door.z)}`; r.what = what;
   note(s, `${n} people went out for ${what}, to ${at}.`); radio('CB', `${Name(s)}: we're sending ${n} out for ${what}. If you see people with guns near ${at}, they're ours. Don't shoot.`, true); return true;
 }
+const worn = (r, f) => { f.col = r.s.col; f.run = r; return f; }; // (people.js puts the colour on them)
 function runStep(r, m, i, dt, see) {
   const s = r.s, b = s.b, F = s.fort, gone = (how) => { KEPT.delete(i); drop(r.mem, m); if (how === 'lost') r.lost++; };
   if (!mine(i, m)) { gone('lost'); return true; }
@@ -188,15 +191,24 @@ function runStep(r, m, i, dt, see) {
   }
   if (A.field[i] !== FIELD.CUSTOM || A.mode[i] !== MD.WALK) { if (m.st === 'go') walkToDoor(i, r.to); else { const f = homeField(F.p ? F : (F.go = out, F)); if (f) { customField.set(i, { f, b: -1 }); A.mode[i] = MD.WALK; A.field[i] = FIELD.CUSTOM; A.nd[i] = -1; A.pv[i] = -1; } } }
   if (m.st === 'back' && see && !m.guest && r.mem.length < r.sent + 4 && Math.random() < 0.06) grid.query(x, z, 9, (j) => { // strangers on the way
-    if (A.st[j] !== ST.ALIVE || A.role[j] !== RO.CIV || KEPT.has(j) || RAID.has(j) || A.brain[j] || A.entT[j] > 0 || A.downT[j] > 0 || A.climbT[j] > 0) return; const g = { pid: A.pid[j], i: j, st: 'back', t: 0, guest: true }; r.mem.push(g); KEPT.set(j, (q, h, sn) => runStep(r, g, q, h, sn)); say(i, pick(['Come with us. We have a place.', 'This way. Stay close.', 'We\'ve got walls. Come on.']), 1.8); return true;
+    if (A.st[j] !== ST.ALIVE || A.role[j] !== RO.CIV || KEPT.has(j) || RAID.has(j) || A.brain[j] || A.entT[j] > 0 || A.downT[j] > 0 || A.climbT[j] > 0) return; const g = { pid: A.pid[j], i: j, st: 'back', t: 0, guest: true }; r.mem.push(g); KEPT.set(j, worn(r, (q, h, sn) => runStep(r, g, q, h, sn))); say(i, pick(['Come with us. We have a place.', 'This way. Stay close.', 'We\'ve got walls. Come on.']), 1.8); return true;
   });
   if (!walkGraph(i, dt, sp)) { gone('lost'); return false; } move(i, dt); return true;
 }
+// what the sign over a group says, and the way it is walking
+export function runSays(r) {
+  const on = r.mem.filter((m) => m.i >= 0), n = r.mem.length, to = r.to.place ? r.to.name : `shops on ${locName(r.to.door.x, r.to.door.z)}`; if (!n) return null; const inside = on.length === 0;
+  let x = 0, z = 0, zn = 0, load = 0; for (const m of on) { x += A.x[m.i] / on.length; z += A.z[m.i] / on.length; zn = Math.max(zn, m.zn || 0); if (LOOT.has(m.i)) load++; } if (inside) { x = r.to.door.x; z = r.to.door.z; }
+  const back = on.some((m) => m.st === 'back' || m.st === 'home'), who = n === 1 ? 'one of them' : `${n} people`, sub = inside ? `${who} inside ${to}` : zn >= 2 ? `${who}, infected on them` : back ? (load ? `${who}, bringing back ${r.what}` : `${who}, heading home`) : `${who}, going for ${r.what}`;
+  if (!(r.rT > W.t)) { r.rT = W.t + 1; const m = on[0], F = m && customField.get(m.i); r.route = []; if (F && F.f && A.field[m.i] === FIELD.CUSTOM) { let q = nearestPed(A.x[m.i], A.z[m.i]); for (let k = 0; q >= 0 && k < 90; k++) { r.route.push([C.ped[q].x, C.ped[q].z]); let b = -1, v = F.f[q]; for (const e of C.ped[q].nb) if (F.f[e] < v) { v = F.f[e]; b = e; } q = b; } if (!back) r.route.push([r.to.door.x, r.to.door.z]); else r.route.push([s_(r).door.x, s_(r).door.z]); } }
+  return { x, z, sub, hot: zn >= 2, back, route: r.route, pid: on.length ? A.pid[on[0].i] : -1 };
+}
+const s_ = (r) => r.s.b;
 function updateRun(s, r, step) {
   r.t += step; const to = r.to, ins = r.mem.filter((m) => m.st === 'in');
   if (ins.length && (W.t - r.inT > (r.stay || (r.stay = R(8, 15))) || to.inf > 0)) for (const m of ins) {
     drop(r.mem, m); if (insideOf(m.pid) !== to.id) { r.lost++; continue; }
-    if (!sendOut(to, 0.1, m.pid, (j) => { const q = { pid: A.pid[j], i: j, st: 'back', t: 0 }; if (!live(s)) return; r.mem.push(q); arm(j, 8); A.mode[j] = MD.WALK; LOOT.set(j, { what: r.kind === 'guns' ? 'crate' : pick(['crate', 'jugs', 'cans']), until: W.t + 200 }); KEPT.set(j, (i, dt, see) => runStep(r, q, i, dt, see)); })) r.lost++; else r.wait = W.t + 8;
+    if (!sendOut(to, 0.1, m.pid, (j) => { const q = { pid: A.pid[j], i: j, st: 'back', t: 0 }; if (!live(s)) return; r.mem.push(q); arm(j, 8); A.mode[j] = MD.WALK; LOOT.set(j, { what: r.kind === 'guns' ? 'crate' : pick(['crate', 'jugs', 'cans']), until: W.t + 200 }); KEPT.set(j, worn(r, (i, dt, see) => runStep(r, q, i, dt, see))); })) r.lost++; else r.wait = W.t + 8;
   }
   for (const m of r.mem.slice()) if (m.i >= 0 && !mine(m.i, m)) { KEPT.delete(m.i); drop(r.mem, m); r.lost++; }
   if ((r.went && !r.mem.length && !(r.wait > W.t) || r.t > 260) && !r.over) {

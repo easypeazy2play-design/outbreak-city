@@ -14,6 +14,7 @@ import { taking } from './stadium.js';
 import { R, RI, pick } from './util.js';
 
 export const GROUPS = [];
+const PACKS = [[0.2, 0.17, 0.13], [0.16, 0.18, 0.2], [0.24, 0.24, 0.17], [0.27, 0.16, 0.12]]; // what they could carry
 let tick = 0, outT = 0, gid = 1, fv = 0, saidT = 0; const fields = new Map();
 export function resetTrek() { GROUPS.length = 0; tick = 0; outT = 20; gid = 1; saidT = 0; fields.clear(); for (const b of places()) b.place.stock = 1; }
 export const walkers = () => GROUPS.reduce((n, g) => n + g.mem.length, 0);
@@ -31,7 +32,7 @@ export function group(kind, to, o = {}) { const g = { id: gid++, kind, to, from:
 export function enlist(g, i, gun = false) {
   if (A.st[i] !== ST.ALIVE || A.role[i] !== RO.CIV || A.brain[i] || RAID.has(i) || KEPT.has(i)) return false;
   const m = { i, pid: A.pid[i], st: 'go' }; g.mem.push(m); if (gun) { arm(i, RI(10, 18)); g.armed++; } g.x = A.x[i]; g.z = A.z[i];
-  KEPT.set(i, (q, dt, see) => stepOne(g, m, q, dt, see)); return true;
+  const f = (q, dt, see) => stepOne(g, m, q, dt, see); if (A.pid[i] % 5 < 3) f.pack = PACKS[A.pid[i] % PACKS.length]; KEPT.set(i, f); return true;
 }
 // n people leave a building together
 export function setOut(b, n, kind, to, o = {}) {

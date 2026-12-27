@@ -592,6 +592,16 @@ export const PROPS = {
     box(g, s.x - 0.19, y - 0.22, s.z - 0.13, s.x + 0.19, y + 0.16, s.z + 0.15, [1, 1, 1]);
     box(g, s.x - 0.15, y - 0.2, s.z + 0.15, s.x + 0.15, y - 0.05, s.z + 0.2, [0.8, 0.8, 0.8]);
   } },
+  pack: { slot: 3, design: null, build(g, a) { // a rucksack with a bedroll on top
+    const s = a.Spine2, y = s.y - 0.06, z = s.z - 0.1;
+    box(g, s.x - 0.165, y - 0.27, z - 0.2, s.x + 0.165, y + 0.16, z, [1, 1, 1]); box(g, s.x - 0.12, y - 0.24, z - 0.27, s.x + 0.12, y - 0.04, z - 0.2, [0.82, 0.82, 0.82]); box(g, s.x - 0.17, y + 0.12, z - 0.21, s.x + 0.17, y + 0.19, z + 0.01, [0.72, 0.72, 0.72]);
+    g.addGeo(new THREE.CylinderGeometry(0.06, 0.06, 0.4, 10), new M4().compose(new V3(s.x, y + 0.25, z - 0.1), new Q4().setFromAxisAngle(new V3(0, 0, 1), Math.PI / 2), new V3(1, 1, 1)), [0.55, 0.52, 0.45]);
+    for (const q of [-1, 1]) box(g, s.x + q * 0.11 - 0.022, y - 0.14, z + 0.2, s.x + q * 0.11 + 0.022, y + 0.16, z + 0.245, [0.5, 0.5, 0.5]);
+  } },
+  band: { slot: 2, design: null, build(g, a) { // a strip of cloth tied round the arm: whose people they are
+    const e = a.LeftForeArm, h = a.LeftHand, d = new V3(h.x - e.x, h.y - e.y, h.z - e.z).normalize(), q = new Q4().setFromUnitVectors(new V3(0, 1, 0), d);
+    g.addGeo(new THREE.CylinderGeometry(0.062, 0.066, 0.1, 12), new M4().compose(new V3(e.x + d.x * 0.075, e.y + d.y * 0.075, e.z + d.z * 0.075), q, new V3(1, 1, 1)), [1, 1, 1]);
+  } },
   pistol: { slot: 1, design: 'aimP', build(g, a) {
     const h = a.RightHand; const x = h.x, y = h.y, z = h.z + 0.03;
     box(g, x - 0.018, y + 0.0, z, x + 0.018, y + 0.05, z + 0.2, [0.13, 0.13, 0.14]);

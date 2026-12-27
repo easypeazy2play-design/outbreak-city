@@ -6,7 +6,7 @@ import { CAR } from './cars.js';
 import { musicLoss } from './music.js';
 import { W } from './state.js';
 import { C, locName, insideBuilding } from './city.js';
-import { A, ST, MD, RO, S } from './sim.js';
+import { KEPT, A, ST, MD, RO, S } from './sim.js';
 import { RD } from './render.js';
 import { P, track, ident, slotOf, insideOf, household, contacts, where } from './persons.js';
 import { fmtClock } from './util.js';
@@ -145,6 +145,7 @@ export function statusOf(p, loc) {
     const m = A.mode[i];
     if (m === MD.INJ) return { code: 'INJURED', detail: { stray: 'stray bullet', shot: 'gunshot', car: 'hit by a car', blast: 'explosion', crash: 'car crash', heat: 'heatstroke', robbed: 'robbed' }[p.hurtHow] || (A.hp[i] < 40 ? 'hurt fleeing' : undefined) };
     if (CAR.has(i)) return { code: 'HIDING', detail: 'locked in a car' };
+    { const k = KEPT.get(i); if (k && k.run) return { code: 'OUT FOR SUPPLIES', detail: `with ${k.run.s.name}` }; if (k && k.pack) return { code: 'ON THE MOVE' }; }
     if (m === MD.HIDE) return { code: 'HIDING' };
     if (m === MD.EVAC || m === MD.BOARD) return { code: 'EVACUATING' };
     if (m === MD.FLEE || A.panic[i] > 0.6) return { code: 'PANICKING' };

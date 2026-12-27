@@ -13,6 +13,7 @@ const ICON = {
   market: P('M2 3.500h3.200l.9 3H22l-2.300 8.200H8.400l.4 1.600h10.900v1.900H7.300L3.900 5.400H2zM9.200 19a1.700 1.700 0 1 1 0 3.400 1.700 1.700 0 0 1 0-3.400zm8.600 0a1.700 1.700 0 1 1 0 3.400 1.700 1.700 0 0 1 0-3.400z'),
   shelter: P('M12 3 22 11.500h-2.600V20.500H4.600V11.500H2z', '<path class="k" d="M12 11a1.700 1.700 0 1 1 0 3.400A1.700 1.700 0 0 1 12 11zm-3.200 7.600c0-2.300 1.300-3.500 3.200-3.500s3.200 1.200 3.200 3.500z"/>'),
   fort: P('M3.500 3.500h3.700v2.700h3V3.500h3.600v2.700h3V3.500h3.700v7.300l-1.700 1.400v8.300H5.200v-8.300L3.500 10.800z', '<path class="k" d="M12 13.300c1.500 0 2.400 1 2.400 2.500v4.700H9.600v-4.700c0-1.500.9-2.500 2.400-2.500z"/>'),
+  run: P('M8.200 5.600C8.300 3.500 9.700 2.200 12 2.200s3.700 1.300 3.800 3.400c2.200.8 3.300 2.500 3.300 4.900v9.300c0 1.100-.8 1.900-1.900 1.900H6.800c-1.100 0-1.900-.8-1.900-1.900v-9.300c0-2.400 1.100-4.100 3.300-4.900zm1.900-.5h3.800c-.2-.8-.8-1.200-1.900-1.200s-1.700.4-1.900 1.200z', '<path class="k" d="M7.500 13.500h9v5.600h-9zm3.500 1.500v1.300h2V15z"/>'),
 };
 ICON.hq = ICON.police;
 const SAY = {
@@ -45,8 +46,22 @@ export function updateMarks(project, extra) {
   for (const it of list) {
     const q = project(it.x, it.y, it.z); if (!q || k >= pool.length) continue; const m = pool[k++];
     m.it = it; m.d.style.display = 'block'; m.d.style.transform = `translate(${q[0].toFixed(1)}px, ${Math.max(q[1], 112).toFixed(1)}px)`;
-    set(m.d, 'cls', 'mk s' + it.s + (it.kind === 'fort' ? ' fort' : '') + (far ? ' far' : close ? ' close' : '') + (cam.h < 230 ? ' named' : '') + (W.tool ? ' off' : ''));
+    set(m.d, 'cls', 'mk s' + it.s + (it.kind === 'fort' ? ' fort' : it.kind === 'run' ? ' run' : '') + (it.hue ? ' hued' : '') + (far ? ' far' : close ? ' close' : '') + (cam.h < 230 ? ' named' : '') + (W.tool ? ' off' : ''));
+    if (m.hue !== it.hue) { m.hue = it.hue; m.d.style.setProperty('--hue', it.hue || 'transparent'); }
     set(m.c, 'html', ICON[it.kind] + (it.badge ? `<b>${it.badge}</b>` : '')); set(m.t, 'html', `${it.name}<em>${it.sub}</em>`);
   }
+  drawRoutes(list.filter((q) => q.route && q.route.length > 1), project.raw);
   for (; k < pool.length; k++) if (pool[k].d.style.display !== 'none') { pool[k].d.style.display = 'none'; pool[k].it = null; }
+}
+
+// the way a group is walking: a dashed line in its own colour, chalked along the pavement
+let svg = null; const lines = [];
+function drawRoutes(l, raw) {
+  if (!raw) return; if (!svg) { svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'routes'); root.prepend(svg); }
+  let k = 0; if (cam.h < 480 && !W.tool) for (const it of l) {
+    let d = '', on = false; const pts = [[it.x, it.z], ...it.route.slice(1)]; for (const [x, z] of pts) { const q = raw(x, 0.3, z); if (!q) { on = false; continue; } d += `${on ? 'L' : 'M'}${q[0].toFixed(0)} ${q[1].toFixed(0)}`; on = true; }
+    let e = lines[k]; if (!e) { e = { a: document.createElementNS('http://www.w3.org/2000/svg', 'path'), b: document.createElementNS('http://www.w3.org/2000/svg', 'path') }; e.a.setAttribute('class', 'ra'); e.b.setAttribute('class', 'rb'); svg.append(e.a, e.b); lines[k] = e; }
+    k++; e.a.setAttribute('d', d); e.b.setAttribute('d', d); e.b.style.stroke = it.hue; e.a.style.display = e.b.style.display = '';
+  }
+  for (; k < lines.length; k++) lines[k].a.style.display = lines[k].b.style.display = 'none';
 }

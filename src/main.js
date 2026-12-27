@@ -542,6 +542,9 @@ function updateLabels(vx0, vz0, vx1, vz1) {
 initFortCard($('fort'), () => { if (LIFE.sel >= 0) deselect(); });
 initMarks({ root: $('bubbles'), cam, canvas, go: (it) => { W.director = false; updDirBtn(); unfollow(); cam.tx = { x: it.x, z: it.z, h: Math.min(cam.h, it.kind === 'fort' ? 130 : 95) }; if (it.pick) it.pick(); } });
 function onScreen(x, y, z) { pv.set(x, y, z).project(RD.camera); const sx = ((pv.x + 1) / 2) * canvas.clientWidth, sy = ((1 - pv.y) / 2) * canvas.clientHeight; return pv.z > 1 || sx < -30 || sy < -10 || sx > canvas.clientWidth + 30 || sy > canvas.clientHeight + 60 ? null : [sx, sy]; }
+onScreen.raw = (x, y, z) => { pv.set(x, y, z).project(RD.camera); return pv.z > 1 ? null : [((pv.x + 1) / 2) * canvas.clientWidth, ((1 - pv.y) / 2) * canvas.clientHeight]; };
+fortMarks.follow = (pid) => selectPerson(pid);
+initFortCard.go = (m) => { W.director = false; updDirBtn(); cam.tx = { x: m.x, z: m.z, h: Math.min(cam.h, 70) }; m.pick(); };
 function flashHint(t) { const h = $('toolhint'); h.style.display = 'block'; h.textContent = t; setTimeout(() => { if (!W.tool) h.style.display = 'none'; }, 2500); }
 // the airstrike marker
 const slabs = [];
