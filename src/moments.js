@@ -23,7 +23,7 @@ import { R, RI, pick, clamp, angDiff } from './util.js';
 let T = 0, M = null, timers = [];
 const after = (t, f) => timers.push([t, f]);
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
-export function resetMoments() { T = 0; timers = []; M = W.moments = { next: 0, last: '', done: {}, night: false, nights: 0, atDusk: 0, storm: [], drops: [], morning: 0, dark: false, over: false }; W.over = null; W.fanT = 0; }
+export function resetMoments() { T = 0; timers = []; M = W.moments = { next: 0, last: '', done: {}, night: false, nights: 0, atDusk: 0, storm: [], drops: [], morning: 0, dark: false, over: false }; W.over = null; }
 const banner = (text, sub, x, z, t = 6) => { W.banner = { text, sub, t, at: x === undefined ? null : { x, z } }; if (x !== undefined) addEvent(x, z, 16); };
 const line = (text) => W.timeline.push({ clock: W.clock, text });
 const okB = (b) => b.draw && b.door && !b.channel && !b.collapsed && !b.shelter;
@@ -35,7 +35,7 @@ function somewhere(ok = () => true, w = (b) => Math.min(60, b.occ)) {
 // ---------- fire, gas ----------
 export function fireStorm(x, z) {
   let b = null; if (x !== undefined) { let bd = 70 * 70; for (const q of C.buildings) { if (!okB(q) || q.burn > 0) continue; const d = (q.door.x - x) ** 2 + (q.door.z - z) ** 2; if (d < bd) { bd = d; b = q; } } } else b = somewhere((q) => q.burn <= 0 && !q.place && !q.strong && C.lots[q.lot].buildings.length > 3); if (!b) return false;
-  igniteBuilding(b); updateBuilding(b); M.storm.push({ list: [b], left: RI(11, 19), t: 6, n: 1 }); W.fanT = W.t + 130; const at = locName(b.door.x, b.door.z);
+  igniteBuilding(b); updateBuilding(b); M.storm.push({ list: [b], left: RI(11, 19), t: 6, n: 1 }); const at = locName(b.door.x, b.door.z);
   banner(`Fire on ${at}`, pick(['There is nobody left to put it out.', 'The wind has it. It is jumping from roof to roof.']), b.door.x, b.door.z); radio('DISP', `Working fire at ${at}, spreading to the exposures. I have no engines to give you.`); W.news = `Fire is spreading block to block from ${at}. Residents are being told to get out by any means.`; line(`Fire breaks out on ${at}`); return true;
 }
 function burnOn(step) {
@@ -125,9 +125,9 @@ function clockRate() { // the first hour minute by minute; after that a night ta
 }
 function nights() {
   const n = alive(); if (!M.night && W.night > 0.55 && W.outbreakT >= 0) {
-    M.night = true; if (W.phase >= 3) { M.nights++; M.atDusk = n; for (const h of W.hordes || []) { h.dwell = Math.min(h.dwell, 1); h.retT = Math.min(h.retT, 2); } W.fresh = 0.45; banner(M.nights === 1 ? 'The first night' : M.nights === 2 ? 'The second night' : 'Another night', 'They are bolder in the dark. Stay in. Stay quiet.'); line(M.nights === 1 ? 'The first night falls' : 'Night falls again'); W.news = pick(['Sunset in San Aurelio. Officials: bar your doors, put out every light, and wait for morning.', 'Night has fallen. Do not open the door, whoever it sounds like.']); musicSting('horde'); after(20, () => bigHorde()); }
+    M.night = true; if (W.phase >= 3) { M.nights++; M.atDusk = n; for (const h of W.hordes || []) { h.dwell = Math.min(h.dwell, 1); h.retT = Math.min(h.retT, 2); } banner(M.nights === 1 ? 'The first night' : M.nights === 2 ? 'The second night' : 'Another night', 'They are bolder in the dark. Stay in. Stay quiet.'); line(M.nights === 1 ? 'The first night falls' : 'Night falls again'); W.news = pick(['Sunset in San Aurelio. Officials: bar your doors, put out every light, and wait for morning.', 'Night has fallen. Do not open the door, whoever it sounds like.']); musicSting('horde'); after(20, () => bigHorde()); }
   } else if (M.night && W.night < 0.45) {
-    M.night = false; W.fresh = 0; if (M.nights > 0 && M.atDusk) { const lost = Math.max(0, M.atDusk - n); banner(`Morning, day ${M.nights + 1}`, `${fmt(n)} people made it through the night. ${fmt(lost)} did not.`); line(`Morning. ${fmt(lost)} people were lost in the night`); W.news = `Sunrise. ${fmt(n)} people are thought to be alive in the city.`; M.morning = W.t; W.lull = W.t + 55; after(28, () => { if (!pushOn() && W.phase >= 4 && n > 1500) startPush(); }); }
+    M.night = false; if (M.nights > 0 && M.atDusk) { const lost = Math.max(0, M.atDusk - n); banner(`Morning, day ${M.nights + 1}`, `${fmt(n)} people made it through the night. ${fmt(lost)} did not.`); line(`Morning. ${fmt(lost)} people were lost in the night`); W.news = `Sunrise. ${fmt(n)} people are thought to be alive in the city.`; M.morning = W.t; W.lull = W.t + 55; after(28, () => { if (!pushOn() && W.phase >= 4 && n > 1500) startPush(); }); }
   }
 }
 
@@ -147,7 +147,7 @@ function ends(m) {
   if (f < 0.13 || m > 33 && f < 0.3 || m > 24 && f < 0.18) over('San Aurelio has fallen', `${fmt(n)} people are still alive somewhere in the city. ${fmt(out)} got out. There is nobody left to come for the rest.`);
   else if (m > 31 && f >= 0.3 && !M.night && M.morning && W.t - M.morning > 20 || m > 38) over('San Aurelio is still standing', `${fmt(n)} people held on. ${fmt(z)} infected are still out there, and the city has not given up.`);
 }
-function over(title, sub) { M.over = true; W.over = { title, sub, clock: W.clock }; line(title); W.banner = { text: title, sub, t: 7 }; W.news = title.includes('fallen') ? 'SAN AURELIO HAS FALLEN. This station will stay on the air as long as there is power.' : 'SAN AURELIO IS STILL STANDING. Relief columns are being organised outside the city.'; }
+function over(title, sub) { M.over = true; W.over = { title, sub, clock: W.clock, t: W.t + 7 }; line(title); W.banner = { text: title, sub, t: 7 }; W.news = title.includes('fallen') ? 'SAN AURELIO HAS FALLEN. This station will stay on the air as long as there is power.' : 'SAN AURELIO IS STILL STANDING. Relief columns are being organised outside the city.'; }
 
 export function updateMoments(dt) {
   T += dt; if (T < 0.5) return; const step = T; T = 0; if (!M) return;

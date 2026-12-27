@@ -103,8 +103,8 @@
   body:not(.info) #stats, body:not(.info) #radio { display: none; }
   body.info #lastMsg { display: none; } #stats { max-height: calc(100vh - 112px); overflow-y: auto; }
   @media (max-height: 860px) { #stats { font-size: 12.5px; } #stats .sr { padding: 1px 0; } #spark { height: 34px; margin-top: 5px; } #radioLog { height: 118px; } }
-  body.opening #tl, body.opening #clock, body.opening #globe, body.opening #stats, body.opening #radio, body.opening #lastMsg, body.opening #ticker, body.opening #toolhint, body.opening #bubbles { display: none !important; }
-  body.clean #tl, body.clean #clock, body.clean #globe, body.clean #stats, body.clean #radio, body.clean #lastMsg, body.clean #ticker, body.clean #p0chip, body.clean #dossier, body.clean #fort, body.clean #bubbles { display: none !important; }
+  body.opening #tl, body.opening #clock, body.opening #globe, body.opening #stats, body.opening #radio, body.opening #events, body.opening #lastMsg, body.opening #ticker, body.opening #toolhint, body.opening #bubbles { display: none !important; }
+  body.clean #tl, body.clean #clock, body.clean #globe, body.clean #stats, body.clean #radio, body.clean #events, body.clean #lastMsg, body.clean #ticker, body.clean #p0chip, body.clean #dossier, body.clean #fort, body.clean #bubbles { display: none !important; }
   @media (max-width: 1700px) { body.more #clock { top: 48px; } body.more::before { height: 150px; } body.more #p0chip { top: 98px; } body.more #stats, body.more #dossier, body.more #fort { top: 98px; } }
   @media (max-width: 1120px) { body.dossier-open #globe { z-index: 7; } #tl { max-width: calc(100vw - 80px); flex-wrap: wrap; } #clock { top: 48px; } body::before { height: 150px; } #p0chip { top: 98px; } #stats, #dossier, #fort { top: 98px !important; } body.more #clock { top: 84px; } }
   @media (max-width: 560px) {
@@ -129,6 +129,16 @@
   /* ---- a stronghold's card ---- */
   body.fort-open #stats { display: none; }
   #fort { position: fixed; top: 58px; right: 14px; width: 312px; max-height: calc(100vh - 120px); z-index: 6; display: none; overflow: hidden auto; padding: 4px 6px 10px; font-size: 13.5px; }
+  #report .prow { position: sticky; bottom: -20px; padding: 10px 0 12px; margin: 0; background: #1b1812; }
+  #bannerGo { pointer-events: auto; margin-top: 12px; font: 700 17px/1.2 var(--head); padding: 6px 16px; }
+  #events { position: fixed; top: 58px; left: 14px; width: 306px; max-height: calc(100vh - 170px); z-index: 7; display: none; overflow: hidden auto; padding: 6px 8px 12px; font-size: 13.5px; }
+  #events .eh { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 2px; } #events .eh b { font: 700 24px/1.05 var(--head); } #events .eh button { font-size: 12.5px; padding: 3px 9px; }
+  #events h4 { margin: 10px 8px 3px; font: 700 15px/1.2 var(--head); color: var(--amber); } #events .enow p { margin: 2px 8px 4px; color: var(--dim); }
+  #events .eg button, #events .enow button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 5px 8px; border: 0; border-image: none; background: none; text-align: left; font: 600 16px/1.15 var(--head); color: var(--txt); }
+  #events .eg button:hover, #events .enow button:hover { background: rgba(233,225,207,0.09); } #events .eg button.on { background: rgba(211,166,80,0.2); color: var(--amber); }
+  #events button i { flex: 0 0 26px; height: 26px; background: #d9cfb8 var(--w-chips); display: grid; place-items: center; } #events button i svg { width: 19px; height: 19px; fill: #2a251b; } #events .eg:nth-of-type(1) i { background-color: #b5543a; } #events .eg:nth-of-type(2) i { background-color: #c08a3a; } #events .eg:nth-of-type(3) i { background-color: #93a9b3; } #events .eg:nth-of-type(4) i { background-color: #9db07f; }
+  #events span { flex: 1; } #events small { display: block; color: var(--dim); font: 400 12px/1.25 Barlow, sans-serif; } #events em { font: 400 11.5px/1 Barlow, sans-serif; color: var(--dim); }
+  #events .enow { border-bottom: 1px solid var(--line); padding-bottom: 6px; } #events .enow button em { color: var(--amber); } #events .eauto { display: flex; gap: 8px; align-items: center; padding: 8px 8px 0; color: #cfc6b3; cursor: pointer; }
   #fort .fh { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 8px 10px 4px; } #fort .fh button { font-size: 12.5px; padding: 3px 9px; }
   #fort .fn { font: 700 24px/1.05 var(--head); } #fort .fk { color: var(--dim); margin-top: 1px; }
   #fort .fs { margin: 2px 10px 8px; padding: 3px 9px; font: 700 16px/1.3 var(--head); background: #3b4a2b var(--w-chips); color: #cfdcb8; } #fort .fs.s1 { background-color: #7a4a1c; color: #ffdf9e; } #fort .fs.s2 { background-color: #6a2a1c; color: #ffb3a3; }
@@ -224,7 +234,7 @@
 <div id="bubbles"></div>
 <div id="tl">
   <button id="menuBtn">Menu</button>
-  <div class="dd"><button id="spawnBtn">Spawn</button><div id="spawnMenu" class="menu glass"></div></div>
+  <button id="spawnBtn" title="What is going on, and things to set off yourself (B)">Events</button>
   <div class="dd"><button id="storyBtn" title="Find someone interesting to follow ( [ and ] cycle )">People</button><div id="storyMenu" class="menu glass"><button id="findBtn">Find someone interesting</button><div id="storyList"></div></div></div>
   <button id="infoBtn" title="Show the numbers and the radio (I)">Numbers</button>
   <button id="moreBtn" title="Show the other buttons">More</button>
@@ -256,6 +266,7 @@
   <div class="legend"><span><i style="background:#9db07f"></i>living</span><span><i style="background:#c9583f"></i>infected</span></div>
   <div class="legend" style="margin-top:6px">Zoomed out: <span><i style="background:#9ebd7a"></i>civilian</span><span><i style="background:#ebbd52"></i>panicking</span><span><i style="background:#e6422e"></i>infected</span><span><i style="background:#80aed1"></i>police</span></div>
 </div>
+<div id="events" class="glass"></div>
 <div id="fort" class="glass"></div>
 <div id="dossier" class="glass"></div>
 <div id="radio" class="glass">
@@ -263,7 +274,7 @@
   <div id="radioLog"></div>
 </div>
 <div id="ticker"></div>
-<div id="banner"><div id="bannerT"></div><div id="bannerS"></div></div>
+<div id="banner"><div id="bannerT"></div><div id="bannerS"></div><button id="bannerGo">Go there</button></div>
 <div id="toolhint" class="glass"></div>
 
 <div id="menuPanel" class="panel glass">
@@ -297,7 +308,7 @@
   <h2 id="repTitle"></h2>
   <p id="repSub"></p>
   <div id="repBody"></div>
-  <div class="prow"><button id="reportClose">Keep watching</button></div>
+  <div class="prow"><button id="reportClose">Keep watching</button><button id="reportGo">Start a new outbreak</button></div>
 </div>
 <script>/*BUNDLE*/</script>
 </body>

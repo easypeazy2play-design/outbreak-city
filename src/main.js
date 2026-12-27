@@ -45,6 +45,7 @@ import { updateTrek, resetTrek, GROUPS } from './trek.js';
 import { updateBridges, resetBridges } from './bridges.js';
 import { updateMoments, resetMoments, cause } from './moments.js';
 import { updatePush, resetPush } from './push.js';
+import { initEvents, toggleEvents, updateEvents, runEvent, failText, EVENT_TOOLS } from './events_ui.js';
 import { updateEscape, resetEscape, linkLines } from './escape.js';
 import { updateHordes, resetHordes, addLure } from './hordes.js';
 import { resetPlaces, updatePlaces, places } from './places.js';
@@ -212,7 +213,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === '1') setSpeed(1); if (e.key === '2') setSpeed(2); if (e.key === '3') setSpeed(4); if (e.key === '4') setSpeed(8);
   if (e.key === 'Escape') { if (LIFE.sel >= 0 && !W.tool) { if (LIFE.follow) unfollow(); else deselect(); } setTool(null); closePanels(); }
   if (e.key.toLowerCase() === 'f') { W.director = !W.director; updDirBtn(); }
-  if (e.key.toLowerCase() === 'o') overview();
+  if (e.key.toLowerCase() === 'o') overview(); if (e.key.toLowerCase() === 'b') toggleEvents();
   if (e.key.toLowerCase() === 'x') cycleXray();
   if (e.key.toLowerCase() === 'i') toggleUI('info'); if (e.key.toLowerCase() === 'h') document.body.classList.toggle('clean');
   if (e.key.toLowerCase() === 'z') turnTo(1); if (e.key.toLowerCase() === 'c') turnTo(-1);
@@ -243,9 +244,11 @@ const TOOLS = {
   saw: { label: 'Police barricade line', hint: 'Click a street to block it with police sawhorses.' },
   fence: { label: 'Steel crowd fence', hint: 'Click a street to block it with steel crowd-control fences.' },
   jersey: { label: 'Concrete barriers', hint: 'Click a street to block it with concrete jersey barriers.' },
+  ...EVENT_TOOLS,
 };
 function useTool(t, x, z) {
-  if (t === 'infect') infectAt(x, z, true);
+  if (EVENT_TOOLS[t]) { if (!runEvent(t, x, z)) { flashHint(failText(t)); return; } }
+  else if (t === 'infect') infectAt(x, z, true);
   else if (t === 'horde') hordeAt(x, z, 12);
   else if (t === 'lure') addLure(x, z);
   else if (t === 'rescue') { if (!rescueAt(x, z)) flashHint('No survivors to lift off there.'); }
@@ -260,7 +263,7 @@ function setTool(t) {
   $('toolhint').style.display = t ? 'block' : 'none';
   if (t) $('toolhint').textContent = TOOLS[t].hint + '  (Esc to cancel, Shift-click to repeat)';
   canvas.style.cursor = t ? 'crosshair' : 'grab';
-  document.querySelectorAll('#spawnMenu button').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
+  updateEvents();
 }
 
 // ---------------- HUD wiring ----------------
@@ -281,12 +284,7 @@ function applyUI() { for (const k of ['info', 'more']) document.body.classList.t
 function toggleUI(k) { ui[k] = !ui[k]; try { localStorage.setItem('sa-ui', JSON.stringify(ui)); } catch { /* private window */ } applyUI(); }
 $('infoBtn').onclick = () => toggleUI('info'); $('moreBtn').onclick = () => toggleUI('more'); applyUI();
 
-const spawnMenu = $('spawnMenu');
-for (const [k, v] of Object.entries(TOOLS)) {
-  const b = document.createElement('button'); b.textContent = v.label; b.dataset.t = k;
-  b.onclick = () => { setTool(W.tool === k ? null : k); spawnMenu.classList.remove('open'); };
-  spawnMenu.appendChild(b);
-}
+initEvents({ root: $('events'), pick: (k) => setTool(W.tool === k ? null : k), go: (x, z) => { if (LIFE.follow) unfollow(); cam.tx = { x, z, h: Math.min(cam.h, 170) }; }, flash: (t) => flashHint(t), shown: (v) => $('spawnBtn').classList.toggle('on', v) });
 const respMenu = $('respMenu');
 PHASES.forEach((p, k) => {
   if (k === 0) return;
@@ -294,24 +292,25 @@ PHASES.forEach((p, k) => {
   b.onclick = () => { skipTo(k); respMenu.classList.remove('open'); };
   respMenu.appendChild(b);
 });
-$('spawnBtn').onclick = (e) => { e.stopPropagation(); respMenu.classList.remove('open'); spawnMenu.classList.toggle('open'); };
-$('respBtn').onclick = (e) => { e.stopPropagation(); spawnMenu.classList.remove('open'); respMenu.classList.toggle('open'); updRespMenu(); };
+$('spawnBtn').onclick = (e) => { e.stopPropagation(); respMenu.classList.remove('open'); toggleEvents(); };
+$('respBtn').onclick = (e) => { e.stopPropagation(); respMenu.classList.toggle('open'); updRespMenu(); };
 function updRespMenu() { [...respMenu.children].forEach((b, k) => b.classList.toggle('done', k + 1 <= W.phase)); }
 const storyMenu = $('storyMenu');
-$('storyBtn').onclick = (e) => { e.stopPropagation(); spawnMenu.classList.remove('open'); respMenu.classList.remove('open'); storyMenu.classList.toggle('open'); if (storyMenu.classList.contains('open')) updateFeatured(true); };
+$('storyBtn').onclick = (e) => { e.stopPropagation(); respMenu.classList.remove('open'); storyMenu.classList.toggle('open'); if (storyMenu.classList.contains('open')) updateFeatured(true); };
 storyMenu.onclick = (e) => {
   e.stopPropagation();
   if (e.target.id === 'findBtn') { findInteresting(); storyMenu.classList.remove('open'); return; }
   const r = e.target.closest('.frow'); if (r) { const f = (LIFE.feat || []).find((q) => q.pid === +r.dataset.pid); selectPerson(+r.dataset.pid, f && f.p ? f.p.role : 0); storyMenu.classList.remove('open'); }
 };
-document.addEventListener('click', () => { spawnMenu.classList.remove('open'); respMenu.classList.remove('open'); storyMenu.classList.remove('open'); });
+document.addEventListener('click', () => { respMenu.classList.remove('open'); storyMenu.classList.remove('open'); });
 
 function closePanels() { document.querySelectorAll('.panel').forEach((p) => (p.style.display = 'none')); }
 $('menuBtn').onclick = () => { closePanels(); $('menuPanel').style.display = 'block'; };
 $('setBtn').onclick = () => { closePanels(); fillSettings(); $('setPanel').style.display = 'block'; };
 initAIUI(closePanels);
 document.querySelectorAll('.closeP').forEach((b) => (b.onclick = closePanels));
-$('restartBtn').onclick = () => { closePanels(); W.dice = freshDice(); freshWorld(); };
+$('bannerGo').onclick = () => { const at = W.banner && W.banner.at; if (at) { if (LIFE.follow) unfollow(); cam.tx = { x: at.x, z: at.z, h: Math.min(cam.h, 170) }; } };
+$('reportGo').onclick = $('restartBtn').onclick = () => { closePanels(); W.dice = freshDice(); freshWorld(); };
 $('sameDiceBtn').onclick = () => { closePanels(); freshWorld(); };
 LIFE.onOpen = closeFort;
 LIFE.onNewDice = () => { W.dice = freshDice(); freshWorld(); };
@@ -374,6 +373,7 @@ $('applyRestart').onclick = () => { closePanels(); freshWorld(); };
 const radioEl = $('radioLog');
 let lastRadio = 0, hudT = 0;
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
+const dayN = () => { const d = Math.floor(W.clock / 86400) + 1; return d > 1 && CFG.tod === 'dynamic' ? `Day ${d}, ` : ''; };
 function dayLabel() {
   if (CFG.tod === 'midday') return 'Midday (fixed)'; if (CFG.tod === 'night') return 'Night (fixed)';
   const h = W.clock / 3600 % 24;
@@ -381,9 +381,9 @@ function dayLabel() {
 }
 const calm = (t) => (t === t.toUpperCase() ? t[0] + t.slice(1).toLowerCase() : t); // no shouting
 function updateHud(dt) {
-  { const wl = weatherLabel(); const ct = `${fmtClock(W.clock)}<small>${dayLabel()}${wl ? ', ' + wl : ''}</small>`; if (ct !== W._ct) { W._ct = ct; $('clockT').innerHTML = ct; } }
+  { const wl = weatherLabel(); const ct = `${fmtClock(W.clock)}<small>${dayN() ? dayN() + dayLabel().toLowerCase() : dayLabel()}${wl ? ', ' + wl : ''}</small>`; if (ct !== W._ct) { W._ct = ct; $('clockT').innerHTML = ct; } }
   const ph = PHASES[W.phase];
-  $('phaseT').textContent = W.ended ? calm(W.ended.title) : W.phase === 0 ? (W.outbreakT >= 0 ? 'Nobody has noticed yet' : 'Ordinary day') : ph.name;
+  $('phaseT').textContent = W.ended || W.over ? calm((W.ended || W.over).title) : W.phase === 0 ? (W.outbreakT >= 0 ? 'Nobody has noticed yet' : 'Ordinary day') : ph.name;
   $('phaseT').style.color = W.ended ? (W.standDown ? '#b7c99a' : '#e98a72') : W.phase === 0 && W.outbreakT >= 0 ? '#e98a72' : ph.col;
   if (W.lastMsg !== W._msg) { W._msg = W.lastMsg; W._msgT = performance.now(); $('lastMsg').textContent = W.lastMsg || ''; }
   $('lastMsg').style.opacity = performance.now() - (W._msgT || 0) < 9000 ? 1 : 0;
@@ -402,11 +402,11 @@ function updateHud(dt) {
   $('st2').className = 'led ' + (!roe ? 'a' : 'r');
   // banner
   const bn = $('banner');
-  if (W.banner) { bn.style.display = 'block'; bn.style.opacity = Math.min(1, W.banner.t); $('bannerT').textContent = calm(W.banner.text); $('bannerS').textContent = W.banner.sub; $('bannerT').style.color = W.ended && W.standDown ? '#b7c99a' : PHASES[W.phase].col; }
+  if (W.banner) { bn.style.display = 'block'; bn.style.opacity = Math.min(1, W.banner.t); $('bannerT').textContent = calm(W.banner.text); $('bannerS').textContent = W.banner.sub; { const at = W.banner.at, far = at && (Math.abs(at.x - cam.x) + Math.abs(at.z - cam.z) > 90 || cam.h > 420); $('bannerGo').style.display = far ? '' : 'none'; } $('bannerT').style.color = W.ended && W.standDown ? '#b7c99a' : PHASES[W.phase].col; }
   else bn.style.display = 'none';
   hudT += dt;
   if (hudT > 0.3) {
-    hudT = 0;
+    hudT = 0; updateEvents();
     const living = S.street + S.indoor + S.responders, zn = S.zombies + S.indoorZ;
     $('mini').innerHTML = `<b>${fmt(living)}</b> living` + (zn || W.phase ? ` · <b class="z">${fmt(zn)}</b> infected` : '');
     const rows = [
@@ -423,7 +423,7 @@ function updateHud(dt) {
     $('ticker').textContent = W.news || '';
     $('ticker').className = W.newsMode || '';
     drawSpark();
-    if (W.ended && !W.endShown) { W.endShown = true; showReport(); }
+    { const E = W.ended || W.over; if (E && W.endShown !== E.title && W.t > (E.t || 0)) { W.endShown = E.title; showReport(); } }
   }
 }
 function drawSpark() {
@@ -435,14 +435,14 @@ function drawSpark() {
   line('alive', '#9db07f'); line('z', '#c9583f');
 }
 function showReport() {
-  const E = W.ended;
+  const E = W.ended || W.over; $('reportGo').style.display = E ? '' : 'none';
   const rec = W.phaseT[3] !== null && W.outbreakClock ? W.phaseT[3] - W.outbreakClock : null;
   const lines = [
     `Patient zero turned at ${W.outbreakClock ? fmtClock(W.outbreakClock) : '—'}.` + (rec !== null ? ` Officials admitted it ${rec >= 3600 ? `${Math.floor(rec / 3600)} h ` : ''}${Math.floor((rec % 3600) / 60)} min later.` : ' Officials never admitted it.'),
   ];
   const X = W.stats, nums = [['dead', X.killed, 1], ['turned', X.turned, 1], ['got out', X.escaped + X.evacuated], ['killed by responders', X.collateral], ['officers lost', X.copsDown], ['soldiers lost', X.soldiersDown], ['airstrikes', X.airstrikes], ['bridges destroyed', X.bridgesDown]];
   $('repTitle').textContent = calm(E.title); $('repSub').textContent = E.sub;
-  $('repBody').innerHTML = lines.map((l) => `<p>${l}</p>`).join('') + `<div class="rnums">${nums.map(([k, n, r]) => `<div class="${r ? 'r' : ''}"><b>${fmt(n || 0)}</b>${k}</div>`).join('')}</div><h4>How it went</h4>` + W.timeline.map((t) => `<p><i>${fmtClock(t.clock)}</i>${calm(t.text).replace(' — ', ': ')}</p>`).join('');
+  $('repBody').innerHTML = lines.map((l) => `<p>${l}</p>`).join('') + `<div class="rnums">${nums.map(([k, n, r]) => `<div class="${r ? 'r' : ''}"><b>${fmt(n || 0)}</b>${k}</div>`).join('')}</div><h4>How it went</h4>` + W.timeline.map((t, k, L) => `${k && Math.floor(t.clock / 86400) > Math.floor(L[k - 1].clock / 86400) ? `<h4>Day ${Math.floor(t.clock / 86400) + 1}</h4>` : ''}<p><i>${fmtClock(t.clock)}</i>${calm(t.text).replace(' — ', ': ')}</p>`).join('');
   $('report').style.display = 'block';
 }
 
@@ -686,4 +686,4 @@ function frameBody(now) {
 updSpeed();
 requestAnimationFrame(frame);
 window.__sendUnit = sendUnit; window.__decayAt = decayAt; window.__fort = { make: makeStronghold, open: openFort, help: helpFort, KEPT, plan: FORT.plan, F: FORT }; window.__BARS = BARS; window.__barLine = barrierLineAt; window.__setHide = (i, b) => { A.mode[i] = 3; A.tgt[i] = b; A.panic[i] = 0.5; }; window.__setZD = (i, b) => { A.mode[i] = 14; A.nd[i] = b; A.tm[i] = 60; }; window.__W = W; window.__S = S; window.__cam = cam; window.__A = A; window.__V = V; window.__C = C; window.__U = UNITS;
-window.__mkV = makeVehicle; window.__cause = cause; window.__UNITS = UNITS; window.__layout = layout; window.__nav = navOf; window.__exitF = exitField; window.__ensure = ensure; window.__ident = ident; window.__breakIn = (b, n) => { breakDoor(b); for (let k = 0; k < n; k++) { const i = spawnZombie(b.door.x, b.door.z); if (i >= 0) { comeIn(b, i); A.st[i] = 0; } } }; window.__DIR = DIR; window.__openStadium = openStadium; window.__arrive = arrive; window.__infectAt = (b, n) => { const sc = ensure(b); for (const c of sc.civ.slice(0, n)) c.bite = 0.5; }; window.__NAV = NAV; window.__DET = DET; window.__GROUPS = GROUPS; window.__ignite = igniteBuilding; window.__CH = CH; window.__CLIPS = CLIPS; window.__clipOf = debugClip; window.__INS = INS; window.__dbg = { CAR: CAR_, GUNNER, ACT, spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill, BD: () => BODIES }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__useOf = useOf; window.__CAR = CAR_; window.__horde = hordeAt; window.__wreck = wreckV; window.__music = musicState; window.__formCrew = formCrew; window.__LOOT = LOOT; window.__winsOf = winsOf; window.__hitWindow = hitWindow; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__DECAY = DECAY; window.__DECAYT = pokeDecay; window.__RD = RD; window.__run = (sec, dt = 0.05) => { const t0 = performance.now(); for (let t = 0; t < sec; t += dt) simStep(dt); return performance.now() - t0; }; window.__stations = stations; window.__report = showReport;
+window.__mkV = makeVehicle; window.__cause = cause; window.__runEvent = runEvent; window.__events = toggleEvents; window.__UNITS = UNITS; window.__layout = layout; window.__nav = navOf; window.__exitF = exitField; window.__ensure = ensure; window.__ident = ident; window.__breakIn = (b, n) => { breakDoor(b); for (let k = 0; k < n; k++) { const i = spawnZombie(b.door.x, b.door.z); if (i >= 0) { comeIn(b, i); A.st[i] = 0; } } }; window.__DIR = DIR; window.__openStadium = openStadium; window.__arrive = arrive; window.__infectAt = (b, n) => { const sc = ensure(b); for (const c of sc.civ.slice(0, n)) c.bite = 0.5; }; window.__NAV = NAV; window.__DET = DET; window.__GROUPS = GROUPS; window.__ignite = igniteBuilding; window.__CH = CH; window.__CLIPS = CLIPS; window.__clipOf = debugClip; window.__INS = INS; window.__dbg = { CAR: CAR_, GUNNER, ACT, spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill, BD: () => BODIES }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__useOf = useOf; window.__CAR = CAR_; window.__horde = hordeAt; window.__wreck = wreckV; window.__music = musicState; window.__formCrew = formCrew; window.__LOOT = LOOT; window.__winsOf = winsOf; window.__hitWindow = hitWindow; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__DECAY = DECAY; window.__DECAYT = pokeDecay; window.__RD = RD; window.__run = (sec, dt = 0.05) => { const t0 = performance.now(); for (let t = 0; t < sec; t += dt) simStep(dt); return performance.now() - t0; }; window.__stations = stations; window.__report = showReport;
