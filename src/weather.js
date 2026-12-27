@@ -89,7 +89,7 @@ export function drawWeatherFx(dt, camH) {
   // fog and rain are lit by the city: grey by day, nearly black at night
   const nl = 1 - 0.78 * (W.night || 0), fc = (c) => Math.round(c * nl);
   if (rain > 0.01) {
-    cx.fillStyle = `rgba(30,40,55,${0.18 * rain})`; cx.fillRect(0, 0, w, h);
+    cx.fillStyle = `rgba(30,40,55,${0.18 * rain * (1 - 0.6 * (W.night || 0))})`; cx.fillRect(0, 0, w, h);
     const n = Math.floor(420 * rain);
     while (drops.length < n) drops.push({ x: Math.random() * w, y: Math.random() * h, s: 0.6 + Math.random() * 0.8 });
     drops.length = n;
@@ -123,7 +123,7 @@ export function drawWeatherFx(dt, camH) {
 // the 3D lighting under it: overcast for rain, flat and pale for fog, harsh and warm for heat
 export function weatherLight(sun, hemi, scene) {
   const rain = W.rainK || 0, fog = W.fogK || 0, heat = W.heatK || 0;
-  if (rain > 0) { sun.intensity *= 1 - 0.55 * rain; hemi.intensity *= 1 - 0.08 * rain; hemi.color.lerp({ r: 0.55, g: 0.62, b: 0.72 }, 0.5 * rain); }
+  if (rain > 0) { sun.intensity *= 1 - 0.55 * rain * (1 - 0.6 * (W.night || 0)); hemi.intensity *= 1 - 0.08 * rain; hemi.color.lerp({ r: 0.55, g: 0.62, b: 0.72 }, 0.5 * rain); }
   if (fog > 0) { sun.intensity *= 1 - 0.55 * fog; hemi.intensity *= 1 + 0.1 * fog; hemi.color.lerp({ r: 0.85, g: 0.87, b: 0.9 }, 0.5 * fog); }
   if (heat > 0) { sun.intensity *= 1 + 0.15 * heat; sun.color.lerp({ r: 1, g: 0.82, b: 0.6 }, 0.5 * heat); }
 }

@@ -1,6 +1,7 @@
 // Interiors: what each building is used for and the furniture inside it, laid out room by room.
 // Layouts are generated lazily (only when someone looks inside or needs the furniture), from the building's seed.
 // Each piece is a real object: people pick it up, drag it to a door or window, and the room empties.
+import { litAt, LIT } from './lights.js';
 import * as THREE from 'three';
 import { W, nearWall } from './state.js';
 import { C } from './city.js';
@@ -161,12 +162,14 @@ export function initInteriors(group) {
 }
 const cnt = {};
 export function beginFurniture() { for (const t in IM) cnt[t] = 0; wallM.count = 0; floorM.count = 0; }
+let openAir = false; // on the stadium's field: the floodlights reach the furniture too
 export function putFurniture(t, x, y, z, yaw, roll = 0, pitch = 0, tint = null, sc = 1) {
   const m = mesh(t); const k = cnt[t] || 0;
   if (k >= m.instanceMatrix.count) return;
   _e.set(pitch, yaw, roll, 'YXZ'); _q.setFromEuler(_e); _p.set(x, y, z);
   _s.set(sc, sc, sc); _m.compose(_p, _q, _s); m.setMatrixAt(k, _m); _s.set(1, 1, 1);
-  if (tint) m.setColorAt(k, _c.setRGB(tint[0], tint[1], tint[2])); else m.setColorAt(k, _c.setRGB(1, 1, 1));
+  if (tint) _c.setRGB(tint[0], tint[1], tint[2]); else _c.setRGB(1, 1, 1);
+  if (openAir && litAt(x, z)) { _c.r *= LIT[0]; _c.g *= LIT[1]; _c.b *= LIT[2]; } m.setColorAt(k, _c);
   cnt[t] = k + 1;
 }
 export function endFurniture() {
@@ -215,7 +218,7 @@ export function drawInterior(b) {
   }
   const pc = PARTC[L.use] || PARTC.office;
   for (const w of L.walls) putBox(w.x0, 0, w.z0, w.x1, PART, w.z1, pc[0], pc[1], pc[2]);
-  drawDoors(b, putFurniture);
+  drawDoors(b, putFurniture); openAir = !!b.arena;
   for (const it of L.items) {
     if (it.st === 'gone' || it.st === 'board') continue;
     if (it.tag === 'sup' && ks++ >= Math.ceil(nS * supF)) continue;
@@ -224,6 +227,7 @@ export function drawInterior(b) {
     if (it.st === 'top') putFurniture(it.t, it.x, y, it.z, it.yaw, it.roll || Math.PI / 2 * 0.98, it.pitch || 0, it.tint);
     else putFurniture(it.t, it.x, y, it.z, it.yaw, it.roll || 0, it.pitch || 0, it.tint);
   }
+  openAir = false;
 }
 const PARTC = { station: [0.72, 0.74, 0.76], hospital: [0.84, 0.9, 0.86], clinic: [0.84, 0.9, 0.86], office: [0.84, 0.82, 0.76], apartment: [0.9, 0.82, 0.68], house: [0.92, 0.84, 0.7], shop: [0.88, 0.84, 0.76], restaurant: [0.78, 0.55, 0.42], warehouse: [0.7, 0.72, 0.72], church: [0.88, 0.82, 0.7], hall: [0.8, 0.8, 0.76] };
 // knock things about when a building is overrun

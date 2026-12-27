@@ -6,8 +6,9 @@ import { RD } from './render.js';
 import { drawRopes } from './airlift.js';
 import { A, ST, RO, MD, V, VT, sigState } from './sim.js';
 import { drawPeople, debugClip } from './people.js';
-window.__clip = debugClip;
+window.__clip = debugClip; window.__lit = (x, z) => { litAt(x, z); return LIT.map((v) => +v.toFixed(2)); };
 import { BARS } from './barriers.js';
+import { flipLights, room, shine, litAt, litCar, LIT } from './lights.js';
 import * as THREE from 'three';
 
 function tr(arr, o, x, y, z, yaw) {
@@ -75,6 +76,7 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
       bar(bars, nb, x, by, z, -(w * (1 - hp)) / 2, w * hp, h * 0.62, 0.03); setC(barc, nb, zc ? 0.72 : 0.85 - hp * 0.25, zc ? 0.33 : 0.4 + hp * 0.3, zc ? 0.25 : 0.32); nb++;
     }
   }
+  flipLights();
   drawPeople(dt, vx0, vz0, vx1, vz1, dotMode);
   drawBarriers(vx0, vz0, vx1, vz1, dotMode); drawForts(vx0, vz0, vx1, vz1);
   drawDoors(vx0, vz0, vx1, vz1, dotMode, dt);
@@ -87,9 +89,11 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
   const vl = RD.vl.instanceMatrix.array, cl = RD.vl.instanceColor.array;
   const dm = RD.doors.instanceMatrix.array, dcol = RD.doors.instanceColor.array;
   let nl = 0, ndoor = 0, nrot = 0, nbig = 0, nturret = 0;
-  const glow = RD.glow, cones = RD.cones;
+  const night = W.night, sum = night > 0.15 && !dotMode;
+  // every light goes through here: where many overlap each gives a little less, so a checkpoint never burns out to plain white
+  const via = (m, len) => ({ begin: () => m.begin(), end: () => m.end(), add(x, y, z, sx, sz, yaw, r, g, b, a) { if (sum && y < 4) { a *= room(x, z); shine(x, z, (len ? sz * 0.55 : Math.min(sx, sz) * 0.5), r, g, b, a); } m.add(x, y, z, sx, sz, yaw, r, g, b, a); } });
+  const glow = via(RD.glow, false), cones = via(RD.cones, true);
   glow.begin(); cones.begin();
-  const night = W.night;
   const flick = (id) => ((W.t * 5 + id * 0.37) | 0) % 2;
   for (const v of V) {
     if (v.state === 'gone') continue;
@@ -125,9 +129,10 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
       tr(M.paint.instanceMatrix.array, k * 16, vx, y0, vz, yaw);
       tr(M.detail.instanceMatrix.array, k * 16, vx, y0, vz, yaw);
     }
-    setC(M.paint.instanceColor.array, k, col[0] * dark, col[1] * dark, col[2] * dark);
+    if (air) LIT[0] = LIT[1] = LIT[2] = 1; else litCar(vx, vz);
+    setC(M.paint.instanceColor.array, k, col[0] * dark * LIT[0], col[1] * dark * LIT[1], col[2] * dark * LIT[2]);
     const dd = v.burned ? 0.15 : v.wreck ? 0.6 : 1;
-    setC(M.detail.instanceColor.array, k, dd, dd, dd);
+    setC(M.detail.instanceColor.array, k, dd * LIT[0], dd * LIT[1], dd * LIT[2]);
     if (v.type === 'humvee' && nturret < 40 && !v.flip) {
       // the gun on the roof turns on its own, wherever the gunner is aiming
       const ty = v.ty ?? yaw, bx = -Math.sin(yaw) * 0.35, bz = -Math.cos(yaw) * 0.35;
@@ -161,8 +166,8 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
       if (lit) { if (f) setC(cl, nl, 1, 0.1, 0.1); else setC(cl, nl, 0.15, 0.3, 1); } else setC(cl, nl, 0.25, 0.25, 0.28);
       nl++;
       if (lit && !dotMode) {
-        const big = 9 + night * 18;
-        glow.add(v.x, y0 + 0.2, v.z, big, big, 0, f ? 1 : 0.25, f ? 0.15 : 0.25, f ? 0.3 : 1, 0.22 + night * 0.33);
+        const big = 9 + night * 11;
+        glow.add(v.x, y0 + 0.2, v.z, big, big, 0, f ? 1 : 0.14, f ? 0.14 : 0.3, f ? 0.1 : 1, 0.2 + night * 0.16);
       }
     }
     if (!dotMode && night > 0.3 && !v.wreck && v.state !== 'aband' && v.kind !== 'barrier' && !air && v.type !== 'tank') {
@@ -216,7 +221,7 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
         beamSeen[i] = beamFrame;
         const h = BEAM[i] + Math.sin(W.t * (cop ? 0.35 : 0.9) + i) * (cop ? 0.035 : 0.12);
         const len = cop ? 10 : 5, wid = cop ? 4.2 : 2.6, fx = Math.sin(h), fz = Math.cos(h);
-        cones.add(x + fx * (len / 2 + 0.4), 0.14, z + fz * (len / 2 + 0.4), wid, len, h, 0.88, 0.93, 1, (cop ? 0.42 : 0.22) * night);
+        cones.add(x + fx * (len / 2 + 0.4), 0.14, z + fz * (len / 2 + 0.4), wid, len, h, 0.88, 0.93, 1, (cop ? 0.3 : 0.2) * night);
         glow.add(x + fx * len * 0.9, 0.13, z + fz * len * 0.9, wid * 1.1, wid * 1.1, 0, 0.9, 0.94, 1, (cop ? 0.16 : 0.08) * night);
         nc++;
       }
@@ -230,7 +235,7 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
   }
   { // the stadium's floodlights, while there is power for them (their own generators once it's a shelter)
     const s = C.special.stadiumB, S = W.stadium; if (s && night > 0.05 && S && !S.lost && (S.open || C.lots[s.lot].power)) { const cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2, f = S.dark > W.t ? 0.12 : 1;
-      for (const [x, w] of [[-34, 74], [0, 80], [34, 74]]) glow.add(cx + x, 0.35, cz, w, 66, 0, 0.95, 0.96, 0.84, 0.27 * night * f); for (const x of [-60, -20, 20, 60]) glow.add(cx + x, 9, cz - 33, 60, 40, 0, 1, 0.95, 0.85, 0.16 * night * f);
+      for (const [x, w] of [[-34, 74], [0, 80], [34, 74]]) glow.add(cx + x, 0.35, cz, w, 66, 0, 0.82, 0.93, 0.66, 0.2 * night * f); for (const x of [-60, -20, 20, 60]) glow.add(cx + x, 9, cz - 33, 60, 40, 0, 1, 0.95, 0.85, 0.16 * night * f);
       for (const q of [-1, 1]) for (const r of [-1, 1]) glow.add(cx + q * 67.4, 29, cz + r * 36.9, 13, 13, 0, 1, 0.97, 0.88, 0.8 * night * f); glow.add(s.door.x, 0.4, s.door.z + 8, 18, 30, 0, 1, 0.93, 0.75, 0.4 * night * f); }
   }
   for (const g of C.pumps) if (g.blown) glow.add(g.cx, 0.4, g.cz, 50, 50, 0, 1, 0.45, 0.1, 0.3 + 0.3 * night);

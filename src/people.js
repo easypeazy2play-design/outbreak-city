@@ -1,5 +1,6 @@
 // GPU-animated people: picks a clip for every visible agent from its sim state,
 // crossfades between clips, and writes instance attributes for body + props.
+import { litAt, LIT } from './lights.js';
 import { beginFurniture, endFurniture, drawInterior, putFurniture } from './interiors.js';
 import { LOOT } from './unrest.js';
 import { GUNNER } from './humvee.js';
@@ -155,13 +156,14 @@ function writeBody(k, x, z, yaw, Af, Bf, c0, c1, c2, c3, y = 0) {
   m[o + 8] = s; m[o + 9] = 0; m[o + 10] = c; m[o + 11] = 0; m[o + 12] = x; m[o + 13] = y; m[o + 14] = z; m[o + 15] = 1;
   b.arr.A.set(Af, k * 4); b.arr.B.set(Bf, k * 4);
   b.aCol0.set(c0, k * 4); b.aCol1.set(c1, k * 4); b.aCol2.set(c2, k * 4); b.aCol3.set(c3, k * 4);
+  if (litAt(x, z)) for (const C4 of [b.aCol0, b.aCol1, b.aCol2, b.aCol3]) { C4[k * 4] *= LIT[0]; C4[k * 4 + 1] *= LIT[1]; C4[k * 4 + 2] *= LIT[2]; } // standing in the light
 }
 function writeProp(name, bodyK, Af, Bf, r, g, bb) {
   const p = M.props[name]; if (p.n >= p.cap) return;
   const k = p.n++, src = LODB.m.instanceMatrix.array, dst = p.m.instanceMatrix.array;
   for (let j = 0; j < 16; j++) dst[k * 16 + j] = src[bodyK * 16 + j];
   p.arr.A.set(Af, k * 4); p.arr.B.set(Bf, k * 4);
-  const ic = p.m.instanceColor.array; ic[k * 3] = r; ic[k * 3 + 1] = g; ic[k * 3 + 2] = bb;
+  litAt(src[bodyK * 16 + 12], src[bodyK * 16 + 14]); const ic = p.m.instanceColor.array; ic[k * 3] = r * LIT[0]; ic[k * 3 + 1] = g * LIT[1]; ic[k * 3 + 2] = bb * LIT[2];
 }
 
 const Af = new Float32Array(4), Bf = new Float32Array(4), c0 = new Float32Array(4), c1 = new Float32Array(4), c2 = new Float32Array(4), c3 = new Float32Array(4);
