@@ -194,9 +194,9 @@ export function updateLife(rdt) {
     pv.set(x, 2.3, z).project(RD.camera);
     if (pv.z < 1) {
       tag.style.display = 'block';
-      tag.style.left = ((pv.x + 1) / 2) * canvas.clientWidth + 'px'; tag.style.top = ((1 - pv.y) / 2) * canvas.clientHeight + 'px';
+      tag._x = ((pv.x + 1) / 2) * innerWidth; tag._y = ((1 - pv.y) / 2) * innerHeight; tag.style.translate = `${tag._x.toFixed(1)}px ${tag._y.toFixed(1)}px`;
       tag.className = 'ftag ' + (BADGE[st.code] || 'ok');
-      tag.innerHTML = tagText(p, st);
+      { const t = tagText(p, st); if (tag._t !== t) { tag._t = t; tag.innerHTML = t; } }
     } else tag.style.display = 'none';
   }
   if (performance.now() - lastDossT > 250) renderDossier(false);

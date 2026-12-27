@@ -2,6 +2,7 @@
 // outlines around things (found from the depth of neighbouring pixels), a warm grade and a soft vignette.
 import * as THREE from 'three';
 import { W } from './state.js';
+import { trimUploads } from './trim.js';
 
 let rt = null, quad = null, cam = null, scene = null, samples = -1;
 const FS = `
@@ -47,7 +48,7 @@ export function initPost() {
   });
   quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); quad.frustumCulled = false; scene.add(quad);
 }
-const sz = new THREE.Vector2();
+const sz = new THREE.Vector2(); let tick = 0;
 export function renderPost(renderer, world, camera) {
   renderer.getDrawingBufferSize(sz);
   const want = W.quality === 0 ? 0 : 4;
@@ -57,6 +58,9 @@ export function renderPost(renderer, world, camera) {
     rt = new THREE.WebGLRenderTarget(sz.x, sz.y, { samples: want, depthTexture: dt, depthBuffer: true, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     samples = want;
   }
+  trimUploads(world);
+  // shadows are redrawn for every second picture: nobody sees them trail by a sixtieth of a second, and it halves their cost
+  renderer.shadowMap.autoUpdate = false; if (++tick % (W.quality === 2 && W.camH < 60 ? 1 : 2) === 0 || tick < 4) renderer.shadowMap.needsUpdate = true;
   renderer.setRenderTarget(rt); renderer.render(world, camera);
   renderer.setRenderTarget(null);
   const u = quad.material.uniforms;
@@ -67,7 +71,5 @@ export function renderPost(renderer, world, camera) {
   u.fadeA.value = Math.max(300, W.camH * 1.6); u.fadeB.value = Math.max(900, W.camH * 3.5);
   u.night.value = W.night || 0;
   u.danger.value += ((W.phase >= 5 ? 1 : W.phase >= 3 ? 0.55 : W.phase >= 1 ? 0.2 : 0) - u.danger.value) * 0.02;
-  const sh = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
   renderer.render(scene, cam);
-  renderer.shadowMap.autoUpdate = sh;
 }

@@ -47,7 +47,7 @@ export function buildPeople(grp) {
   TACKLED_DUR = CLIP.tackled.dur;
   CLIPS.forEach((c, i) => (IDX[c.name] = i));
   M = { body: [], props: {} };
-  for (const lod of [0, 1]) {
+  for (const lod of [0, 1, 2]) {
     const cap = lod === 0 ? 2600 : 7000;
     const b = mkInst(CH.geo[lod], cap, bodyMaterial(lod), bodyDepthMaterial(lod));
     for (const k of ['aCol0', 'aCol1', 'aCol2', 'aCol3']) { b[k] = new Float32Array(cap * 4); b.g.setAttribute(k, new THREE.InstancedBufferAttribute(b[k], 4).setUsage(THREE.DynamicDrawUsage)); }
@@ -192,7 +192,7 @@ export function drawPeople(dt, vx0, vz0, vx1, vz1, dotMode) {
   for (const p of Object.values(M.props)) p.n = 0;
   if (!dotMode) {
     SCALE = Math.min(1.45, Math.max(1.16, 1.16 + (W.camH - 170) * 0.0018)); // life size close in, a touch larger once they're specks
-    const lod = W.camH < 150 ? 0 : 1;
+    const lod = W.camH < (W.quality > 1 ? 85 : 60) ? 0 : W.camH < (W.quality > 1 ? 185 : 130) ? 1 : 2;
     LODB = M.body[lod]; LODB.m.visible = true;
     const lethal = CFG.roe === 'lethal' ? true : CFG.roe === 'hold' ? false : W.lethal;
     const mg = 4;

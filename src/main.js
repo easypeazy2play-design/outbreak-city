@@ -55,6 +55,7 @@ import { initMarks, updateMarks, signed } from './marks.js';
 import { updateStrongholds, resetStrongholds, rescueAt, makeStronghold, help as helpFort } from './strongholds.js';
 import * as FORT from './fort.js';
 import { updateQuarantine, resetQuarantine } from './quarantine.js';
+import { remember, settle, between, forgetPlaces } from './smooth.js';
 import { initLife, updateLife, clickSelect, deselect, unfollow, select as selectPerson, updateFeatured, featuredStep, findInteresting, L as LIFE } from './life.js';
 import { updateBrains, resetBrains } from './brain.js';
 import { P as Pmap, ident } from './persons.js';
@@ -68,6 +69,7 @@ const keys = {};
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
 
 function freshWorld() {
+  forgetPlaces();
   if (typeof deselect === 'function' && LIFE.sel >= 0) deselect();
   Object.assign(W, {
     t: 0, clock: 13.25 * 3600, phase: 0, phaseT: [null, null, null, null, null, null], phaseSimT: [0, 0, 0, 0, 0, 0],
@@ -358,7 +360,7 @@ function fillSettings() {
       row.appendChild(inp); row.appendChild(val);
     } else if (type === 'select') {
       inp = document.createElement('select'); for (const o of a) { const op = document.createElement('option'); op.value = o; op.textContent = o; inp.appendChild(op); }
-      inp.value = CFG[k]; inp.onchange = () => { CFG[k] = inp.value; if (k === 'quality') { if (inp.value === 'auto') W.quality = 2; applyQuality(); } };
+      inp.value = CFG[k]; inp.onchange = () => { CFG[k] = inp.value; if (k === 'quality') { if (inp.value === 'auto') { W.quality = 2; rung = 0; } applyQuality(); } };
       row.appendChild(inp);
     } else {
       inp = document.createElement('input'); inp.type = 'checkbox'; inp.checked = !!CFG[k]; inp.onchange = () => { CFG[k] = inp.checked; if (k === 'music') { setMusicOn(inp.checked); updMus(); } };
@@ -383,7 +385,7 @@ const calm = (t) => (t === t.toUpperCase() ? t[0] + t.slice(1).toLowerCase() : t
 function updateHud(dt) {
   { const wl = weatherLabel(); const ct = `${fmtClock(W.clock)}<small>${dayN() ? dayN() + dayLabel().toLowerCase() : dayLabel()}${wl ? ', ' + wl : ''}</small>`; if (ct !== W._ct) { W._ct = ct; $('clockT').innerHTML = ct; } }
   const ph = PHASES[W.phase];
-  $('phaseT').textContent = W.ended || W.over ? calm((W.ended || W.over).title) : W.phase === 0 ? (W.outbreakT >= 0 ? 'Nobody has noticed yet' : 'Ordinary day') : ph.name;
+  put($('phaseT'), W.ended || W.over ? calm((W.ended || W.over).title) : W.phase === 0 ? (W.outbreakT >= 0 ? 'Nobody has noticed yet' : 'Ordinary day') : ph.name);
   $('phaseT').style.color = W.ended ? (W.standDown ? '#b7c99a' : '#e98a72') : W.phase === 0 && W.outbreakT >= 0 ? '#e98a72' : ph.col;
   if (W.lastMsg !== W._msg) { W._msg = W.lastMsg; W._msgT = performance.now(); $('lastMsg').textContent = W.lastMsg || ''; }
   $('lastMsg').style.opacity = performance.now() - (W._msgT || 0) < 9000 ? 1 : 0;
@@ -396,13 +398,13 @@ function updateHud(dt) {
   }
   const roe = CFG.roe === 'lethal' ? true : CFG.roe === 'hold' ? false : W.lethal;
   const allClear = W.ended && W.standDown;
-  $('st1').textContent = allClear ? 'All clear' : W.ended ? 'Radio silent' : W.phase === 0 ? 'Dispatch ready' : W.phase >= 4 ? (W.phase >= 5 ? 'Military in command' : 'Guard in command') : 'Dispatch swamped';
-  $('st1').className = 'led ' + (allClear || W.phase === 0 ? 'g' : W.phase >= 4 || W.ended ? 'r' : 'a');
-  $('st2').textContent = !roe ? 'Weapons hold' : W.headDoc ? 'Aim for the head' : 'Weapons free';
-  $('st2').className = 'led ' + (!roe ? 'a' : 'r');
+  put($('st1'), allClear ? 'All clear' : W.ended ? 'Radio silent' : W.phase === 0 ? 'Dispatch ready' : W.phase >= 4 ? (W.phase >= 5 ? 'Military in command' : 'Guard in command') : 'Dispatch swamped');
+  cls($('st1'), 'led ' + (allClear || W.phase === 0 ? 'g' : W.phase >= 4 || W.ended ? 'r' : 'a'));
+  put($('st2'), !roe ? 'Weapons hold' : W.headDoc ? 'Aim for the head' : 'Weapons free');
+  cls($('st2'), 'led ' + (!roe ? 'a' : 'r'));
   // banner
   const bn = $('banner');
-  if (W.banner) { bn.style.display = 'block'; bn.style.opacity = Math.min(1, W.banner.t); $('bannerT').textContent = calm(W.banner.text); $('bannerS').textContent = W.banner.sub; { const at = W.banner.at, far = at && (Math.abs(at.x - cam.x) + Math.abs(at.z - cam.z) > 90 || cam.h > 420); $('bannerGo').style.display = far ? '' : 'none'; } $('bannerT').style.color = W.ended && W.standDown ? '#b7c99a' : PHASES[W.phase].col; }
+  if (W.banner) { bn.style.display = 'block'; bn.style.opacity = Math.min(1, W.banner.t); put($('bannerT'), calm(W.banner.text)); put($('bannerS'), W.banner.sub); { const at = W.banner.at, far = at && (Math.abs(at.x - cam.x) + Math.abs(at.z - cam.z) > 90 || cam.h > 420); $('bannerGo').style.display = far ? '' : 'none'; } $('bannerT').style.color = W.ended && W.standDown ? '#b7c99a' : PHASES[W.phase].col; }
   else bn.style.display = 'none';
   hudT += dt;
   if (hudT > 0.3) {
@@ -419,9 +421,9 @@ function updateHud(dt) {
       ['Explosions', fmt(W.stats.explosions)], ['Buildings lost', fmt(W.stats.buildingsLost)], ['Bridges down', fmt(W.stats.bridgesDown)],
     ];
     $('fps').textContent = `${Math.round(fpsEma)} FPS · ${['low', 'med', 'high'][W.quality]}`;
-    $('statRows').innerHTML = rows.map(([a, b, c]) => `<div class="sr ${c || ''}"><span>${a}</span><b>${b}</b></div>`).join('');
-    $('ticker').textContent = W.news || '';
-    $('ticker').className = W.newsMode || '';
+    if (document.body.classList.contains('info')) $('statRows').innerHTML = rows.map(([a, b, c]) => `<div class="sr ${c || ''}"><span>${a}</span><b>${b}</b></div>`).join('');
+    put($('ticker'), W.news || '');
+    cls($('ticker'), W.newsMode || '');
     drawSpark();
     { const E = W.ended || W.over; if (E && W.endShown !== E.title && W.t > (E.t || 0)) { W.endShown = E.title; showReport(); } }
   }
@@ -446,6 +448,10 @@ function showReport() {
   $('report').style.display = 'block';
 }
 
+// labels are slid into place, which costs the browser next to nothing; moving their left and top edges means a new layout every time
+let VW = 1, VH = 1;
+const at = (d, x, y) => { const X = Math.round(x * 2) / 2, Y = Math.round(y * 2) / 2; if (d._x !== X || d._y !== Y) { d._x = X; d._y = Y; d.style.translate = `${X}px ${Y}px`; } };
+const show = (d, how) => { if (d._d !== how) { d._d = how; d.style.display = how; } }, put = (e, t) => { if (e._t !== t) { e._t = t; e.textContent = t; } }, cls = (e, c) => { if (e._c !== c) { e._c = c; e.className = c; } };
 // speech bubbles
 const bubbles = [];
 for (let k = 0; k < 14; k++) { const d = document.createElement('div'); d.className = 'bub'; $('bubbles').appendChild(d); bubbles.push(d); }
@@ -453,12 +459,12 @@ const pv = new THREE.Vector3();
 // notes never cover each other or the name tag of the person you follow: a new one goes on top of the pile
 let notes = [];
 function putNote(d) {
-  const sx = ((pv.x + 1) / 2) * canvas.clientWidth; let sy = ((1 - pv.y) / 2) * canvas.clientHeight;
+  const sx = ((pv.x + 1) / 2) * VW; let sy = ((1 - pv.y) / 2) * VH;
   for (let n = 0; n < 5; n++) { const q = notes.find(([x, y]) => Math.abs(x - sx) < 135 && Math.abs(y - sy) < 24); if (!q) break; sy = q[1] - 25; }
-  notes.push([sx, sy]); d.style.left = sx + 'px'; d.style.top = sy + 'px';
+  notes.push([sx, sy]); at(d, sx, sy);
 }
 function updateBubbles(vx0, vz0, vx1, vz1) {
-  let k = 0; notes = []; const tg = $('ftag'); if (tg && tg.style.display === 'block') notes.push([parseFloat(tg.style.left), parseFloat(tg.style.top) + 4]);
+  let k = 0; notes = []; const tg = $('ftag'); if (tg && tg.style.display === 'block') notes.push([tg._x, tg._y + 4]);
   if (cam.h < 190) {
     for (let i = 0; i < A.n && k < bubbles.length; i++) {
       if (A.say[i] <= 0 || A.st[i] !== ST.ALIVE) continue;
@@ -466,9 +472,9 @@ function updateBubbles(vx0, vz0, vx1, vz1) {
       if (x < vx0 || x > vx1 || z < vz0 || z > vz1) continue;
       pv.set(x, 2.4, z).project(RD.camera);
       const d = bubbles[k++];
-      d.style.display = 'block'; d.textContent = A.sayT[i];
+      show(d, 'block'); put(d, A.sayT[i]);
       putNote(d);
-      d.className = 'bub ' + (A.role[i] === RO.CIV ? 'civ' : 'cop');
+      cls(d, 'bub ' + (A.role[i] === RO.CIV ? 'civ' : 'cop'));
     }
   }
   // drivers and loudspeakers
@@ -477,15 +483,15 @@ function updateBubbles(vx0, vz0, vx1, vz1) {
     if (!(v.sayUntil > W.t) || v.state === 'gone' || v.x < vx0 || v.x > vx1 || v.z < vz0 || v.z > vz1) continue;
     pv.set(v.x, 2.2, v.z).project(RD.camera);
     const d = bubbles[k++];
-    d.style.display = 'block'; d.textContent = v.sayT;
+    show(d, 'block'); put(d, v.sayT);
     putNote(d);
-    d.className = 'bub ' + (v.kind === 'unit' ? 'cop' : 'civ');
+    cls(d, 'bub ' + (v.kind === 'unit' ? 'cop' : 'civ'));
   }
-  for (; k < bubbles.length; k++) bubbles[k].style.display = 'none';
+  for (; k < bubbles.length; k++) show(bubbles[k], 'none');
 }
 
 // ---------------- quality / sizing ----------------
-let lastW = 0, lastH = 0, lastPR = 0, fpsEma = 60, lowT = 0, highT = 0, qualT = 0;
+let lastW = 0, lastH = 0, lastPR = 0, fpsEma = 60, lowT = 0, highT = 0, rung = 0, quietT = 0, sinceUp = 99;
 W.quality = 2;
 function applyQuality() {
   const q = CFG.quality === 'high' ? 2 : CFG.quality === 'medium' ? 1 : CFG.quality === 'low' ? 0 : W.quality;
@@ -493,17 +499,22 @@ function applyQuality() {
   const size = q === 0 ? 1024 : 2048;
   if (RD.sun.shadow.mapSize.x !== size) { RD.sun.shadow.mapSize.set(size, size); if (RD.sun.shadow.map) { RD.sun.shadow.map.dispose(); RD.sun.shadow.map = null; } }
 }
-function pixelRatio() { return W.quality === 2 ? Math.min(window.devicePixelRatio || 1, 1.5) : W.quality === 1 ? 1 : 0.8; }
+function pixelRatio() { const d = window.devicePixelRatio || 1; return CFG.quality === 'auto' ? Math.min(d, SHARP[rung][1]) : W.quality === 2 ? Math.min(d, 1.5) : W.quality === 1 ? 1 : 0.8; }
 function sizeIfNeeded(w, h) {
   const pr = pixelRatio();
   if (w !== lastW || h !== lastH || pr !== lastPR) { RD.renderer.setPixelRatio(pr); RD.renderer.setSize(w, h, false); lastW = w; lastH = h; lastPR = pr; }
 }
+// [detail, sharpness] from best to plainest
+const SHARP = [[2, 1.5], [2, 1.25], [1, 1.15], [1, 1], [0, 0.9], [0, 0.75]];
 function autoQuality(rdt) {
   fpsEma = fpsEma * 0.95 + (1 / Math.max(rdt, 1e-3)) * 0.05;
   if (CFG.quality !== 'auto') return;
-  if (fpsEma < 34) { lowT += rdt; highT = 0; } else if (fpsEma > 57) { highT += rdt; lowT = 0; } else { lowT = 0; highT = 0; }
-  if (lowT > 3 && W.quality > 0) { W.quality--; lowT = 0; applyQuality(); }
-  if (highT > 20 && W.quality < 2) { W.quality++; highT = 0; applyQuality(); }
+  // a little less sharp first, then plainer: small steps that keep it above fifty pictures a second. Only the drawing can be helped this way,
+  // so nothing is given up while it's the city itself that is slow. A step up that didn't hold is not tried again for a good while
+  const slow = fpsEma < (rung > 2 ? 40 : 50) && W.simMs < 0.6 * 1000 / fpsEma; quietT -= rdt; sinceUp += rdt;
+  if (slow) { lowT += rdt; highT = 0; } else if (fpsEma > 57) { highT += rdt; lowT = 0; } else { lowT = 0; highT = 0; }
+  if (lowT > (fpsEma < 30 ? 1.2 : 2.5) && rung < SHARP.length - 1) { rung++; lowT = 0; highT = 0; if (sinceUp < 30) quietT = 180; W.quality = SHARP[rung][0]; applyQuality(); }
+  if (highT > 20 && quietT <= 0 && rung > 0) { rung--; highT = 0; lowT = 0; sinceUp = 0; W.quality = SHARP[rung][0]; applyQuality(); }
 }
 
 // ---------------- X-ray ----------------
@@ -516,7 +527,7 @@ function cycleXray() { W.xray = XR[(XR.indexOf(W.xray) + 1) % XR.length]; $('xra
 $('xrayBtn').onclick = cycleXray;
 function updateCut(dt) {
   let r = null;
-  if (mouse.in && !(drag && drag.moved)) { const q = canvas.getBoundingClientRect(); ndc.set(((mouse.x - q.left) / q.width) * 2 - 1, -((mouse.y - q.top) / q.height) * 2 + 1); ray.setFromCamera(ndc, RD.camera); r = ray.ray; }
+  if (mouse.in && !(drag && drag.moved)) { ndc.set((mouse.x / VW) * 2 - 1, -(mouse.y / VH) * 2 + 1); ray.setFromCamera(ndc, RD.camera); r = ray.ray; }
   updateOpen(dt, { ray: r, follow: W.followAt, h: cam.h });
 }
 // labels over buildings with infected inside
@@ -537,17 +548,17 @@ function updateLabels(vx0, vz0, vx1, vz1) {
     const hy = b.shelter ? 20 : roofY(b.h) * (1 - (b.open || 0));
     pv.set((b.x0 + b.x1) / 2, hy + 1, (b.z0 + b.z1) / 2).project(RD.camera);
     const d = labels[k++];
-    d.style.display = 'flex';
+    show(d, 'flex');
     const t = b.inf + (near ? `<em>${b.occ > 0 ? `inside, ${b.occ} trapped` : 'inside'}</em>` : ''); if (d._t !== t) { d._t = t; d.innerHTML = t; }
-    d.style.left = ((pv.x + 1) / 2) * canvas.clientWidth + 'px'; d.style.top = ((1 - pv.y) / 2) * canvas.clientHeight + 'px';
+    at(d, ((pv.x + 1) / 2) * VW, ((1 - pv.y) / 2) * VH);
   }
-  for (; k < labels.length; k++) labels[k].style.display = 'none';
+  for (; k < labels.length; k++) show(labels[k], 'none');
 }
 
 initFortCard($('fort'), () => { if (LIFE.sel >= 0) deselect(); });
 initMarks({ root: $('bubbles'), cam, canvas, go: (it) => { W.director = false; updDirBtn(); unfollow(); cam.tx = { x: it.x, z: it.z, h: Math.min(cam.h, it.kind === 'fort' ? 130 : 95) }; if (it.pick) it.pick(); } });
-function onScreen(x, y, z) { pv.set(x, y, z).project(RD.camera); const sx = ((pv.x + 1) / 2) * canvas.clientWidth, sy = ((1 - pv.y) / 2) * canvas.clientHeight; return pv.z > 1 || sx < -30 || sy < -10 || sx > canvas.clientWidth + 30 || sy > canvas.clientHeight + 60 ? null : [sx, sy]; }
-onScreen.raw = (x, y, z) => { pv.set(x, y, z).project(RD.camera); return pv.z > 1 ? null : [((pv.x + 1) / 2) * canvas.clientWidth, ((1 - pv.y) / 2) * canvas.clientHeight]; };
+function onScreen(x, y, z) { pv.set(x, y, z).project(RD.camera); const sx = ((pv.x + 1) / 2) * VW, sy = ((1 - pv.y) / 2) * VH; return pv.z > 1 || sx < -30 || sy < -10 || sx > VW + 30 || sy > VH + 60 ? null : [sx, sy]; }
+onScreen.raw = (x, y, z) => { pv.set(x, y, z).project(RD.camera); return pv.z > 1 ? null : [((pv.x + 1) / 2) * VW, ((1 - pv.y) / 2) * VH]; };
 fortMarks.follow = (pid) => selectPerson(pid);
 initFortCard.go = (m) => { W.director = false; updDirBtn(); cam.tx = { x: m.x, z: m.z, h: Math.min(cam.h, 70) }; m.pick(); };
 function flashHint(t) { const h = $('toolhint'); h.style.display = 'block'; h.textContent = t; setTimeout(() => { if (!W.tool) h.style.display = 'none'; }, 2500); }
@@ -558,9 +569,9 @@ function updateStrongLabels(vx0, vz0, vx1, vz1) {
   let k = 0;
   if (W.strikeWarn) {
     pv.set(W.strikeWarn.x, 1, W.strikeWarn.z).project(RD.camera); const d = slabs[k++], t = '<span class="f">Airstrike</span><span class="t">planes inbound<em>clear the street</em></span>';
-    d.style.display = 'block'; d.className = 'slab strike' + (cam.h > 330 ? ' far' : ''); d.style.left = ((pv.x + 1) / 2) * canvas.clientWidth + 'px'; d.style.top = ((1 - pv.y) / 2) * canvas.clientHeight + 'px'; if (d._t !== t) { d._t = t; d.innerHTML = t; }
+    show(d, 'block'); cls(d, 'slab strike' + (cam.h > 330 ? ' far' : '')); at(d, ((pv.x + 1) / 2) * VW, ((1 - pv.y) / 2) * VH); if (d._t !== t) { d._t = t; d.innerHTML = t; }
   }
-  for (; k < slabs.length; k++) slabs[k].style.display = 'none';
+  for (; k < slabs.length; k++) show(slabs[k], 'none');
 }
 // horde markers: how many, and which way they are going. The bigger the horde, the bigger the number.
 const hlabs = [];
@@ -574,26 +585,27 @@ function updateHordeLabels(vx0, vz0, vx1, vz1) {
     if (k >= hlabs.length) break;
     if (h.x < vx0 - 20 || h.x > vx1 + 20 || h.z < vz0 - 20 || h.z > vz1 + 20) continue;
     pv.set(h.x, 5, h.z).project(RD.camera);
-    const sx = ((pv.x + 1) / 2) * canvas.clientWidth, sy = ((1 - pv.y) / 2) * canvas.clientHeight - (cam.h < 200 ? 26 : 0);
+    const sx = ((pv.x + 1) / 2) * VW, sy = ((1 - pv.y) / 2) * VH - (cam.h < 200 ? 26 : 0);
     if (placed.some(([px, py]) => Math.abs(px - sx) < (words ? 120 : 62) && Math.abs(py - sy) < (words ? 46 : 28))) continue;
     placed.push([sx, sy]);
     const L = hlabs[k++], d = L.d;
-    d.style.display = 'block'; d.style.left = sx + 'px'; d.style.top = sy + 'px'; L.n.style.fontSize = Math.round(17 + Math.min(17, Math.sqrt(h.n) * 0.85)) + 'px';
+    show(d, 'block'); at(d, sx, sy); { const f = Math.round(17 + Math.min(17, Math.sqrt(h.n) * 0.85)); if (L.f !== f) { L.f = f; L.n.style.fontSize = f + 'px'; } }
     const moving = h.field && !(h.dwell > 0); setT(L.b, String(h.n)); setT(L.w, !words ? '' : moving ? `to ${locName(h.tx, h.tz)}` : '');
     L.a.classList.toggle('off', !moving);
     if (moving) {
       pv2.set(h.tx, 2, h.tz).project(RD.camera);
-      const tx = ((pv2.x + 1) / 2) * canvas.clientWidth, ty = ((1 - pv2.y) / 2) * canvas.clientHeight;
-      L.a.style.transform = `rotate(${Math.atan2(ty - sy, tx - sx)}rad)`;
+      const tx = ((pv2.x + 1) / 2) * VW, ty = ((1 - pv2.y) / 2) * VH;
+      { const r = Math.atan2(ty - sy, tx - sx).toFixed(1); if (L.r !== r) { L.r = r; L.a.style.transform = `rotate(${r}rad)`; } }
     }
   }
-  for (; k < hlabs.length; k++) hlabs[k].d.style.display = 'none';
+  for (; k < hlabs.length; k++) show(hlabs[k].d, 'none');
 }
 
 // ---------------- loop ----------------
 let last = performance.now(), dirT = 0;
-let errShown = 0;
+let errShown = 0, owed = 0;
 function simStep(dt) {
+  remember();
   W.t += dt; W.clock += dt * W.clockRate; W.night = 1 - daylight();
   updateAgents(dt); updateVehicles(dt); updateWorldTick(dt); updateBarriers(dt); updateBuildingsTick(dt); updateIndoor(dt); updateDirector(dt); updateHordes(dt); updatePlaces(dt); updateTrek(dt); updateBridges(dt); updateMoments(dt); updatePush(dt); updateEscape(dt); updateStadium(dt); updateRuin(dt); updateStrongholds(dt); updateQuarantine(dt); updateWindows(dt); updateHospital(dt); updateWeather(dt); updateUnrest(dt); updateHumvees(dt); updateFatigue(dt); updateCars(dt); updateActs(dt); updateBrains(dt, W.camView, LIFE.sel, W.featured); updateResponse(dt); updateDecay(dt); updateAICmd(dt); pumpAI();
 }
@@ -642,21 +654,20 @@ function frameBody(now) {
   // simulate
   const t0 = performance.now();
   if (!W.paused && !W.hold) {
-    const simDt = rdt * W.speed;
-    const maxStep = W.speed >= 4 ? 0.08 : 0.05;
-    const steps = Math.max(1, Math.ceil(simDt / maxStep)), dt = simDt / steps;
-    for (let s = 0; s < steps; s++) {
-      simStep(dt);
-    }
+    // the city moves on in steps of a thirtieth of a second (longer ones when it is sped up, or on a slow machine), however fast
+    // the pictures come; smooth.js fills in between. If the steps can't keep up, time runs a little slower instead of the picture stalling
+    const H = W.speed >= 4 ? 0.08 : W.speed >= 2 || fpsEma < 40 ? 0.05 : 1 / 30; owed += rdt * W.speed;
+    while (owed >= H) { simStep(H); owed -= H; if (performance.now() - t0 > 45 && owed >= H) { owed = 0; break; } }
+    settle(); between(owed / H);
   }
   W.simMs = W.simMs * 0.9 + (performance.now() - t0) * 0.1 || 0;
   // render
-  const w = canvas.clientWidth, h = canvas.clientHeight;
+  VW = canvas.clientWidth; VH = canvas.clientHeight; const w = VW, h = VH; // read once: asking again after moving a label makes the browser lay the whole page out again
   W.camH = cam.h; W.camX = cam.x; W.camZ = cam.z; U.uTime.value = W.t;
   autoQuality(rdt);
   sizeIfNeeded(w, h);
-  W.agentShadows = W.quality === 2 ? cam.h < 300 : W.quality === 1 ? cam.h < 160 : false;
-  W.vehShadows = W.quality > 0 || cam.h < 200;
+  W.agentShadows = W.quality === 2 ? cam.h < 190 : W.quality === 1 ? cam.h < 130 : false; // from higher up a person's shadow is a pixel or two
+  W.vehShadows = cam.h < (W.quality > 0 ? 420 : 200);
   placeCamera(cam, w, h); RD.camPitch = cam.vpitch;
   const F = footprint(cam), vx0 = F.x0, vx1 = F.x1, vz0 = F.z0, vz1 = F.z1;
   updateCut(rdt);
@@ -686,4 +697,4 @@ function frameBody(now) {
 updSpeed();
 requestAnimationFrame(frame);
 window.__sendUnit = sendUnit; window.__decayAt = decayAt; window.__fort = { make: makeStronghold, open: openFort, help: helpFort, KEPT, plan: FORT.plan, F: FORT }; window.__BARS = BARS; window.__barLine = barrierLineAt; window.__setHide = (i, b) => { A.mode[i] = 3; A.tgt[i] = b; A.panic[i] = 0.5; }; window.__setZD = (i, b) => { A.mode[i] = 14; A.nd[i] = b; A.tm[i] = 60; }; window.__W = W; window.__S = S; window.__cam = cam; window.__A = A; window.__V = V; window.__C = C; window.__U = UNITS;
-window.__mkV = makeVehicle; window.__cause = cause; window.__runEvent = runEvent; window.__goingOn = goingOn; window.__events = toggleEvents; window.__UNITS = UNITS; window.__layout = layout; window.__nav = navOf; window.__exitF = exitField; window.__ensure = ensure; window.__ident = ident; window.__breakIn = (b, n) => { breakDoor(b); for (let k = 0; k < n; k++) { const i = spawnZombie(b.door.x, b.door.z); if (i >= 0) { comeIn(b, i); A.st[i] = 0; } } }; window.__DIR = DIR; window.__openStadium = openStadium; window.__arrive = arrive; window.__infectAt = (b, n) => { const sc = ensure(b); for (const c of sc.civ.slice(0, n)) c.bite = 0.5; }; window.__NAV = NAV; window.__DET = DET; window.__GROUPS = GROUPS; window.__ignite = igniteBuilding; window.__CH = CH; window.__CLIPS = CLIPS; window.__clipOf = debugClip; window.__INS = INS; window.__dbg = { CAR: CAR_, GUNNER, ACT, spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill, BD: () => BODIES }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__useOf = useOf; window.__CAR = CAR_; window.__horde = hordeAt; window.__wreck = wreckV; window.__music = musicState; window.__formCrew = formCrew; window.__LOOT = LOOT; window.__winsOf = winsOf; window.__hitWindow = hitWindow; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__DECAY = DECAY; window.__DECAYT = pokeDecay; window.__RD = RD; window.__run = (sec, dt = 0.05) => { const t0 = performance.now(); for (let t = 0; t < sec; t += dt) simStep(dt); return performance.now() - t0; }; window.__stations = stations; window.__report = showReport;
+window.__RD = RD; window.__mkV = makeVehicle; window.__cause = cause; window.__runEvent = runEvent; window.__goingOn = goingOn; window.__events = toggleEvents; window.__UNITS = UNITS; window.__layout = layout; window.__nav = navOf; window.__exitF = exitField; window.__ensure = ensure; window.__ident = ident; window.__breakIn = (b, n) => { breakDoor(b); for (let k = 0; k < n; k++) { const i = spawnZombie(b.door.x, b.door.z); if (i >= 0) { comeIn(b, i); A.st[i] = 0; } } }; window.__DIR = DIR; window.__openStadium = openStadium; window.__arrive = arrive; window.__infectAt = (b, n) => { const sc = ensure(b); for (const c of sc.civ.slice(0, n)) c.bite = 0.5; }; window.__NAV = NAV; window.__DET = DET; window.__GROUPS = GROUPS; window.__ignite = igniteBuilding; window.__CH = VH; window.__CLIPS = CLIPS; window.__clipOf = debugClip; window.__INS = INS; window.__dbg = { CAR: CAR_, GUNNER, ACT, spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill, BD: () => BODIES }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__useOf = useOf; window.__CAR = CAR_; window.__horde = hordeAt; window.__wreck = wreckV; window.__music = musicState; window.__formCrew = formCrew; window.__LOOT = LOOT; window.__winsOf = winsOf; window.__hitWindow = hitWindow; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__DECAY = DECAY; window.__DECAYT = pokeDecay; window.__RD = RD; window.__run = (sec, dt = 0.05) => { const t0 = performance.now(); for (let t = 0; t < sec; t += dt) simStep(dt); return performance.now() - t0; }; window.__stations = stations; window.__report = showReport;

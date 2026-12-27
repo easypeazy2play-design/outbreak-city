@@ -45,13 +45,13 @@ export function updateMarks(project, extra, ties = []) { // ties: [{ a, b }] str
   let k = 0; const far = cam.h > 520, close = cam.h < 60;
   for (const it of list) {
     const q = project(it.x, it.y, it.z); if (!q || k >= pool.length) continue; const m = pool[k++];
-    m.it = it; m.d.style.display = 'block'; m.d.style.transform = `translate(${q[0].toFixed(1)}px, ${Math.max(q[1], 112).toFixed(1)}px)`;
+    m.it = it; if (!m.on) { m.on = true; m.d.style.display = 'block'; } { const t = `translate(${q[0].toFixed(1)}px, ${Math.max(q[1], 112).toFixed(1)}px)`; if (m.tf !== t) { m.tf = t; m.d.style.transform = t; } }
     set(m.d, 'cls', 'mk s' + it.s + (it.kind === 'fort' ? ' fort' : it.kind === 'run' ? ' run' : '') + (it.hue ? ' hued' : '') + (far ? ' far' : close ? ' close' : '') + (cam.h < 230 ? ' named' : '') + (W.tool ? ' off' : ''));
     if (m.hue !== it.hue) { m.hue = it.hue; m.d.style.setProperty('--hue', it.hue || 'transparent'); }
     set(m.c, 'html', ICON[it.kind] + (it.badge ? `<b>${it.badge}</b>` : '')); set(m.t, 'html', `${it.name}<em>${it.sub}</em>`);
   }
   drawRoutes([...ties.map((t) => ({ x: t.a.b.door.x, z: t.a.b.door.z, route: [0, [t.b.b.door.x, t.b.b.door.z]], hue: '#e6d6a4' })), ...list.filter((q) => q.route && q.route.length > 1)], project.raw);
-  for (; k < pool.length; k++) if (pool[k].d.style.display !== 'none') { pool[k].d.style.display = 'none'; pool[k].it = null; }
+  for (; k < pool.length; k++) if (pool[k].on) { pool[k].on = false; pool[k].d.style.display = 'none'; pool[k].it = null; }
 }
 
 // the way a group is walking: a dashed line in its own colour, chalked along the pavement

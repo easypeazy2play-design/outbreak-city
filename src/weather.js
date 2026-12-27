@@ -81,10 +81,10 @@ export function initWeatherFx() {
 export function drawWeatherFx(dt, camH) {
   if (!cv) return;
   const w = innerWidth, h = innerHeight;
+  const rain = W.rainK || 0, fog = W.fogK || 0, heat = W.heatK || 0, dry = rain <= 0.01 && fog <= 0.01 && heat <= 0.01;
+  if (dry !== cv._dry) { cv._dry = dry; cv.style.display = dry ? 'none' : ''; } if (dry) return; // a clear sky costs nothing
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   cx.clearRect(0, 0, w, h);
-  const rain = W.rainK || 0, fog = W.fogK || 0, heat = W.heatK || 0;
-  if (rain <= 0.01 && fog <= 0.01 && heat <= 0.01) return;
   const zoom = Math.max(0.35, Math.min(1.6, 120 / Math.max(20, camH)));
   // fog and rain are lit by the city: grey by day, nearly black at night
   const nl = 1 - 0.78 * (W.night || 0), fc = (c) => Math.round(c * nl);

@@ -820,15 +820,18 @@ function beside(i, t, dt) {
   if (d > 0.16) { steer(i, px, pz, Math.min(2.8, Math.max(0.7, d * 5)), dt, 0.02); if (d > 0.4) return false; } else A.vx[i] = A.vz[i] = 0;
   A.h[i] += angDiff(A.h[i], ph) * Math.min(1, dt * 9); kneel(i); return true;
 }
-export function updateAgents(dt) {
+export function updateAgents(step) {
   ZK = Math.max(1, CFG.brutal || 1);
-  frameNo++; looks = 5; if (updatePaths(dt)) recomputeFields();
+  frameNo++; looks = 3; if (updatePaths(step)) recomputeFields();
+  // people nobody can see (or who are only specks from up here) take every other turn, twice as long: same city, half the work
+  const cv = W.camView, half = cv && step < 0.085, far = half && cv.h > 330, vx0 = cv ? cv.x0 - 18 : 0, vx1 = cv ? cv.x1 + 18 : 0, vz0 = cv ? cv.z0 - 18 : 0, vz1 = cv ? cv.z1 + 18 : 0;
   rebuildGrid();
   const sightDay = 14, sightNight = 9; // the dead see poorly: sound (and light at night) does most of the work
   const sight = (sightDay + (sightNight - sightDay) * W.night) * (0.8 + 0.2 * ZK) * (W.sightK ?? 1);
   for (let i = 0; i < A.n; i++) {
     const s = A.st[i];
-    if (s === ST.FREE) continue;
+    if (s === ST.FREE) continue; let dt = step;
+    if (half && s !== ST.CORPSE && (far || A.x[i] < vx0 || A.x[i] > vx1 || A.z[i] < vz0 || A.z[i] > vz1)) { if ((i + frameNo) & 1) continue; dt = step * 2; }
     if (A.x[i] !== A.x[i] || A.z[i] !== A.z[i]) { release(i); continue; } // NaN guard
     if (A.say[i] > 0) A.say[i] -= dt;
     if (s === ST.CORPSE) {
@@ -880,7 +883,7 @@ export function updateAgents(dt) {
       if (A.bite[i] <= 0) { A.bite[i] = 0.001; kill(i, 'turn'); }
     }
   }
-  BODY.cx = W.camX ?? 0; BODY.cz = W.camZ ?? 0; BODY.view = 60 + (W.camH || 100) * 1.6; solveBodies(A, dt, W.t, BODY);
+  BODY.cx = W.camX ?? 0; BODY.cz = W.camZ ?? 0; BODY.view = 60 + (W.camH || 100) * 1.6; solveBodies(A, step, W.t, BODY);
 }
 
 function scan(g, i, r, fn) {
@@ -1791,6 +1794,7 @@ export function updateVehicles(dt) {
       const key = cx * 4096 + cz; let a = SOLID.get(key); if (!a) SOLID.set(key, a = []); a.push(v);
     }
   }
+  FW = V.filter((v) => v.kind === 'fw' || v.state === 'fw');
   let civCars = 0, fwCars = 0;
   for (let k = 0; k < V.length; k++) {
     const v = V[k];
@@ -1999,10 +2003,11 @@ function updateLoose(v, dt) {
   if (v.tm <= 0) { if (v.armored || !snapToRoad(v)) { v.lsp = 0; if (v.sp < 0.5) { if (v.armored && v.onArrive) { v.state = 'stop'; v.onArrive(v, true); } else abandon(v); } } }
 }
 
+let FW = []; // everything on the freeway, listed once a step
 function updateFw(v, dt) {
   // freeway: lane following + lane changes + random crashes in late phases
   let gap = 60;
-  for (const w of V) {
+  for (const w of FW) {
     if (w === v || w.state !== 'fw' && !(w.kind === 'fw' && w.wreck)) continue;
     if (Math.abs(w.z - v.z) > 2.2) continue;
     const d = (w.x - v.x) * v.dir;
@@ -2015,7 +2020,7 @@ function updateFw(v, dt) {
     const nl = clamp(v.lane + (Math.random() < 0.5 ? -1 : 1), 0, 3);
     const nz = FWY_Z + v.dir * FW_LANES[nl];
     let ok = true;
-    for (const w of V) if ((w.kind === 'fw') && w !== v && Math.abs(w.z - nz) < 2 && Math.abs(w.x - v.x) < 12) { ok = false; break; }
+    for (const w of FW) if ((w.kind === 'fw') && w !== v && Math.abs(w.z - nz) < 2 && Math.abs(w.x - v.x) < 12) { ok = false; break; }
     if (ok) v.lane = nl;
   }
   v.lz = FWY_Z + v.dir * FW_LANES[v.lane];
@@ -2032,7 +2037,7 @@ function updateFw(v, dt) {
   }
   if (W.phase >= 3) v.panic = 1;
   if (v.sp > 3) {
-    for (const w of V) {
+    for (const w of FW) {
       if (w === v || w.kind !== 'fw' || w.state === 'gone') continue;
       if (Math.abs(w.z - v.z) < 1.9 && Math.abs(w.x - v.x) < (v.L + w.L) / 2 && v.sp > 8) { if (!w.wreck && Math.random() < 0.6) { v.sp = w.sp * 0.8; break; } wreck(v); wreck(w); v.y = w.y = FWY_Y; break; }
     }

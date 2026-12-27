@@ -423,7 +423,7 @@ function stepBuilding(b, sc, dt) {
   const N = navOf(b);
   if (sc.zom.length && sc.civ.length) {
     sc.fT -= dt; if (sc.fT <= 0 || !sc.Fz || sc.Fz.length !== N.g.length) {
-      sc.fT = sc.vis ? 0.35 : 0.8; const seed = (l) => { const o = []; for (const a of l) { if (a.sts || a.dead) continue; let q = cellOf(N, a.x, a.z); if (N.g[q]) { const s = standNear(b, a.x, a.z); if (s >= 0) q = s; } o.push(q); } return o; };
+      sc.fT = sc.vis ? 0.35 : 1.8; const seed = (l) => { const o = []; for (const a of l) { if (a.sts || a.dead) continue; let q = cellOf(N, a.x, a.z); if (N.g[q]) { const s = standNear(b, a.x, a.z); if (s >= 0) q = s; } o.push(q); } return o; };
       sc.Fz = spread(N, seed(sc.zom), sc.Fz, false, FAR, L.doors, 28); sc.Fc = spread(N, seed(sc.civ), sc.Fc, false, FAR, L.doors, 28);
     }
   } else { sc.Fc = sc.Fz = null; sc.fT = 0; }

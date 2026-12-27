@@ -651,6 +651,14 @@ export const PROPS = {
 function decodeMesh(m) {
   return { nv: m.nv, pos: b64(m.pos, Float32Array), nor: b64(m.nor, Int8Array), jj: b64(m.jj, Uint8Array), ww: b64(m.ww, Uint8Array), rr: b64(m.rr, Uint8Array), ind: b64(m.ind, Uint16Array) };
 }
+// every point in a small box of the body becomes the one nearest that box's middle; triangles that shrink to nothing are dropped
+function fold(m) {
+  const box = new Map(), key = (i) => m.rr[i] + ':' + Math.round(m.pos[i * 3] / 0.1) + ':' + Math.round(m.pos[i * 3 + 1] / 0.13) + ':' + Math.round(m.pos[i * 3 + 2] / 0.1);
+  for (let i = 0; i < m.nv; i++) { const k = key(i); let b = box.get(k); if (!b) box.set(k, b = { x: 0, y: 0, z: 0, l: [] }); b.x += m.pos[i * 3]; b.y += m.pos[i * 3 + 1]; b.z += m.pos[i * 3 + 2]; b.l.push(i); }
+  const to = new Uint16Array(m.nv); for (const b of box.values()) { const n = b.l.length; let best = b.l[0], bd = 1e9; for (const i of b.l) { const d = (m.pos[i * 3] - b.x / n) ** 2 + (m.pos[i * 3 + 1] - b.y / n) ** 2 + (m.pos[i * 3 + 2] - b.z / n) ** 2; if (d < bd) { bd = d; best = i; } } for (const i of b.l) to[i] = best; }
+  const out = [], had = new Set(); for (let k = 0; k < m.ind.length; k += 3) { const a = to[m.ind[k]], b = to[m.ind[k + 1]], c = to[m.ind[k + 2]]; if (a === b || b === c || a === c) continue; const q = a < b && a < c ? [a, b, c] : b < c ? [b, c, a] : [c, a, b], h = q.join(); if (had.has(h)) continue; had.add(h); out.push(a, b, c); }
+  return Uint16Array.from(out);
+}
 const TEXW = 4096;
 export const CH = {};
 
@@ -733,6 +741,8 @@ export function bakeCharacters(extra = null) {
     return g;
   });
   CH.nv = meshes.map((m) => m.nv);
+  // from high up a person is a dozen dots tall: the same figure with its small triangles folded away (same points, same moves)
+  { const far = CH.geo[1].clone(); far.setIndex(new THREE.BufferAttribute(fold(meshes[1]), 1)); CH.geo.push(far); CH.tex.push(CH.tex[1]); CH.nv.push(CH.nv[1]); }
   // prop geometry: build in design pose, then map back into rest space with the inverse skin matrix
   CH.propGeo = {};
   for (const [name, p] of Object.entries(PROPS)) {
