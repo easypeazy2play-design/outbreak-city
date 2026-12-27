@@ -35,7 +35,7 @@ const set = (e, k, v) => { if (e['_' + k] !== v) { e['_' + k] = v; if (k === 'ht
 export const signed = (b) => !!b.strong && (!b.strong.fallen && !b.strong.done || W.t - (b.strong.endT || 0) <= 45);
 const stadiumSays = (b, s) => { const S = W.stadium || {}, n = b.occ.toLocaleString('en-US'); return S.lost || s === 2 ? 'fallen' : !S.open ? 'closed' : b.inf > 0 ? `${n} inside, infected among them` : S.full ? `full, ${n} inside` : s === 1 ? `${n} inside, infected at the gate` : `${n} sheltering`; };
 // project(x, y, z) -> [sx, sy, visible]
-export function updateMarks(project, extra) {
+export function updateMarks(project, extra, ties = []) { // ties: [{ a, b }] strongholds that help each other
   if (!root) return; const list = [];
   for (const b of places()) {
     if (signed(b) || b.collapsed && b.place.kind !== 'hospital') continue; const p = b.place, s = p.lost ? 2 : p.hot ? 1 : 0;
@@ -50,7 +50,7 @@ export function updateMarks(project, extra) {
     if (m.hue !== it.hue) { m.hue = it.hue; m.d.style.setProperty('--hue', it.hue || 'transparent'); }
     set(m.c, 'html', ICON[it.kind] + (it.badge ? `<b>${it.badge}</b>` : '')); set(m.t, 'html', `${it.name}<em>${it.sub}</em>`);
   }
-  drawRoutes(list.filter((q) => q.route && q.route.length > 1), project.raw);
+  drawRoutes([...ties.map((t) => ({ x: t.a.b.door.x, z: t.a.b.door.z, route: [0, [t.b.b.door.x, t.b.b.door.z]], hue: '#e6d6a4' })), ...list.filter((q) => q.route && q.route.length > 1)], project.raw);
   for (; k < pool.length; k++) if (pool[k].d.style.display !== 'none') { pool[k].d.style.display = 'none'; pool[k].it = null; }
 }
 
@@ -58,7 +58,7 @@ export function updateMarks(project, extra) {
 let svg = null; const lines = [];
 function drawRoutes(l, raw) {
   if (!raw) return; if (!svg) { svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'routes'); root.prepend(svg); }
-  let k = 0; if (cam.h < 480 && !W.tool) for (const it of l) {
+  let k = 0; if (cam.h < 620 && !W.tool) for (const it of l) {
     let d = '', on = false; const pts = [[it.x, it.z], ...it.route.slice(1)]; for (const [x, z] of pts) { const q = raw(x, 0.3, z); if (!q) { on = false; continue; } d += `${on ? 'L' : 'M'}${q[0].toFixed(0)} ${q[1].toFixed(0)}`; on = true; }
     let e = lines[k]; if (!e) { e = { a: document.createElementNS('http://www.w3.org/2000/svg', 'path'), b: document.createElementNS('http://www.w3.org/2000/svg', 'path') }; e.a.setAttribute('class', 'ra'); e.b.setAttribute('class', 'rb'); svg.append(e.a, e.b); lines[k] = e; }
     k++; e.a.setAttribute('d', d); e.b.setAttribute('d', d); e.b.style.stroke = it.hue; e.a.style.display = e.b.style.display = '';

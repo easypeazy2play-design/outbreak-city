@@ -1250,6 +1250,8 @@ function updateZombie(i, dt, perceive, sight) {
       const my = nd >= 0 && nd < f.length ? f[nd] + Math.hypot(C.ped[nd].x - A.x[i], C.ped[nd].z - A.z[i]) : h.cf;
       if (my < 1e8) { h.fs += my; h.fc++; }
       // keep the mass together: front-runners ease off, stragglers hurry
+      // on a bridge they use the whole deck, not just the pavement
+      if (h.goal && h.goal.x > RP(RIVER + 1) !== A.x[i] > RP(RIVER + 1)) { const bx0 = RP(RIVER) + 8, bx1 = RP(RIVER + 1) - 12; if (A.x[i] > bx0 && A.x[i] < bx1) { const br = C.bridges.find((b) => b.up && Math.abs(RP(b.j) - A.z[i]) < 16); if (br) { const w = ((i * 7919) % 17) - 8; steer(i, A.x[i] + (h.goal.x > A.x[i] ? 9 : -9), RP(br.j) + w, A.fast[i] ? 3.6 : 2.1, dt, 0.5); A.nd[i] = -1; h.fs += Math.abs(h.goal.x - A.x[i]); h.fc++; break; } } }
       const kk = !(h.fm > 0) ? 1 : my < h.fm - 30 ? (h.goal ? 0.88 : 0.6) : my > h.fm + 30 ? 1.35 : 1;
       const sp = h.goal ? Math.min(A.fast[i] ? 4.4 : 2.6, (A.fast[i] ? 3.5 : Math.max(1.95, A.spd[i] * 1.5)) * kk) : Math.min(A.fast[i] ? A.spd[i] : 1.7, (A.fast[i] ? 1.8 : Math.max(1.25, A.spd[i] * 1.15)) * kk); // when they know where they're going they don't dawdle
       if (navGraph(i, f, sp, dt)) { A.gx[i] = A.x[i] + R(-6, 6); A.gz[i] = A.z[i] + R(-6, 6); steer(i, A.gx[i], A.gz[i], 0.5, dt, 1); }
