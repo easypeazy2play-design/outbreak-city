@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { W, nearWall } from './state.js';
 import { C } from './city.js';
+import { makeDoors, drawDoors, doorBetween, shut } from './doors.js';
 import { FT, TYPES, furnGeo } from './furniture.js';
 import { drawUp, storeys } from './floorplan.js';
 import { winsOf } from './windows.js';
@@ -37,7 +38,7 @@ export function layout(b) {
   if (!b.door || b.door.wx === undefined || b.channel) return null;
   const use = useOf(b), P = drawUp(b, use), old = b.lay;
   const wd = (r) => { const [x0, z0] = P.F.toW(r.u0, r.v0), [x1, z1] = P.F.toW(r.u1, r.v1); return { x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1), floor: r.floor, name: r.name, pl: r.pl }; };
-  b.lay = { items: P.items, walls: P.walls, rooms: P.rooms.map(wd), gaps: P.gaps.map(([u, v]) => P.F.toW(u, v)), F: P.F, strong: !!b.strong, use, stairs: P.stairs || null, floors: P.stairs ? storeys(b, use) : 1 };
+  b.lay = { items: P.items, walls: P.walls, rooms: P.rooms.map(wd), gaps: P.gaps.map(([u, v]) => P.F.toW(u, v)), doors: makeDoors(b, use, P.gaps, P.F, P.rooms), F: P.F, strong: !!b.strong, use, stairs: P.stairs || null, floors: P.stairs ? storeys(b, use) : 1 };
   settle(b);
   // furniture already carried off or used in a barricade stays where it was put if the plan is being redone
   if (old) for (const it of old.items) if (it.st !== 'p') b.lay.items.push(it);
@@ -214,6 +215,7 @@ export function drawInterior(b) {
   }
   const pc = PARTC[L.use] || PARTC.office;
   for (const w of L.walls) putBox(w.x0, 0, w.z0, w.x1, PART, w.z1, pc[0], pc[1], pc[2]);
+  drawDoors(b, putFurniture);
   for (const it of L.items) {
     if (it.st === 'gone' || it.st === 'board') continue;
     if (it.tag === 'sup' && ks++ >= Math.ceil(nS * supF)) continue;
@@ -257,7 +259,10 @@ export function navOf(b) {
     mark(it.x - it.hx, it.z - it.hz, it.x + it.hx, it.z + it.hz, it.st === 'bar' && it.door ? 2 : 1); // 2: a barricade, which can be pulled down again
   }
   for (const w of L.walls) mark(w.x0, w.z0, w.x1, w.z1);
-  L.nav = { t: W.t, sum, x0, z0, nx, nz, g, ex: null, st: null };
+  let dr = null; if (L.doors && L.doors.length) { // which spots are in a doorway
+    dr = new Uint8Array(nx * nz); L.doors.forEach((D, k) => { if (k > 254) return; const hx = D.H ? 0.75 : 0.21, hz = D.H ? 0.21 : 0.75, i0 = Math.ceil((D.x - hx - x0) / NC - 0.5), i1 = Math.floor((D.x + hx - x0) / NC - 0.5), j0 = Math.ceil((D.z - hz - z0) / NC - 0.5), j1 = Math.floor((D.z + hz - z0) / NC - 0.5); for (let j = Math.max(0, j0); j <= Math.min(nz - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(nx - 1, i1); i++) dr[j * nx + i] = k + 1; });
+  }
+  L.nav = { t: W.t, sum, x0, z0, nx, nz, g, dr, ex: null, st: null };
   return L.nav;
 }
 // ---------- distance maps: how many steps every spot in the building is from the door, the stairs, or a set of people ----------
@@ -266,15 +271,18 @@ export const cellOf = (N, x, z) => Math.max(0, Math.min(N.nz - 1, Math.floor((z 
 export const cellAt = (N, q) => [N.x0 + (q % N.nx + 0.5) * NC, N.z0 + (((q / N.nx) | 0) + 0.5) * NC];
 const NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 let Q = new Int32Array(4096);
-export function spread(N, seeds, out, soft = false, max = FAR) {
-  const n = N.nx * N.nz, F = out && out.length === n ? out : new Uint16Array(n), g = N.g, nx = N.nx, nz = N.nz; F.fill(FAR); if (Q.length < n) Q = new Int32Array(n);
-  let h = 0, e = 0; for (const q of seeds) if (F[q] === FAR) { F[q] = 0; Q[e++] = q; }
-  while (h < e) {
-    const c = Q[h++], v = F[c] + 1, i = c % nx, j = (c / nx) | 0; if (v > max) break;
+// doors: when given, a shut one counts as this many extra steps (what is behind it is harder to hear, and to get at)
+export function spread(N, seeds, out, soft = false, max = FAR, doors = null, cost = 0) {
+  const n = N.nx * N.nz, F = out && out.length === n ? out : new Uint16Array(n), g = N.g, nx = N.nx, nz = N.nz, dr = doors && N.dr; F.fill(FAR); if (Q.length < n * 2) Q = new Int32Array(n * 2);
+  let h = 0, e = 0, late = null, lk = 0; for (const q of seeds) if (F[q] === FAR) { F[q] = 0; Q[e++] = q; }
+  for (;;) {
+    let c; if (late && lk < late.length && (h >= e || F[Q[h]] >= late[lk][0])) { const [v, q] = late[lk++]; if (F[q] !== FAR) continue; F[q] = v; c = q; } else if (h < e) c = Q[h++]; else break;
+    const v = F[c] + 1, i = c % nx, j = (c / nx) | 0; if (v > max) break;
     for (let k = 0; k < 8; k++) {
       const a = i + NB[k][0], b = j + NB[k][1]; if (a < 0 || b < 0 || a >= nx || b >= nz) continue;
       const q = b * nx + a; if (F[q] !== FAR || g[q] === 1 || (g[q] === 2 && !soft)) continue;
       if (k > 3 && (g[j * nx + a] || g[b * nx + i])) continue;
+      if (dr && dr[q] && !dr[c] && shut(doors[dr[q] - 1])) { (late = late || []).push([v + cost, q]); continue; }
       F[q] = v; Q[e++] = q;
     }
   }
@@ -287,6 +295,7 @@ export function exitField(b) {
 }
 export function stairField(b) { const N = navOf(b), s = b.lay.stairs; if (!s) return null; return N.st || (N.st = spread(N, [cellOf(N, s.fx, s.fz)])); }
 export function crossesWall(L, ax, az, bx, bz) {
+  if (doorBetween(L, ax, az, bx, bz)) return true;
   const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.08);
   for (let k = 0; k <= n; k++) { const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n; for (const w of L.walls) if (x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1) return true; }
   return false;

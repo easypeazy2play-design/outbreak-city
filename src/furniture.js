@@ -82,6 +82,7 @@ export const FT = {
 // what goes up on the stadium's pitch. open: you can walk in at the ends
 Object.assign(FT, {
   armytent: { w: 5.1, d: 6.5, h: 2.8, mass: 9, str: 0, m: 'armytent', open: true }, medtent: { w: 5.1, d: 6.5, h: 3, mass: 9, str: 0, m: 'medtent', open: true },
+  dframe: { w: 1.56, d: 0.22, h: 2.1, mass: 9, str: 0 }, dframeh: { w: 1.56, d: 0.22, h: 2.1, mass: 9, str: 0 }, dframec: { w: 1.56, d: 0.22, h: 2.1, mass: 9, str: 0 }, dleaf: { w: 0.65, d: 0.06, h: 2, mass: 9, str: 0 }, dleafh: { w: 0.95, d: 0.06, h: 2, mass: 9, str: 0 }, dleafc: { w: 0.95, d: 0.06, h: 2, mass: 9, str: 0 },
   floodlight: { w: 1.4, d: 2.6, h: 6, mass: 9, str: 0, m: 'floodlight' }, toiletbox: { w: 1.2, d: 1.2, h: 2.3, mass: 9, str: 0, m: 'toiletbox' }, servingline: { w: 3.6, d: 0.8, h: 1.1, mass: 9, str: 0, m: 'servingline' },
   watertank: { w: 2.2, d: 3.1, h: 1.8, mass: 9, str: 0, m: 'watertank' }, genset: { w: 1.6, d: 2.5, h: 1.9, mass: 9, str: 0, m: 'genset' }, blastwall: { w: 1.5, d: 1.1, h: 3, mass: 9, str: 0, m: 'blastwall' }, crowdfence: { w: 2.5, d: 0.5, h: 1.15, mass: 9, str: 0, m: 'b_fence' },
 });

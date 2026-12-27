@@ -20,6 +20,7 @@ import { sfx } from './audio.js';
 import { knewThem } from './brain.js';
 import { lieSeg, SEG, placeAt, place, PLACE_N, REACH } from './bodies.js';
 import { fallOf } from './moves.js';
+import { opens, beats, updateDoors, doorBetween, shut, spot, sideOf } from './doors.js';
 
 let live = [];
 export function resetIndoor() { live = []; }
@@ -256,6 +257,23 @@ function defend(b, sc, c, dt, fz) {
   }
   c.clip = c.fireT > 0 ? 'fireP' : 'aimP'; c.scared = W.t; return true;
 }
+// the door between somebody and what's coming, if they can get to it first and there's still room to lean on it
+const NX = [1, -1, 0, 0, 1, 1, -1, -1], NZ = [0, 0, 1, -1, 1, -1, 1, -1];
+function wayIn(b, sc, c, q0) {
+  const L = b.lay, N = navOf(b), F = sc.Fz; if (!N.dr) return null; let q = q0;
+  for (let n = 0; n < 24; n++) {
+    const i = q % N.nx, j = (q / N.nx) | 0; let bq = -1, bv = F[q]; for (let m = 0; m < 8; m++) { const x = i + NX[m], z = j + NZ[m]; if (x < 0 || z < 0 || x >= N.nx || z >= N.nz) continue; const p = z * N.nx + x; if (!N.g[p] && F[p] < bv) { bv = F[p]; bq = p; } }
+    if (bq < 0) return null; const k = N.dr[bq]; q = bq; if (!k) continue; const D = L.doors[k - 1]; if (D.broke) continue;
+    if (!shut(D) && bv < n * 0.8 + 3) return null; let held = 0; for (const o of sc.civ) if (o !== c && o.hd === D) held++; return held < (D.kind === 'w' ? 3 : 2) ? D : null;
+  }
+  return null;
+}
+function holdDoor(b, sc, c, dt) { // a shoulder against it
+  const D = c.hd; if (!D || D.broke || W.t - Math.max(D.bang, c.hT) > 22) { c.hd = null; return false; }
+  const [x, z] = spot(D, c.hs, c.ho), d = Math.hypot(x - c.x, z - c.z); if (d > 0.25 && !shut(D) && sc.zom.some((q) => Math.hypot(q.x - D.x, q.z - D.z) < Math.max(0.8, d * 0.6) && sideOf(D, q.x, q.z) !== c.hs)) { c.hd = null; return false; }
+  if (d > 0.16) { if (d < 0.7) walkTo(c, x, z, 1.6 * dt); else mover(b, dt)(c, x, z, 2.6); c.clip = 'run'; if (d < 1.1) { D.want = 0; D.slam = true; } return true; }
+  c.h = turn(c.h, D.H ? (c.hs > 0 ? Math.PI : 0) : c.hs > 0 ? -Math.PI / 2 : Math.PI / 2, Math.min(1, dt * 10)); D.want = 0; D.hold = W.t; const q = W.t - D.bang; c.clip = q < 3 ? 'pushF' : q < 9 ? 'scared' : 'cower'; return true;
+}
 function escape(b, sc, c, dt) {
   const N = navOf(b), q = cellOf(N, c.x, c.z), fz = sc.Fz[q];
   const aware = c.scared || fz < 30 || W.t - sc.alarm < 40 && W.t - sc.alarm > c.role * 3.5; if (!aware) return false;
@@ -264,12 +282,14 @@ function escape(b, sc, c, dt) {
   if (c.react > 0 && fz > 5) { c.react -= dt; if (!c.act && !c.pat) c.clip = 'startle'; return true; }
   if (c.act || c.y > 0.05) { if (c.pat && (c.role > 0.45 || c.bite > 0)) { c.clip = 'bedfear'; return true; } if (c.pat) { c.pat.occBy = null; c.pat = null; } leaveAct(c, true); standUp(b, c); if (c.mv) return true; }
   if (c.staff && c.role > 0.2 && hospitalCiv(b, sc, c, dt, mover(b, dt), sc.zom[0], fz * 0.4)) return true;
+  if (c.hd && holdDoor(b, sc, c, dt)) return true;
   c.pt = (c.pt ?? 0) - dt;
   if (!c.plan || c.pt <= 0) {
     c.pt = R(1.2, 2.2); const X = exitField(b), S = stairField(b); let zx = FAR, zs = FAR;
     for (const z of sc.zom) { const k = cellOf(N, z.x, z.z); zx = Math.min(zx, X[k]); if (S) zs = Math.min(zs, S[k]); }
     const okX = X[q] < FAR && (X[q] < zx * 0.95 || X[q] < 8 && fz > 3), okS = S && S[q] < FAR && S[q] < zs * 0.95 && !b.burn, w = c.leave ? 1 : c.role;
     const hold = b.strong && !b.strong.fallen && b.strong.near > 2; // nothing but the horde out there: they go up, not out
+    if (!c.leave && (w < 0.5 || !okX && !okS)) { const D = wayIn(b, sc, c, q); if (D) { let n = 0; for (const o of sc.civ) if (o.hd === D) n++; c.hd = D; c.hT = W.t; c.hs = sideOf(D, c.x, c.z); c.ho = [0, 0.42, -0.42][n]; c.pt = 0; if (sc.vis && Math.random() < 0.4) sfx(c.fem ? 'screamF' : 'screamM', c.x, c.z, 0.4); if (holdDoor(b, sc, c, dt)) return true; } }
     c.plan = okX && !hold && (w > 0.42 || !okS) ? 'out' : okS ? 'up' : fz > 26 && w < 0.7 ? 'hide' : 'away';
   }
   const sp = 2.3 + c.fit * 0.09;
@@ -333,7 +353,7 @@ function zomStep(b, sc, z, dt, go) {
   if (z.feed > 0) { z.feed -= dt; if (z.fx && z.fx.dead && !z.fx.up && !(z.fx.rise > 0 && z.fx.rise < 2.8) && z.fx.y < 0.1) { if (!beside(b, sc, z, z.fx, dt, go) && z.plV !== z.fx) { z.clip = 'zidle'; face(z, z.fx); } } else { z.clip = 'zfeed'; if (z.fx) face(z, z.fx); } return; }
   const N = navOf(b), q = cellOf(N, z.x, z.z), F = sc.Fc ? sc.Fc[q] : FAR;
   if (!z.go && F > 24 && sc.civ.length && Math.random() < dt * 0.012) z.go = true; // drawn by the noise outside
-  if (F < FAR && !(z.go && F > 5)) {
+  if (F < FAR && !(z.go && F > 5) && !(F >= 28 && sc.vis && (z.deaf = (z.deaf ?? R(2, 12)) - dt) > 0)) { // (somebody quiet behind a shut door isn't found at once)
     // close enough to touch?
     let nc = null, nd = 1e9; for (const c of sc.civ) { if (c.sts || c.mv && c.y > 1) continue; const d = Math.hypot(c.x - z.x, c.z - z.z); if (d < nd) { nd = d; nc = c; } }
     const reach = nc && (nc.act || nc.pat || N.g[cellOf(N, nc.x, nc.z)]) ? 1.45 : 0.95;
@@ -404,7 +424,7 @@ function stepBuilding(b, sc, dt) {
   if (sc.zom.length && sc.civ.length) {
     sc.fT -= dt; if (sc.fT <= 0 || !sc.Fz || sc.Fz.length !== N.g.length) {
       sc.fT = 0.35; const seed = (l) => { const o = []; for (const a of l) { if (a.sts || a.dead) continue; let q = cellOf(N, a.x, a.z); if (N.g[q]) { const s = standNear(b, a.x, a.z); if (s >= 0) q = s; } o.push(q); } return o; };
-      sc.Fz = spread(N, seed(sc.zom), sc.Fz); sc.Fc = spread(N, seed(sc.civ), sc.Fc);
+      sc.Fz = spread(N, seed(sc.zom), sc.Fz, false, FAR, L.doors, 28); sc.Fc = spread(N, seed(sc.civ), sc.Fc, false, FAR, L.doors, 28);
     }
   } else { sc.Fc = sc.Fz = null; sc.fT = 0; }
   const med = isMed(b), go = mover(b, dt), q = { med, threat: !b.arena && b.dst === 0 && (b.bang > 0 || W.phase >= 3), winWork: false };
@@ -418,8 +438,9 @@ function stepBuilding(b, sc, dt) {
     }
   }
   for (const c of sc.civ) { c.crowd = c.crowdN || 0; c.crowdN = 0; }
-  for (const c of sc.civ.slice()) civStep(b, sc, c, dt, go, q);
-  for (const z of sc.zom.slice()) if (b.sc === sc) zomStep(b, sc, z, dt, go);
+  for (const c of sc.civ.slice()) { const x = c.x, z = c.z; civStep(b, sc, c, dt, go, q); if (L.doors && (x !== c.x || z !== c.z) && !c.sts && !c.pin) opens(b, sc, c, x, z); }
+  for (const z of sc.zom.slice()) if (b.sc === sc) { const ox = z.x, oz = z.z; zomStep(b, sc, z, dt, go); if (L.doors && !z.sts && !z.mv && !z.vic && beats(b, sc, z, ox, oz, dt)) z.clip = 'zpound'; }
+  updateDoors(b, sc, dt);
   if (sc.vis) apart(b, sc, dt);
   slideAside(b, dt);
   count(b, sc);

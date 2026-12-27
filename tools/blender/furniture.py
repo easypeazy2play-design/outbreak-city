@@ -314,4 +314,33 @@ def crib(m):
 def island(m):
     m.box(-0.9, 0.06, -0.4, 0.9, 0.9, 0.4, woodL, bev=0.01); m.box(-1.0, 0.9, -0.5, 1.0, 0.96, 0.5, (0.72, 0.7, 0.66), bev=0.015, nobottom=False); m.cyl(0.16, 0.96, 1.04, 0.4, 0, cream, seg=10, r2=0.2); m.box(-0.6, 0.96, -0.15, -0.2, 0.98, 0.12, wood)
 
+# ---------- doors between rooms: a frame that fills the opening (1.5 m), and leaves that hang from x = 0 ----------
+def _frame(m, half, side, c):
+    for s in (-1, 1):
+        if side: side(m, s * half, s * 0.75)
+        m.box(s * half - 0.045, 0, -0.11, s * half + 0.045, 2.08, 0.11, c, bev=0.008)
+        if side: m.box(s * 0.75 - 0.03, 0, -0.1, s * 0.75 + 0.03, 2.08, 0.1, c)
+    m.box(-0.78, 2.04, -0.11, 0.78, 2.13, 0.11, c, bev=0.008, nobottom=False)
+def dframe(m): _frame(m, 0.7, None, (0.3, 0.28, 0.25))
+def dframeh(m): _frame(m, 0.5, lambda m, a, b: m.box(a, 0, -0.06, b, 2.05, 0.06, (0.66, 0.58, 0.46)), (0.42, 0.31, 0.2))
+def dframec(m):
+    def bars(m, a, b):
+        for k in range(3): x = a + (b - a) * (k + 0.6) / 3.2; m.cyl(0.014, 0, 2.05, x, 0, (0.27, 0.28, 0.29), seg=6)
+    _frame(m, 0.5, bars, (0.24, 0.25, 0.26))
+def dleaf(m):  # one of a pair, with a wired-glass panel and a push plate
+    m.box(0.01, 0.02, -0.025, 0.65, 2.02, 0.025, CL, bev=0.006, part='P', nobottom=False)
+    for z in (-1, 1):
+        m.box(0.36, 1.2, z * 0.026, 0.52, 1.74, z * 0.032, (0.3, 0.38, 0.4), nobottom=False); m.box(0.54, 0.92, z * 0.026, 0.62, 1.16, z * 0.04, (0.62, 0.6, 0.54), nobottom=False); m.box(0.04, 0.05, z * 0.026, 0.62, 0.25, z * 0.031, (0.5, 0.49, 0.46), nobottom=False)
+def dleafh(m):  # a panelled door in a home
+    m.box(0.01, 0.02, -0.022, 0.93, 2.02, 0.022, CL, bev=0.006, part='P', nobottom=False)
+    for z in (-1, 1):
+        for x0, x1 in ((0.12, 0.42), (0.52, 0.82)):
+            for y0, y1 in ((0.2, 0.86), (1.04, 1.86)): m.box(x0, y0, z * 0.02, x1, y1, z * 0.032, shade(CL, 0.86), bev=0.008, part='P', nobottom=False)
+        m.cyl(0.03, z * 0.03, z * 0.085, 0.86, 0.96, (0.62, 0.5, 0.26), seg=8, axis='z')
+def dleafc(m):  # a barred cell door
+    c = (0.27, 0.28, 0.29)
+    for y in (0.06, 1.0, 1.98): m.box(0.02, y - 0.03, -0.025, 0.94, y + 0.03, 0.025, c, nobottom=False)
+    for k in range(9): m.cyl(0.013, 0.05, 1.99, 0.05 + k * 0.108, 0, c, seg=6)
+    m.box(0.72, 0.88, -0.05, 0.92, 1.12, 0.05, shade(c, 1.3), nobottom=False)
+
 FURN = {k: v for k, v in list(globals().items()) if callable(v) and not k.startswith('_') and k not in ('shade', 'legs', 'cushion') and getattr(v, '__module__', '') == __name__}

@@ -72,7 +72,7 @@ export class Plan {
     for (const g of gaps.map((q) => (typeof q === 'number' ? [q, w] : q)).sort((p, q) => p[0] - q[0])) {
       const m = Math.min(a1 - g[1] / 2 - 0.1, Math.max(a0 + g[1] / 2 + 0.1, g[0])), g0 = m - g[1] / 2, g1 = m + g[1] / 2;
       if (g0 < s) continue;
-      seg(s, g0); s = g1; this.gaps.push(H ? [m, c] : [c, m]);
+      seg(s, g0); s = g1; this.gaps.push(H ? [m, c, true, g[1]] : [c, m, false, g[1]]);
       if (H) this.keepClear(g0 + 0.1, c - 1.0, g1 - 0.1, c + 1.0); else this.keepClear(c - 1.0, g0 + 0.1, c + 1.0, g1 - 0.1);
     }
     seg(s, a1);
@@ -338,8 +338,9 @@ function shop(P) {
   const f = z.sub(0, 0, Wd, D - bk, { food: 'tile', cloth: 'woodL', books: 'woodD', hard: 'conc', home: 'carpetT', wash: 'linoG', chem: 'tileM' }[kind], 'shop floor'), s = du < Wd / 2 ? 1 : -1, tills = kind === 'food' || kind === 'hard' ? (Wd > 16 ? 3 : 1) : 1;
   for (let k = 0; k < tills; k++) f.put(tills > 1 || kind === 'food' ? 'checkout' : 'display', du + s * (2.5 + k * 2.6), tills > 1 || kind === 'food' ? 1.7 : 1.9, 1);
   if (bk) {
-    const right = P.r() < 0.5, tw = 2.6 + P.r(), two = Wd > 9, m = right ? Wd - tw : tw; z.wallA(D - bk, 0, Wd, two ? (right ? [m * (0.3 + 0.4 * P.r()), m + tw / 2] : [tw / 2, m + (Wd - m) * (0.3 + 0.4 * P.r())]) : [Wd / 2]); if (two) z.wallB(m, D - bk, D);
-    store(z.sub(two && !right ? m : 0, D - bk, two && right ? m : Wd, D, 'conc', 'stock room')); if (two) wcs(z.sub(right ? m : 0, D - bk, right ? Wd : m, D, 'tileB', 'toilet'));
+    const right = P.r() < 0.5, tw = 2.6 + P.r(), two = Wd > 9, m = right ? Wd - tw : tw; z.wallA(D - bk, 0, Wd, two ? (right ? [m * (0.55 + 0.2 * P.r()), m + tw / 2] : [tw / 2, m + (Wd - m) * (0.25 + 0.2 * P.r())]) : [Wd / 2]); if (two) z.wallB(m, D - bk, D);
+    let s0 = two && !right ? m : 0, s1 = two && right ? m : Wd; if (s1 - s0 > 9) { const w = 3.6 + P.r(), c = right ? s0 + w : s1 - w; z.wallB(c, D - bk, D, [D - bk / 2]); privateOffice(z.sub(right ? s0 : c, D - bk, right ? c : s1, D, 'carpetG', 'manager')); if (right) s0 = c; else s1 = c; }
+    store(z.sub(s0, D - bk, s1, D, 'conc', 'stock room')); if (two) wcs(z.sub(right ? m : 0, D - bk, right ? Wd : m, D, 'tileB', 'toilet'));
   }
   const rows = (t, along, v0, gv, u0 = 2.3, u1 = Wd - 1.9, brk = 0) => { // rows of one thing, running across or away from the door
     const L = FT[t].w, S = FT[t].d; if (along) { for (let u = u0 + S / 2; u < u1; u += S + gv) for (let v = v0 + L / 2; v + L / 2 < f.d - 1.2; v += L + 0.06) if (!brk || Math.floor((v - v0) / L) % brk !== brk - 1) f.put(t, u, v, 2, { pad: 0.02 }); } else { const n = Math.max(1, Math.floor((u1 - u0 + 1.3) / (L + 1.4))), su = (u1 - u0) / n; for (let v = v0; v < f.d - 1.4; v += S + gv) for (let i = 0; i < n; i++) f.put(t, u0 + (i + 0.5) * su, v, 0, { pad: 0.08 }) || (t === 'aisle' && f.put('shelf', u0 + (i + 0.5) * su, v, 0, { pad: 0.08 })); }
@@ -356,8 +357,9 @@ function shop(P) {
 function restaurant(P) {
   const { Wd, D, du } = P.F, z = new Zone(P, 0, 0, Wd, D), k = D > 8 ? Math.max(3.2, Math.min(5, D * (0.22 + 0.12 * P.r()))) : 0, kind = P.pick(['diner', 'cafe', 'bar', 'canteen']), f = z.sub(0, 0, Wd, D - k, { diner: 'tileD', cafe: 'woodL', bar: 'woodD', canteen: 'lino' }[kind], 'dining room'); P.mood();
   if (k) {
-    const right = P.r() < 0.5, tw = 2.4 + 0.8 * P.r(), two = Wd > 8, m = right ? Wd - tw : tw, a0 = two && !right ? m : 0, a1 = two && right ? m : Wd; z.wallA(D - k, 0, Wd, two ? [a0 + (a1 - a0) * (0.3 + 0.4 * P.r()), right ? m + tw / 2 : tw / 2] : [Wd / 2]); if (two) z.wallB(m, D - k, D);
-    const q = z.sub(a0, D - k, a1, D, 'tile', 'kitchen'); q.try('fridge', 'B', [0.5]); q.row('stove', 'B', 1.1, 2.8, 0.02); q.row('counter', 'B', 2.9, q.w, 0.02); if (q.d > 3.4) q.put('island', q.w * (0.3 + 0.4 * P.r()), q.d * 0.42, 0); q.any('shelf'); if (two) wcs(z.sub(right ? m : 0, D - k, right ? Wd : m, D, 'tileB', 'toilet'));
+    const right = P.r() < 0.5, tw = 2.4 + 0.8 * P.r(), two = Wd > 8, m = right ? Wd - tw : tw, a0 = two && !right ? m : 0, a1 = two && right ? m : Wd; z.wallA(D - k, 0, Wd, two ? [a0 + (a1 - a0) * (right ? 0.55 + 0.2 * P.r() : 0.25 + 0.2 * P.r()), right ? m + tw / 2 : tw / 2] : [Wd / 2]); if (two) z.wallB(m, D - k, D);
+    let k0 = a0, k1 = a1; if (a1 - a0 > 8.5) { const w = 2.8 + P.r(), c = right ? a0 + w : a1 - w; z.wallB(c, D - k, D, [D - k / 2]); store(z.sub(right ? a0 : c, D - k, right ? c : a1, D, 'conc', 'cold store'), 0.8); if (right) k0 = c; else k1 = c; }
+    const q = z.sub(k0, D - k, k1, D, 'tile', 'kitchen'); q.try('fridge', 'B', [0.5]); q.row('stove', 'B', 1.1, 2.8, 0.02); q.row('counter', 'B', 2.9, q.w, 0.02); if (q.d > 3.4) q.put('island', q.w * (0.3 + 0.4 * P.r()), q.d * 0.42, 0); q.any('shelf'); if (two) wcs(z.sub(right ? m : 0, D - k, right ? Wd : m, D, 'tileB', 'toilet'));
   }
   const bs = du < Wd / 2 ? 'R' : 'L', bo = bs === 'R' ? 'L' : 'R', at = (s, o) => (s === 'L' ? o : Wd - o), bars = kind === 'bar' ? Math.max(1, Math.floor((f.d - 3) / 3.1)) : kind === 'canteen' ? 0 : 1;
   for (let i = 0; i < bars; i++) { const p = 3.6 + i * 3.05; if (f.against('bar', bs, p, { off: 0.9, pad: 0 })) for (let q = -1; q <= 1; q++) f.put('stool', at(bs, 2.0), p + q * 0.9, bs === 'R' ? 2 : 3, { pad: 0 }); } if (bars) f.row('shelf', bs, 2.6, 2.6 + bars * 3, 0.05);
@@ -372,12 +374,21 @@ function restaurant(P) {
 function station(P) {
   const { Wd, D, du } = P.F, z = new Zone(P, 0, 0, Wd, D), lob = Math.min(5, D * 0.3), s = du < Wd / 2 ? 1 : -1; P.room(0, 0, Wd, lob, 'linoG', 'front desk');
   z.put('nstation', du + s * 3.2, lob - 1.5, 0); waiting(s > 0 ? z.sub(0, 0.4, Math.max(0.5, du - 1.6), lob) : z.sub(Math.min(Wd - 0.5, du + 1.6), 0.4, Wd, lob)); z.wallA(lob, 0, Wd, [du]);
-  const back = Math.min(4.2, (D - lob) * 0.42), v1 = D - back, sq = z.sub(0, lob, Wd, v1, 'carpetB', 'squad room'); P.keepClear(0.2, v1 - 1.1, Wd - 0.2, v1 - 0.1); desks(new Zone(P, 0.3, lob + 0.9, Wd - 0.3, v1 - 1.1)); sq.row('filing', 'L', 1.4, sq.d - 1.4, 0.05, 0.7);
+  const back = Math.min(4.2, (D - lob) * 0.42), v1 = D - back, sq = z.sub(0, lob, Wd, v1, 'carpetB', 'squad room'); P.keepClear(0.2, v1 - 1.1, Wd - 0.2, v1 - 0.1); const right = du < Wd / 2, wing = Wd > 15 ? 4.4 : 0, w0 = right ? Wd - wing : 0, w1 = right ? Wd : wing;
+  if (wing) { // the rooms down the side: the captain, the lockers, a break room, briefings
+    const m = Math.max(1, Math.round((v1 - lob) / 4.3)), h = (v1 - lob) / m; z.wallB(right ? w0 : w1, lob, v1, Array.from({ length: m }, (_, k) => lob + (k + 0.5) * h));
+    for (let k = 0; k < m; k++) { if (k) z.wallA(lob + k * h, w0, w1); const q = z.sub(w0, lob + k * h, w1, lob + (k + 1) * h, ['carpetT', 'linoG', 'tileB', 'lino'][k % 4], ['captain', 'lockers', 'toilets', 'break room'][k % 4]); if (k % 4 === 0) privateOffice(q); else if (k % 4 === 1) { q.row('filing', 'F', 0.3, q.w - 0.3, 0.02); q.row('filing', 'B', 0.3, q.w - 0.3, 0.02); q.any('wchairs'); } else if (k % 4 === 2) wcs(q); else breakroom(q); }
+  }
+  desks(new Zone(P, (right ? 0 : wing) + 0.4, lob + 0.9, (right ? Wd - wing : Wd) - 0.4, v1 - 1.1)); if (!wing) sq.row('filing', 'L', 1.4, sq.d - 1.4, 0.05, 0.7);
   const n = Math.max(2, Math.round(Wd / 4)), w = Wd / n, gaps = []; for (let k = 0; k < n; k++) gaps.push((k + 0.5) * w); z.wallA(v1, 0, Wd, gaps);
   for (let k = 0; k < n; k++) { if (k) z.wallB(k * w, v1, D); const cell = k < n - 2, q = z.sub(k * w, v1, (k + 1) * w, D, cell ? 'conc' : 'lino', cell ? 'cell' : k === n - 1 ? 'armoury' : 'interview room'); if (cell) { q.try('cot', 'L', [q.d - 1.1, q.d / 2]); q.try('toilet', 'B', [q.w - 0.5, q.w / 2]); } else if (k === n - 1) { q.row('shelf', 'B', 0.1, q.w, 0.05); for (let p = 0.6; p < q.d - 0.6; p += 0.75) q.against('ammo', 'R', p, { pad: 0 }); q.any('medcab'); } else meeting(q); }
 }
 function warehouse(P) {
-  const { Wd, D, du } = P.F, z = new Zone(P, 0, 0, Wd, D); P.room(0, 0, Wd, D, 'conc', 'warehouse');
+  const { Wd, D: D0, du } = P.F, z = new Zone(P, 0, 0, Wd, D0), back = D0 > 17 && Wd > 12 ? 4.4 : 0, D = D0 - back; P.room(0, 0, Wd, D, 'conc', 'warehouse');
+  if (back) { // staff rooms across the back wall
+    const n = Math.min(4, Math.max(2, Math.round(Wd / 7))), w = Math.min(7, Wd / n), k0 = P.r() < 0.5 ? 0 : Wd - n * w, o = (P.r() * 4) | 0; z.wallA(D, k0, k0 + n * w, Array.from({ length: n }, (_, k) => k0 + (k + 0.5) * w)); if (k0 > 1) z.wallB(k0, D, D0); else if (n * w < Wd - 1) z.wallB(n * w, D, D0);
+    for (let k = 0; k < n; k++) { if (k) z.wallB(k0 + k * w, D, D0); const t = (k + o) % 4, q = z.sub(k0 + k * w, D, k0 + (k + 1) * w, D0, ['lino', 'tileB', 'conc', 'carpetG'][t], ['break room', 'toilets', 'tool store', 'dispatch office'][t]); [breakroom, wcs, store, privateOffice][t](q); }
+  }
   if (Wd > 12 && D > 12) { // a site office and a toilet boxed off in a front corner
     const left = du > Wd / 2, a0 = left ? 0 : Wd - 4.6, a1 = left ? 4.6 : Wd; z.wallA(4, a0, a1); z.wallB(left ? a1 : a0, 0, 4, [2]);
     privateOffice(z.sub(a0, 0, a1, 4, 'lino', 'site office'));
@@ -394,6 +405,7 @@ function warehouse(P) {
 }
 function church(P) {
   const { Wd, D } = P.F, m = Wd / 2, z = new Zone(P, 0, 0, Wd, D), v1 = D - Math.min(4.5, D * 0.3); z.sub(0, 0, Wd, v1, 'wood', 'nave'); z.sub(0, v1, Wd, D, 'stone', 'altar');
+  if (Wd > 11 && D - v1 > 2.8) for (const q of [0, 1]) { const w = Math.min(4, (Wd - 5) / 2), a0 = q ? Wd - w : 0, a1 = q ? Wd : w; z.wallB(q ? a0 : a1, v1, D, [(v1 + D) / 2]); z.wallA(v1, a0, a1); (q ? privateOffice : store)(z.sub(a0, v1, a1, D, q ? 'carpetR' : 'woodD', q ? 'office' : 'vestry')); }
   z.put('altar', m, D - 1.5, 0); P.room(m - 0.9, 1, m + 0.9, v1, 'carpetR', 'aisle'); P.keepClear(m - 0.8, 0, m + 0.8, v1 + 1);
   const w = m - 1.1, n = Math.max(1, Math.floor(w / 3.1)); for (let v = 3.0; v < v1 - 0.6; v += 1.25) for (let k = 0; k < n; k++) for (const s of [-1, 1]) z.put('pew', m + s * (1.1 + 1.55 + k * 3.1), v, 1, { pad: 0 });
   z.put('plant', m - 1.9, D - 1.2, 0); z.put('plant', m + 1.9, D - 1.2, 0); z.try('bookshelf', 'L', [D - 1]); z.corner('lamp');
