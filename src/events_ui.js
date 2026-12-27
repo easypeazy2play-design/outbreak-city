@@ -99,7 +99,7 @@ export function goingOn() { // everything worth a look at this moment
   for (const s of W.strong || []) if (!s.fallen && !s.done && !s.endT && s.state !== 'calm' && s.near > 12) L.push([`${cap(s.name)} is under siege`, `about ${Math.round(s.near / 5) * 5} at the wall`, s.b.door.x, s.b.door.z]);
   const E = W.escape; if (E) { for (const K of E.convoys) { const v = K.cars.find((q) => q.state !== 'gone' && !q.spilt); if (v) L.push([`Convoy from ${K.name}`, K.st === 'load' ? 'loading' : 'driving for the city limits', v.x, v.z]); } for (const B of E.boats) L.push(['Boats on the river', B.st === 'load' ? 'waiting at the bank' : 'heading out', B.L[0].x, B.L[0].z]); for (const w of E.walks) if (w.g.mem.length) L.push(['Walking out of the city', `${w.g.mem.length} people`, w.g.x, w.g.z]); }
   for (const s of (W.moments && W.moments.storm) || []) { const b = s.list[s.list.length - 1]; L.push(['A fire is spreading', `${s.n} building${s.n > 1 ? 's' : ''} so far`, b.door.x, b.door.z]); }
-  const h = (W.hordes || []).filter((q) => !q.into && q.n >= 120).sort((p, q) => q.n - p.n)[0]; if (h) L.push(['The biggest horde', `about ${Math.round(h.n / 10) * 10}, near ${locName(h.x, h.z)}`, h.x, h.z]); return L.slice(0, 7);
+  const h = (W.hordes || []).filter((q) => !q.into && q.n >= (q.goal ? 50 : 120)).sort((p, q) => q.n - p.n)[0]; if (h) L.push(['The biggest horde', `about ${Math.round(h.n / 10) * 10}, near ${locName(h.x, h.z)}`, h.x, h.z]); return L.slice(0, 7);
 }
 export function updateEvents() {
   if (!root || root.style.display !== 'block') return; const L = goingOn(), s = L.map((l) => l[0] + l[1]).join('|') + W.tool; if (s === sig) return; sig = s;
