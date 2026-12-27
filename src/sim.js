@@ -196,7 +196,10 @@ export function startFlee(i, tx, tz) {
 }
 
 const startEnterNear = (i, b) => b.dst === 0 && b.inf <= 0 && Math.hypot(A.x[i] - b.door.x, A.z[i] - b.door.z) < 1.4 && startEnter(i, b);
+// where everybody last stood: whoever is squeezed past the middle of a wall goes back to the side they came from
+let LX = null, LZ = null;
 function pushOut(i) {
+  if (!LX) { LX = new Float32Array(A.x.length); LZ = new Float32Array(A.x.length); }
   let x = A.x[i], z = A.z[i];
   if (x < 0.3) x = 0.3; if (z < 0.3) z = 0.3; if (x > MAP - 0.3) x = MAP - 0.3; if (z > MAP - 0.3) z = MAP - 0.3;
   const lot = C.lots[lotAt(x, z)];
@@ -215,7 +218,8 @@ function pushOut(i) {
       const dx = x - b.x, dz = z - b.z, al = dx * b.ux + dz * b.uz, ac = dx * b.nx + dz * b.nz;
       const hl = b.len / 2 + 0.2, ht = b.thick / 2 + 0.28;
       if (al > -hl && al < hl && ac > -ht && ac < ht) {
-        const side = ac >= 0 ? 1 : -1;
+        let side = ac >= 0 ? 1 : -1; const lx = LX[i], lz = LZ[i];
+        if (Math.abs(lx - A.x[i]) < 1.6 && Math.abs(lz - A.z[i]) < 1.6) { const was = (lx - b.x) * b.nx + (lz - b.z) * b.nz; if (Math.abs(was) > 0.12) side = was > 0 ? 1 : -1; }
         x += b.nx * (side * ht - ac); z += b.nz * (side * ht - ac);
         A.bar[i] = b.id;
       }
@@ -243,7 +247,7 @@ function pushOut(i) {
       if (m === dl) x = o.x0; else if (m === dr) x = o.x1; else if (m === dt) z = o.z0; else z = o.z1;
     }
   }
-  A.x[i] = x; A.z[i] = z;
+  A.x[i] = LX[i] = x; A.z[i] = LZ[i] = z;
 }
 
 // people who belong to something (a stronghold's yard, a supply run): agent -> the function that moves them instead of their own AI
