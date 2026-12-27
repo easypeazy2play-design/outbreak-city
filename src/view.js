@@ -44,7 +44,7 @@ export function footprint(cam) {
 function pickBuilding(ray) {
   const o = ray.origin, d = ray.direction; let best = null, bt = 1e9;
   for (const b of C.buildings) {
-    if (!b.draw || b.collapsed || b.channel) continue;
+    if (!b.draw && !b.arena || b.collapsed || b.channel) continue;
     const H = roofY(b.h);
     let t0 = 0, t1 = 1e9;
     for (const [q, v, a, c] of [[o.x, d.x, b.x0, b.x1], [o.y, d.y, 0, H], [o.z, d.z, b.z0, b.z1]]) {
@@ -83,6 +83,7 @@ export function updateOpen(dt, { ray, follow, h }) {
       }
     }
   }
+  { const s = C.special.stadiumB; if (s && s.arena && h < 420 && s.x1 + 30 > view.x0 && s.x0 - 30 < view.x1 && s.z1 + 30 > view.z0 && s.z0 - 30 < view.z1) want.set(s, 1); } // (it has no roof)
   if (W.focusB && W.xray !== 'off') want.set(W.focusB, 1);
   for (const b of want.keys()) active.add(b);
   const list = [];

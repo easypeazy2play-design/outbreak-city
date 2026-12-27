@@ -79,10 +79,16 @@ export const FT = {
   stairs: { w: 1.34, d: 3.2, h: 2.6, mass: 9, str: 0 },
   bin: { w: 0.35, d: 0.35, h: 0.4, mass: 1, str: 0.01 },
 };
+// what goes up on the stadium's pitch. open: you can walk in at the ends
+Object.assign(FT, {
+  armytent: { w: 5.1, d: 6.5, h: 2.8, mass: 9, str: 0, m: 'armytent', open: true }, medtent: { w: 5.1, d: 6.5, h: 3, mass: 9, str: 0, m: 'medtent', open: true },
+  floodlight: { w: 1.4, d: 2.6, h: 6, mass: 9, str: 0, m: 'floodlight' }, toiletbox: { w: 1.2, d: 1.2, h: 2.3, mass: 9, str: 0, m: 'toiletbox' }, servingline: { w: 3.6, d: 0.8, h: 1.1, mass: 9, str: 0, m: 'servingline' },
+  watertank: { w: 2.2, d: 3.1, h: 1.8, mass: 9, str: 0, m: 'watertank' }, genset: { w: 1.6, d: 2.5, h: 1.9, mass: 9, str: 0, m: 'genset' }, blastwall: { w: 1.5, d: 1.1, h: 3, mass: 9, str: 0, m: 'blastwall' }, crowdfence: { w: 2.5, d: 0.5, h: 1.15, mass: 9, str: 0, m: 'b_fence' },
+});
 export const TYPES = Object.keys(FT);
 const made = {};
 export function furnGeo(type) { // cloth (P) and everything else (D) in one geometry; aP marks the cloth
-  if (made[type]) return made[type]; const n = 'f_' + type, L = ['P', 'D'].filter((p) => hasModel(n, p)).map((p) => [meshGeo(n, p), p === 'P' ? 1 : 0]); let nv = 0, ni = 0; for (const [g] of L) { nv += g.attributes.position.count; ni += g.index.count; }
+  if (made[type]) return made[type]; const n = FT[type] && FT[type].m || 'f_' + type, L = ['P', 'D'].filter((p) => hasModel(n, p)).map((p) => [meshGeo(n, p), p === 'P' ? 1 : 0]); let nv = 0, ni = 0; for (const [g] of L) { nv += g.attributes.position.count; ni += g.index.count; }
   const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3), ap = new Float32Array(nv), idx = new Uint16Array(ni); let v = 0, i = 0;
   for (const [g, p] of L) { const c = g.attributes.position.count; for (let k = 0; k < c; k++) { const q = (v + k) * 3; pos[q] = g.attributes.position.getX(k); pos[q + 1] = g.attributes.position.getY(k); pos[q + 2] = g.attributes.position.getZ(k); nor[q] = g.attributes.normal.getX(k); nor[q + 1] = g.attributes.normal.getY(k); nor[q + 2] = g.attributes.normal.getZ(k); col[q] = g.attributes.color.getX(k); col[q + 1] = g.attributes.color.getY(k); col[q + 2] = g.attributes.color.getZ(k); ap[v + k] = p; } for (let k = 0; k < g.index.count; k++) idx[i + k] = g.index.array[k] + v; v += c; i += g.index.count; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aP', new THREE.BufferAttribute(ap, 1)); g.setIndex(new THREE.BufferAttribute(idx, 1)); return (made[type] = g);

@@ -1033,6 +1033,7 @@ function updateCiv(i, dt, perceive, sight) {
           steer(i, F.gi[0], F.gi[1], A.spd[i] * 1.3, dt, 0.05); break; }
         if (startEnterNear(i, b)) return true;
       }
+      if (b.arena && A.z[i] > b.door.z + 21) { const o = (i % 7 - 3) * 0.9; if (Math.abs(A.x[i] - b.door.x) > 3.9 || A.z[i] > b.door.z + 29) { steer(i, b.door.x + o, b.door.z + 26, A.panic[i] > 0.4 ? run : Math.max(1.4, A.spd[i]), dt); break; } }
       const d = steer(i, b.door.x, b.door.z, A.panic[i] > 0.4 ? run : A.spd[i], dt);
       if (d < 1.4 && b.dst === 0 && b.barr > 0.4 && b.occ > 0) {
         // barricaded: bang on the door and beg to be let in

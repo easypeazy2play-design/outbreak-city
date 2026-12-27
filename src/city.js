@@ -345,12 +345,20 @@ function genBuildings() {
         break;
       }
       case 'stadium': {
-        const cx = lot.cx, cz = lot.cz;
-        const rx = (lot.ix1 - lot.ix0) / 2 - 2, rz = (lot.iz1 - lot.iz0) / 2 - 2;
-        lot.stad = { cx, cz, rx, rz };
-        const b = addBuilding(lot, cx - rx * 0.92, cz - rz * 0.92, cx + rx * 0.92, cz + rz * 0.92, 22, 1, ROOF.concrete, [0.8, 0.8, 0.8], { name: 'Arroyo Stadium', draw: false, noOcc: true });
-        b.door = { x: cx, z: lot.iz1 + 1.5 };
-        b.occ = 0; b.shelter = true;
+        // the pitch is the place people live in; the stands around it are solid, with one way through them from the street
+        const cx = lot.cx, cz = lot.cz, FX = 53, FZ = 22.5, D = 23.2, G = 4.6, r = 6 + D;
+        lot.stad = { cx, cz, FX, FZ, D, G };
+        const b = addBuilding(lot, cx - FX, cz - FZ, cx + FX, cz + FZ, 3, 1, ROOF.concrete, [0.6, 0.58, 0.54], { name: 'Arroyo Stadium', draw: false, noOcc: true });
+        b.door = { x: cx, z: cz + FZ + 1.2, wx: cx, wz: cz + FZ, nx: 0, nz: 1 };
+        b.occ = 0; b.shelter = true; b.arena = true;
+        const stand = (x0, z0, x1, z1) => addBuilding(lot, x0, z0, x1, z1, 0, 3, ROOF.concrete, [0.6, 0.6, 0.6], { draw: false, noOcc: true, channel: true });
+        for (const q of [-1, 1]) {
+          stand(q < 0 ? cx - FX - D : cx + FX, cz - FZ, q < 0 ? cx - FX : cx + FX + D, cz + FZ);
+          for (let k = 0; k < 6; k++) { // rounded at the corners
+            const d0 = (D * k) / 6, d1 = (D * (k + 1)) / 6, y = Math.max(0, Math.min(r, 6 + d0)), hx = FX + D - (r - Math.sqrt(Math.max(0, r * r - y * y))), a = cz + q * (FZ + d0), c = cz + q * (FZ + d1), z0 = Math.min(a, c), z1 = Math.max(a, c);
+            if (q > 0) { stand(cx - hx, z0, cx - G, z1); stand(cx + G, z0, cx + hx, z1); } else stand(cx - hx, z0, cx + hx, z1);
+          }
+        }
         C.special.stadiumB = b;
         lot.ground = 'asphalt';
         break;

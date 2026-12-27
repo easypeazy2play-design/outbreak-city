@@ -2,7 +2,7 @@
 import { seedRandom, freshDice } from './util.js';
 import { initInteriors, useOf } from './interiors.js';
 import { updateHospital, resetHospital } from './hospital.js';
-import { updateIndoor, resetIndoor, INS } from './indoor.js';
+import { updateIndoor, resetIndoor, INS, arrive, ensure } from './indoor.js';
 import { igniteBuilding , KEPT } from './sim.js';
 import { NAV, DET } from './sim.js';
 import { B as BODIES } from './bodies.js';
@@ -40,6 +40,7 @@ import { updateDecay, resetDecay, pokeDecay, D as DECAY, decayAt } from './decay
 import { resetStages } from './scenery.js';
 import { stations, liveStations } from './stations.js';
 import { updateDirector, resetDirector, D as DIR } from './director.js';
+import { updateStadium, resetStadium, openStadium } from './stadium.js';
 import { updateTrek, resetTrek, GROUPS } from './trek.js';
 import { updateHordes, resetHordes, addLure } from './hordes.js';
 import { resetPlaces, updatePlaces, places } from './places.js';
@@ -84,7 +85,7 @@ function freshWorld() {
   seedRandom(CFG.seed * 104729 + 7); // the people of the city: same seed, same people, same places
   resetSim();
   resetHordes(); resetDirector(); resetDecay(); resetStages();
-  resetStrongholds(); resetPlaces(); resetTrek(); resetRuin(); resetHospital(); resetIndoor(); resetWeather(); resetUnrest(); resetHumvees(); resetCars(); resetActs(); resetAICmd();
+  resetStrongholds(); resetPlaces(); resetTrek(); resetStadium(); resetRuin(); resetHospital(); resetIndoor(); resetWeather(); resetUnrest(); resetHumvees(); resetCars(); resetActs(); resetAICmd();
   resetBrains();
   W.featured = []; LIFE.feat = [];
   seedRandom(W.dice);
@@ -586,7 +587,7 @@ let last = performance.now(), dirT = 0;
 let errShown = 0;
 function simStep(dt) {
   W.t += dt; W.clock += dt * W.clockRate;
-  updateAgents(dt); updateVehicles(dt); updateWorldTick(dt); updateBarriers(dt); updateBuildingsTick(dt); updateIndoor(dt); updateDirector(dt); updateHordes(dt); updatePlaces(dt); updateTrek(dt); updateRuin(dt); updateStrongholds(dt); updateQuarantine(dt); updateWindows(dt); updateHospital(dt); updateWeather(dt); updateUnrest(dt); updateHumvees(dt); updateFatigue(dt); updateCars(dt); updateActs(dt); updateBrains(dt, W.camView, LIFE.sel, W.featured); updateResponse(dt); updateDecay(dt); updateAICmd(dt); pumpAI();
+  updateAgents(dt); updateVehicles(dt); updateWorldTick(dt); updateBarriers(dt); updateBuildingsTick(dt); updateIndoor(dt); updateDirector(dt); updateHordes(dt); updatePlaces(dt); updateTrek(dt); updateStadium(dt); updateRuin(dt); updateStrongholds(dt); updateQuarantine(dt); updateWindows(dt); updateHospital(dt); updateWeather(dt); updateUnrest(dt); updateHumvees(dt); updateFatigue(dt); updateCars(dt); updateActs(dt); updateBrains(dt, W.camView, LIFE.sel, W.featured); updateResponse(dt); updateDecay(dt); updateAICmd(dt); pumpAI();
 }
 function frame(now) {
   requestAnimationFrame(frame);
@@ -677,4 +678,4 @@ function frameBody(now) {
 updSpeed();
 requestAnimationFrame(frame);
 window.__sendUnit = sendUnit; window.__decayAt = decayAt; window.__fort = { make: makeStronghold, open: openFort, help: helpFort, KEPT, plan: FORT.plan, F: FORT }; window.__BARS = BARS; window.__barLine = barrierLineAt; window.__setHide = (i, b) => { A.mode[i] = 3; A.tgt[i] = b; A.panic[i] = 0.5; }; window.__setZD = (i, b) => { A.mode[i] = 14; A.nd[i] = b; A.tm[i] = 60; }; window.__W = W; window.__S = S; window.__cam = cam; window.__A = A; window.__V = V; window.__C = C; window.__U = UNITS;
-window.__DIR = DIR; window.__NAV = NAV; window.__DET = DET; window.__GROUPS = GROUPS; window.__ignite = igniteBuilding; window.__CH = CH; window.__CLIPS = CLIPS; window.__clipOf = debugClip; window.__INS = INS; window.__dbg = { CAR: CAR_, GUNNER, ACT, spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill, BD: () => BODIES }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__useOf = useOf; window.__CAR = CAR_; window.__horde = hordeAt; window.__wreck = wreckV; window.__music = musicState; window.__formCrew = formCrew; window.__LOOT = LOOT; window.__winsOf = winsOf; window.__hitWindow = hitWindow; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__DECAY = DECAY; window.__DECAYT = pokeDecay; window.__RD = RD; window.__run = (sec, dt = 0.05) => { const t0 = performance.now(); for (let t = 0; t < sec; t += dt) simStep(dt); return performance.now() - t0; }; window.__stations = stations; window.__report = showReport;
+window.__DIR = DIR; window.__openStadium = openStadium; window.__arrive = arrive; window.__infectAt = (b, n) => { const sc = ensure(b); for (const c of sc.civ.slice(0, n)) c.bite = 0.5; }; window.__NAV = NAV; window.__DET = DET; window.__GROUPS = GROUPS; window.__ignite = igniteBuilding; window.__CH = CH; window.__CLIPS = CLIPS; window.__clipOf = debugClip; window.__INS = INS; window.__dbg = { CAR: CAR_, GUNNER, ACT, spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill, BD: () => BODIES }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__useOf = useOf; window.__CAR = CAR_; window.__horde = hordeAt; window.__wreck = wreckV; window.__music = musicState; window.__formCrew = formCrew; window.__LOOT = LOOT; window.__winsOf = winsOf; window.__hitWindow = hitWindow; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__DECAY = DECAY; window.__DECAYT = pokeDecay; window.__RD = RD; window.__run = (sec, dt = 0.05) => { const t0 = performance.now(); for (let t = 0; t < sec; t += dt) simStep(dt); return performance.now() - t0; }; window.__stations = stations; window.__report = showReport;

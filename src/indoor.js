@@ -23,7 +23,7 @@ import { fallOf } from './moves.js';
 
 let live = [];
 export function resetIndoor() { live = []; }
-export const real = (b) => !!(b && b.draw && !b.collapsed && !b.shelter && !b.channel && b.door && b.door.wx !== undefined);
+export const real = (b) => !!(b && (b.draw || b.arena) && !b.collapsed && !b.channel && b.door && b.door.wx !== undefined);
 
 function body(pid, x, z) {
   const id = ident(pid);
@@ -40,7 +40,7 @@ export function ensure(b) {
   if (!real(b)) return null;
   const L = layout(b); if (!L) return null;
   const sc = b.sc = { civ: [], zom: [], up: [], upZ: [], dead: [], lag: Math.random() * 0.4, seen: -99, doorT: 0, stT: 0, alarm: -99, t: 0, fT: 0, Fc: null, Fz: null };
-  const ids = insidersOf(b), area = (b.x1 - b.x0) * (b.z1 - b.z0), cap = b.hospital ? 60 : 36;
+  const ids = insidersOf(b), area = (b.x1 - b.x0) * (b.z1 - b.z0), cap = b.arena ? 150 : b.hospital ? 60 : 36;
   const down = L.stairs ? Math.min(ids.length, cap, Math.max(Math.ceil(ids.length / L.floors), Math.round(area / 24))) : ids.length;
   // anyone we know, or who's hiding a bite, is on the floor you can see
   const bites = new Map(); let loose = []; for (const q of b.pend) { if (q.pid >= 0 && ids.includes(q.pid)) bites.set(q.pid, q.t); else loose.push(q.t); }
@@ -362,7 +362,7 @@ function upperFloors(b, sc, dt) {
   }
   if (!b.lay.stairs) { for (const c of sc.up.splice(0)) sc.civ.push(c); return; }
   if (sc.stT > 0) sc.stT -= dt;
-  else if (!sc.civ.some((o) => o.sts && o.sts.up)) { const c = sc.up.find((q) => q.leave && !(sc.zom.length > 2 && !sc.upZ.length)); if (c) { cut(sc.up, c); sc.civ.push(c); startStairs(b, sc, c, false); } }
+  else if (b.arena || !sc.civ.some((o) => o.sts && o.sts.up)) { const c = sc.up.find((q) => q.leave && !(sc.zom.length > 2 && !sc.upZ.length)); if (c) { cut(sc.up, c); sc.civ.push(c); startStairs(b, sc, c, false); } }
   // life goes on: someone comes down, someone goes up
   if (sc.vis && !b.inf && W.phase < 3 && Math.random() < dt * 0.06) { if (Math.random() < 0.5 && sc.up.length && sc.stT <= 0) { const c = sc.up.find((q) => !q.leave); if (c) { cut(sc.up, c); sc.civ.push(c); startStairs(b, sc, c, false); } } else { const c = sc.civ.find((q) => !q.act && !q.job && !q.leave && !q.pat && !q.staff && !q.sts && !q.mv && !P.has(q.pid)); if (c && sc.civ.length > 3) c.goUp = true; } }
 }
@@ -380,6 +380,7 @@ function stepBuilding(b, sc, dt) {
   for (const l of [sc.civ, sc.up]) for (const c of l.slice()) if (c.bite > 0) {
     c.bite -= dt; if (c.bite > 0) continue; if (c.pin) free(c.pin); fall(b, sc, c, 'turn', R(3, 8) / zk());
   }
+  if (b.arena && sc.civ.length > 165 && !sc.zom.length) { let n = sc.civ.length - 165; for (const c of sc.civ.slice()) if (n > 0 && !c.goUp && !c.pin && !c.down && !c.mv && !c.sts && !c.leave && !c.pat) { n--; if (sc.vis) { c.goUp = true; if (c.job || c.helpOn) dropJob(c); } else { if (c.act) leaveAct(c, true); c.y = 0; cut(sc.civ, c); sc.up.push(c); } } } // no room left on the grass: into the seats
   upperFloors(b, sc, dt);
   const N = navOf(b);
   if (sc.zom.length && sc.civ.length) {

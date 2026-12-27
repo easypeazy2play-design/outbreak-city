@@ -18,7 +18,7 @@ export function useOf(b) {
   let u;
   if (b === S.hospitalB) u = 'hospital';
   else if (b === S.hqB) u = 'office';
-  else if (b.shelter) u = 'hall';
+  else if (b.shelter) u = 'camp';
   else if (kind === 'tower') u = r < 0.8 ? 'office' : 'apartment';
   else if (kind === 'midrise') u = r < 0.5 ? 'apartment' : r < 0.75 ? 'office' : r < 0.88 ? 'shop' : r < 0.95 ? 'restaurant' : 'clinic';
   else if (kind === 'lowrise') u = r < 0.3 ? 'shop' : r < 0.5 ? 'restaurant' : r < 0.75 ? 'apartment' : r < 0.85 ? 'office' : r < 0.93 ? 'church' : 'clinic';
@@ -29,7 +29,7 @@ export function useOf(b) {
   b.use = u;
   return u;
 }
-export const USE_NAME = { station: 'police station', apartment: 'apartments', house: 'house', office: 'offices', shop: 'store', restaurant: 'restaurant', warehouse: 'warehouse', church: 'church', hospital: 'hospital', clinic: 'clinic', hall: 'shelter' };
+export const USE_NAME = { station: 'police station', apartment: 'apartments', house: 'house', office: 'offices', shop: 'store', restaurant: 'restaurant', warehouse: 'warehouse', church: 'church', hospital: 'hospital', clinic: 'clinic', hall: 'shelter', camp: 'shelter' };
 
 // ---------- the rooms and what's in them ----------
 export function layout(b) {
@@ -97,6 +97,7 @@ export function pushOutFurniture(b, a, r = 0.28) {
   for (const it of L.items) {
     if (it.st === 'carry' || it.st === 'gone' || it.t === 'rug' || it.t === 'sbag' || it.t === 'plank') continue;
     const dx = a.x - it.x, dz = a.z - it.z;
+    if (FT[it.t].open) continue;
     const ox = it.hx + r - Math.abs(dx), oz = it.hz + r - Math.abs(dz);
     if (ox > 0 && oz > 0) { if (ox < oz) a.x += Math.sign(dx || 1) * ox; else a.z += Math.sign(dz || 1) * oz; }
   }
@@ -206,9 +207,11 @@ export function drawInterior(b) {
   if (b.strong) { const s = b.strong; ammoF = Math.max(0, Math.min(1, s.ammo / (s.ammo0 || 400))); supF = Math.max(0.08, Math.min(1, s.food / (s.food0 || 100))); }
   let ks = 0, ka = 0;
   const nS = L.items.filter((it) => it.tag === 'sup').length, nA = L.items.filter((it) => it.tag === 'ammo').length;
+  if (!b.arena) {
   putFloor(b.x0 + 0.05, b.z0 + 0.05, b.x1 - 0.05, b.z1 - 0.05, 0.05, 'lino');
   L.rooms.forEach((r, k) => putFloor(Math.max(b.x0 + 0.1, r.x0), Math.max(b.z0 + 0.1, r.z0), Math.min(b.x1 - 0.1, r.x1), Math.min(b.z1 - 0.1, r.z1), 0.06 + (k % 24) * 0.0012 + (r.name === 'aisle' ? 0.02 : 0), r.floor));
   shell(b);
+  }
   const pc = PARTC[L.use] || PARTC.office;
   for (const w of L.walls) putBox(w.x0, 0, w.z0, w.x1, PART, w.z1, pc[0], pc[1], pc[2]);
   for (const it of L.items) {
@@ -249,6 +252,7 @@ export function navOf(b) {
   };
   for (const it of L.items) {
     if (it.st === 'carry' || it.st === 'gone' || it.t === 'rug' || it.t === 'sbag' || it.t === 'plank' || it.t === 'splinter') continue;
+    if (FT[it.t].open) { const s = Math.abs(Math.sin(it.yaw)) > 0.5; for (const q of [-1, 1]) if (s) mark(it.x - it.hx, it.z + q * it.hz - 0.08, it.x + it.hx, it.z + q * it.hz + 0.08); else mark(it.x + q * it.hx - 0.08, it.z - it.hz, it.x + q * it.hx + 0.08, it.z + it.hz); continue; } // a tent: only its sides are in the way
     if (it.t === 'stairs') { const k = 0.1; mark(it.x - it.hx + k, it.z - it.hz + k, it.x + it.hx - k, it.z + it.hz - k); continue; }
     mark(it.x - it.hx, it.z - it.hz, it.x + it.hx, it.z + it.hz, it.st === 'bar' && it.door ? 2 : 1); // 2: a barricade, which can be pulled down again
   }

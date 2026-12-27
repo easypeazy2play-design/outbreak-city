@@ -8,7 +8,7 @@ import { W } from './state.js';
 
 const CS = 80, NC = Math.ceil(MAP / CS);
 let cells = null, att = null, seenT = null;
-const usable = (b) => b.door && !b.channel && !b.shelter;
+const usable = (b) => b.door && !b.channel && (!b.shelter || b.camp);
 export function resetHunt() {
   cells = Array.from({ length: NC * NC }, () => []); att = new Int16Array(C.buildings.length); seenT = new Float32Array(C.buildings.length).fill(-999); W.hunt = 0;
   C.buildings.forEach((b) => { if (usable(b)) cells[Math.min(NC - 1, Math.max(0, (b.door.z / CS) | 0)) * NC + Math.min(NC - 1, Math.max(0, (b.door.x / CS) | 0))].push(b); });

@@ -423,6 +423,28 @@ function hospital(P) {
     if (k === 3) wcs(r); else if (k === 5) { store(r); r.try('medcab', 'R', [1, 2.2, 3.4]); } else if (k === 2) { exam(r); r.try('gurney', 'R', [r.d / 2]); } else ward(r);
   }), lob);
 }
+// the stadium's pitch, laid out as a camp: tents in streets, beds in the open between them, food, water and a medical tent
+function camp(P) {
+  const { Wd, D, du } = P.F; if (!P.b.camp) return; P.keepClear(du - 3.2, -1, du + 3.2, D - 2.5); P.keepClear(du - 4, D - 5, du + 4, D);
+  const st = (u, v) => { const [x, z] = P.F.toW(u, v); return [x, z]; };
+  for (const q of [-1, 1]) { // each half
+    const U = (a) => du + q * a;
+    P.put('servingline', U(6.6), 4.4, 0); P.put('servingline', U(10.8), 4.4, 0); P.put('watertank', U(15.2), 4.2, 2); P.put('dcooler', U(19), 3.4, 1);
+    for (const a of [6.4, 9.6, 12.8]) for (const v of [8.2, 10.6]) { const m = P.put('ctable', U(a), v, 0); if (m) for (const c of [-1.1, 0, 1.1]) { P.put('chair', U(a) + c, v - 0.85, 1, { under: m, pad: 0 }); P.put('chair', U(a) + c, v + 0.85, 0, { under: m, pad: 0 }); } }
+    for (let k = 0; k < 7; k++) P.put('toiletbox', U(47 - k * 1.45), 1.5, 1); P.put('genset', U(33.5), 2.4, 2);
+    for (const [a, v] of [[4.8, D - 7], [28, 7.5], [50.6, D - 3], [28, D - 3]]) P.put('floodlight', U(a), v, 0);
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) { // tent streets
+      const u = U(20.5 + c * 5.7), v = 11.2 + r * 8.1; if (v > D - 4) continue; const med = q > 0 && c === 0 && r < 2, open = !med && P.r() < 0.4;
+      if (!open) { const t = P.put(med ? 'medtent' : 'armytent', u, v, 0, { pad: 0.02 }); if (!t) continue; for (const s of [-1.55, 1.55]) for (const w of [-1.9, 0.5]) P.put(med ? 'gurney' : 'cot', u + s, v + w, 0, { under: t, pad: 0, tag: med ? 'med' : null }); if (med) P.put('medcab', u, v + 2.2, 0, { under: t, pad: 0 }); continue; }
+      for (const s of [-1.9, -0.65, 0.65, 1.9]) for (const w of [-1.7, 1.2]) if (P.r() < 0.86) P.put(P.r() < 0.7 ? 'cot' : 'sbag', u + s, v + w, 0, { pad: 0.05 });
+      if (P.r() < 0.5) P.put(P.pick(['crate', 'jugs', 'cans']), u + 2.4, v + 3, 0);
+    }
+    for (let k = 0; k < 6; k++) P.put(P.r() < 0.5 ? 'crate' : 'cans', U(22 + k * 1.5), D - 1.2, 0);
+    for (let c = 0; c < 5; c++) for (let r = 0; r < 3; r++) if (P.r() < 0.7) P.put(P.r() < 0.75 ? 'cot' : 'chair', U(6.5 + c * 2.4), 15 + r * 4 + P.r(), P.r() < 0.5 ? 0 : 2);
+  }
+  for (let k = 0; k < 3; k++) for (const q of [-1, 1]) { const [x, z] = st(du + q * (1.9 + 1.25 + k * 2.5 - (k ? 0 : 0)), -0.55); if (k < 1) P.items.push({ pl: P.plan, t: 'crowdfence', x, z, yaw: P.F.yawU + Math.PI / 2, hx: 1.25, hz: 0.1, st: 'p', mov: false, home: { x, z, yaw: 0 } }); }
+  const a = st(du, D - 3.4), b = st(du, D - 2.6), c = st(du, D + 10.5); P.stairs = { fx: a[0], fz: a[1], x0: b[0], z0: b[1], x1: c[0], z1: c[1], h: 6.2 };
+}
 function hall(P) { const { Wd, D } = P.F; P.room(0, 0, Wd, D, 'lino', 'shelter'); for (let v = 3.5; v < D - 1.5; v += 2.5) for (let u = 1; u < Wd - 1; u += 1.25) P.put('cot', u, v, 0, { pad: 0.1 }); }
 
 // a stronghold keeps its rooms; the lighter clutter goes and supplies, bedding, ammunition and a radio come in
@@ -441,9 +463,9 @@ function stronghold(P) {
   }
 }
 
-export const MAKE = { station, apartment, house: (P) => home(new Zone(P, 0, 0, P.F.Wd, P.F.D), P.F.du), office, shop, restaurant, warehouse, church, hospital, clinic, hall };
+export const MAKE = { station, apartment, house: (P) => home(new Zone(P, 0, 0, P.F.Wd, P.F.D), P.F.du), office, shop, restaurant, warehouse, church, hospital, clinic, hall, camp };
 // how many storeys people use, and the stairs up to the rest of them
-export const storeys = (b, use) => (['warehouse', 'church', 'hall'].includes(use) ? 1 : use === 'house' ? (b.h > 5.4 ? 2 : 1) : Math.max(1, Math.round(b.h / 3.6)));
+export const storeys = (b, use) => (use === 'camp' ? 9 : ['warehouse', 'church', 'hall'].includes(use) ? 1 : use === 'house' ? (b.h > 5.4 ? 2 : 1) : Math.max(1, Math.round(b.h / 3.6)));
 const RANK = { 'stair hall': 0, lobby: 1, reception: 1, 'front desk': 1, 'waiting room': 1, clinic: 1, hallway: 2, 'living room': 3, office: 3, 'squad room': 3, 'stock room': 4, 'shop floor': 5, 'dining room': 5, 'open office': 5, kitchen: 7, 'store room': 7 };
 // can every spot that could be walked to before still be walked to with something new put down?
 const FC = 0.4;
@@ -485,7 +507,7 @@ function addStairs(P) {
 }
 export function drawUp(b, use) {
   const P = new Plan(b); (MAKE[use] || office)(P);
-  if (storeys(b, use) > 1) addStairs(P);
+  if (storeys(b, use) > 1 && use !== 'camp') addStairs(P);
   if (b.strong) stronghold(P);
   return P;
 }

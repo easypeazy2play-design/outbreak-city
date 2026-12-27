@@ -265,7 +265,7 @@ export function drawPeople(dt, vx0, vz0, vx1, vz1, dotMode) {
 function drawFurnitureIn(vx0, vz0, vx1, vz1) {
   for (const b of W.openB || []) {
     if (b.open < 0.3) continue;
-    if (!b.draw || b.collapsed || !b.door || b.door.wx === undefined || b.channel) continue;
+    if (!b.draw && !b.arena || b.collapsed || !b.door || b.door.wx === undefined || b.channel) continue;
     if (b.x1 < vx0 || b.x0 > vx1 || b.z1 < vz0 || b.z0 > vz1) continue;
     drawInterior(b);
   }
@@ -286,14 +286,27 @@ function pose(a, dt) { // the same blending the people in the street get
   clipFrames(name, a._t, tmp, 0); Af[0] = tmp[0]; Af[1] = tmp[1]; Af[2] = tmp[2]; Af[3] = a._b * a._b * (3 - 2 * a._b);
   if (a._b < 1) { clipFrames(a._p, a._pt, tmp, 0); Bf[0] = tmp[0]; Bf[1] = tmp[1]; Bf[2] = tmp[2]; } else Bf.set(Af);
 }
+// up in the stands: everybody who isn't down on the pitch has a seat of their own
+let SEATS = null;
+function seats(b) {
+  if (SEATS && SEATS.b === b) return SEATS; SEATS = []; SEATS.b = b; const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, hx = b.x1 - cx, hz = b.z1 - cz;
+  for (const [n, d, y, s] of [[11, 1.55, 1.79, 0.44], [9, 14.1, 9.29, 0.6]]) for (let k = 0; k < n; k++) for (const [nx, nz] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) for (let t = -(nz ? hx : hz) + 7; t < (nz ? hx : hz) - 7; t += 1.15) { if (nz > 0 && Math.abs(t) < 5.6 || nz < 0 && Math.abs(t) < 2.8) continue; const o = d + k * 0.86; SEATS.push([cx + (nz ? t : nx * (hx + o)), cz + (nz ? nz * (hz + o) : t), y + k * s, Math.atan2(-nx, -nz), (n === 11 ? 0 : 40) + k * 2 + Math.abs(t) * 0.25 + (nz < 0 ? 0 : 8)]); }
+  SEATS.sort((p, q) => p[4] - q[4]); return SEATS;
+}
+function seated(b, sc) {
+  const S = seats(b), taken = sc.seat || (sc.seat = new Map());
+  for (const a of sc.up.concat(sc.upZ)) { if (a.seat !== undefined && taken.get(a.seat) === a) continue; let k = Math.min(S.length - 1, (a.role * Math.max(240, (sc.up.length + sc.upZ.length) * 2.2)) | 0), n = 0; while (taken.has(k) && n++ < 400) k = (k + 1) % S.length; a.seat = k; taken.set(k, a); }
+  if (taken.size > (sc.up.length + sc.upZ.length) * 1.3 + 20) for (const [k, a] of taken) if (!sc.up.includes(a) && !sc.upZ.includes(a)) taken.delete(k);
+}
 function drawIndoor(vx0, vz0, vx1, vz1, dt) {
   dt = W.paused ? 0 : Math.min(dt || 0.016, 0.1) * Math.max(1, W.speed || 1);
   for (const b of W.openB || []) {
     if (b.open < 0.3 || b.x1 < vx0 || b.x0 > vx1 || b.z1 < vz0 || b.z0 > vz1) continue;
     const sc = ensure(b); if (!sc) continue;
-    drawWorkProps(b, sc);
-    for (const l of [sc.civ, sc.zom, sc.dead]) for (const a of l) {
+    drawWorkProps(b, sc); if (b.arena) seated(b, sc);
+    for (const l of b.arena && W.camH < 230 ? [sc.civ, sc.zom, sc.dead, sc.up, sc.upZ] : [sc.civ, sc.zom, sc.dead]) for (const a of l) {
       if (LODB.n >= LODB.cap) return; if (a.up) continue;
+      if (l === sc.up || l === sc.upZ) { const q = SEATS[a.seat]; if (!q || q[0] < vx0 || q[0] > vx1 || q[1] < vz0 || q[1] > vz1) continue; if (!a.sts) { a.x = q[0]; a.z = q[1]; a.y = q[2]; a.h = q[3] + (a.role - 0.5) * 0.5; a.clip = a.zom ? 'zidle' : sc.upZ.length ? 'cower' : a.role < 0.5 ? 'sit' : a.role < 0.65 ? 'sitlean' : a.role < 0.8 ? 'sitphone' : a.role < 0.9 ? 'sitread' : 'siteat'; } }
       const L = a.L; pose(a, dt);
       c0[0] = L.shirt[0]; c0[1] = L.shirt[1]; c0[2] = L.shirt[2]; c0[3] = sleeves(a.pid);
       c1[0] = L.pants[0]; c1[1] = L.pants[1]; c1[2] = L.pants[2]; c1[3] = 0;

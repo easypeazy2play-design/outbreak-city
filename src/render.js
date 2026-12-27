@@ -672,41 +672,9 @@ export function refreshPower() {
   mesh.geometry.attributes.aB.needsUpdate = true;
 }
 
-function buildStadium(grp) {
-  const lot = C.special.stadium; const { cx, cz, rx, rz } = lot.stad;
-  const g = new GB();
-  const segs = 64;
-  const tiers = [[1.0, 0.62, 18, 3], [0.62, 0.5, 6, 0]]; // outer->inner ring, heights
-  const cols = [[0.33, 0.38, 0.45], [0.5, 0.47, 0.41], [0.42, 0.31, 0.28], [0.4, 0.43, 0.46]];
-  for (let s = 0; s < segs; s++) {
-    const a0 = (s / segs) * Math.PI * 2, a1 = ((s + 1) / segs) * Math.PI * 2;
-    const P = (a, f, y) => [cx + Math.cos(a) * rx * f, y, cz + Math.sin(a) * rz * f];
-    // outer wall
-    const o0 = P(a0, 1, 0), o1 = P(a1, 1, 0), t0 = P(a0, 1, 22), t1 = P(a1, 1, 22);
-    const nx = Math.cos((a0 + a1) / 2), nz = Math.sin((a0 + a1) / 2);
-    g.quad([o0, o1, t1, t0], [nx, 0, nz], [0.62, 0.6, 0.56]);
-    // seating bowl: slopes from top rim (22) down to inner (4)
-    const bands = 5;
-    for (let b = 0; b < bands; b++) {
-      const f0 = 1 - (b / bands) * 0.36, f1 = 1 - ((b + 1) / bands) * 0.36;
-      const y0 = 22 - (b / bands) * 18, y1 = 22 - ((b + 1) / bands) * 18;
-      const c = cols[(b + (s % 8 < 4 ? 0 : 1)) % cols.length];
-      g.quad([P(a0, f0, y0), P(a1, f0, y0), P(a1, f1, y1), P(a0, f1, y1)], [-nx * 0.5, 0.85, -nz * 0.5], c);
-    }
-    // field
-    g.tri([cx, 0.06, cz], P(a0, 0.64, 0.06), P(a1, 0.64, 0.06), [0, 1, 0], s % 8 < 4 ? [0.36, 0.42, 0.27] : [0.33, 0.39, 0.25]);
-  }
-  // rim cap
-  for (let s = 0; s < segs; s++) {
-    const a0 = (s / segs) * Math.PI * 2, a1 = ((s + 1) / segs) * Math.PI * 2;
-    g.quad([[cx + Math.cos(a0) * rx, 22, cz + Math.sin(a0) * rz], [cx + Math.cos(a1) * rx, 22, cz + Math.sin(a1) * rz], [cx + Math.cos(a1) * rx * 0.97, 22, cz + Math.sin(a1) * rz * 0.97], [cx + Math.cos(a0) * rx * 0.97, 22, cz + Math.sin(a0) * rz * 0.97]], [0, 1, 0], [0.9, 0.9, 0.88]);
-  }
-  // diamond
-  const d = Math.min(rx, rz) * 0.32;
-  g.quad([[cx, 0.08, cz + d * 0.9], [cx + d, 0.08, cz], [cx, 0.08, cz - d * 1.1], [cx - d, 0.08, cz]], [0, 1, 0], [0.5, 0.41, 0.31]);
-  const m = new THREE.Mesh(g.geo(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
-  m.castShadow = true; m.receiveShadow = true;
-  grp.add(m);
+function buildStadium(grp) { // made in Blender at half size
+  const { cx, cz } = C.special.stadium.stad, m = new THREE.Mesh(meshGeo('stadium', 'D'), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  m.scale.setScalar(2); m.position.set(cx, 0.02, cz); m.castShadow = true; m.receiveShadow = true; grp.add(m);
 }
 
 function buildProps(grp) {

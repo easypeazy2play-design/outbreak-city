@@ -7,6 +7,7 @@ import { W, CFG, PHASES, addEvent, addNoise } from './state.js';
 import { R, RI, pick, clamp, fmtClock } from './util.js';
 const say = (i, t, d) => { if (i >= 0) { A.say[i] = d || 1.5; A.sayT[i] = t; } };
 import { resetPaths } from './paths.js';
+import { taking, busIn } from './stadium.js';
 import { A, ST, RO, MD, V, S, zlist, grid, makeVehicle, placeOnEdge, edgeTo, spawnResponder, spawnZombie, spawnCiv, kill, explode, release, leave, pushVehicleOut, pending, recomputeFields, goLoose, wreck, despawnVehicle, snapToRoad, steerTo, zgrid, zombiesNear } from './sim.js';
 import { RD, fx_explosion, fx_tracer, refreshPower, fx_smoke } from './render.js';
 import { sfx } from './audio.js';
@@ -353,7 +354,7 @@ function sendBus(pk) {
       if (b.load >= 44 || b.loadT <= 0) {
         b.loading = false; b.onStop = null; pk.bus--;
         const stad = C.special.stadiumB;
-        const toStadium = W.phase < 5 && pk.x < RP(RIVER + 1) && stad.occ + b.load < 5000 && Math.random() < 0.55 && !stad.overrunMsg;
+        const toStadium = W.phase < 5 && pk.x < RP(RIVER + 1) && taking() && Math.random() < 0.65 && !stad.overrunMsg;
         const from = edgeTo(b).id;
         const dest = toStadium ? C.special.stadiumNode : C.nodes.filter((n) => n.exit && n.x >= MAP - 1)[(Math.random() * 6) | 0].id;
         const p2 = roadPath(from, dest);
@@ -361,7 +362,7 @@ function sendBus(pk) {
         b.path = [{ e: b.e, dir: b.dir }, ...p2]; b.pi = 0; b.nxt = null; b.state = 'road';
         b.onArrive = (bb) => {
           if (toStadium) {
-            stad.occ += bb.load; for (const h of bb.hidden) stad.pend.push({ pid: -1, t: h + R(20, 60) }); bb.hidden = []; bb.load = 0;
+            bb.state = 'stop'; busIn(bb);
             const out = C.nodes.filter((n) => n.exit && n.x >= MAP - 1)[0].id;
             const p3 = roadPath(edgeTo(bb).id, out);
             if (p3) { bb.path = [{ e: bb.e, dir: bb.dir }, ...p3]; bb.pi = 0; bb.nxt = null; bb.state = 'road'; bb.onArrive = null; }

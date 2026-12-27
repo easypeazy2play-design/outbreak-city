@@ -10,6 +10,7 @@ import { sendOut, comeIn } from './indoor.js';
 import { useOf } from './interiors.js';
 import { arm, shootNear, places } from './places.js';
 import { around } from './hunt.js';
+import { taking } from './stadium.js';
 import { R, RI, pick } from './util.js';
 
 export const GROUPS = [];
@@ -17,7 +18,7 @@ let tick = 0, outT = 0, gid = 1, fv = 0, saidT = 0; const fields = new Map();
 export function resetTrek() { GROUPS.length = 0; tick = 0; outT = 20; gid = 1; saidT = 0; fields.clear(); for (const b of places()) b.place.stock = 1; }
 export const walkers = () => GROUPS.reduce((n, g) => n + g.mem.length, 0);
 
-function fieldTo(x, z) { // walking distances to a point, remembered while the streets stay the same
+export function fieldTo(x, z) { // walking distances to a point, remembered while the streets stay the same
   if (fv !== W.pedV) { fv = W.pedV; fields.clear(); } const n = nearestPed(x, z); if (n < 0) return null; let f = fields.get(n);
   if (!f) { f = pedField([n]); if (fields.size > 70) fields.delete(fields.keys().next().value); fields.set(n, f); } return f;
 }
@@ -62,7 +63,7 @@ function stepOne(g, m, i, dt, see) {
   if (d < (T.r || 8) || m.near && d < 120) { // the last few steps
     if (T.kind === 'point') { m.near = true; steerTo(i, T.x + (m.ox ?? (m.ox = R(-2.5, 2.5))), T.z + (m.oz ?? (m.oz = R(-2.5, 2.5))), sp, dt); move(i, dt); if (d < 4) m.st = 'there'; return true; }
     if (T.kind === 'bus') { letGo(g, m, i); A.mode[i] = MD.BOARD; A.gx[i] = T.x; A.gz[i] = T.z; A.tm[i] = 0; g.done = (g.done || 0) + 1; return true; }
-    if (T.kind === 'fort') { letGo(g, m, i); A.mode[i] = MD.HIDE; A.tgt[i] = T.b.id; A.tm[i] = 0; A.panic[i] = 0.3; g.done = (g.done || 0) + 1; return true; }
+    if (T.kind === 'fort' || T.kind === 'safe') { letGo(g, m, i); A.mode[i] = MD.HIDE; A.tgt[i] = T.b.id; A.tm[i] = 0; A.panic[i] = 0.3; g.done = (g.done || 0) + 1; return true; }
     steerTo(i, T.x, T.z, sp, dt, 0.05); move(i, dt); A.mode[i] = MD.WALK;
     if (d < 1.6) {
       g.done = (g.done || 0) + 1; letGo(g, m, i); LOOT.delete(i); if (T.kind === 'food') { (g.ins = g.ins || []).push(A.pid[i]); g.inT = W.t; }
@@ -91,7 +92,7 @@ function chooseGoal(b) {
   if (r < 0.72) { const n = nearest(x, z, (W.strong || []).filter((s) => !s.fallen && !s.done && !s.endT && s.state === 'calm' && s.b.occ < 90 && sameSide(b, s.b)).map((s) => s.b)); if (n && n[0] < 800) return ['fort', { ...doorTo('fort', n[1]), r: 16 }]; }
   if (r < 0.86 && W.evacOn) {
     const l = (W.pickups || []).filter((p) => p.active).map((p) => ({ door: p, p })), n = nearest(x, z, l); if (n && n[0] < 700) return ['bus', { kind: 'bus', x: n[1].p.x, z: n[1].p.z, name: n[1].p.name, r: 14 }];
-    const st = C.special.stadiumB; if (st && !st.overrunMsg && st.inf <= 0 && Math.hypot(st.door.x - x, st.door.z - z) < 800 && sameSide(b, st)) return ['safe', { ...doorTo('safe', st), r: 10 }];
+    const st = C.special.stadiumB; if (st && taking() && !st.overrunMsg && st.inf <= 0 && Math.hypot(st.door.x - x, st.door.z - z) < 800 && sameSide(b, st)) return ['safe', { ...doorTo('safe', st), z: 178, r: 14 }];
   }
   const l = []; around(x, z, 170, (q, d) => { if (q !== b && d > 50 && q.draw && q.dst === 0 && q.inf <= 0 && !q.collapsed && !(q.burn > 0) && !q.strong && !q.station) l.push(q); }); return l.length ? ['new', doorTo('new', pick(l))] : null;
 }
