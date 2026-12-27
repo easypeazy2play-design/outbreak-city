@@ -819,7 +819,7 @@ function streetAt(x, z) {
 // lay a unit out as a line across the street facing (fx, fz); shields in front, guns behind them
 // move a posted unit to a new spot (engineer crews walking the wall line)
 export function repostUnit(u, p) { u.post = p; u.ax = p.x; u.az = p.z; if (u.state === 'deployed') planForm(u, p.x, p.z, p.fx, p.fz); }
-function planForm(u, x, z, fx, fz) {
+export function planForm(u, x, z, fx, fz) {
   const s = streetAt(x, z);
   let cx = x, cz = z, HW = 7;
   if (s && s.d < s.e.hw + SIDEWALK + 3) {
