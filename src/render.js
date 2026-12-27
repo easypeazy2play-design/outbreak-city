@@ -821,6 +821,9 @@ export function fx_explosion(x, z, power) {
 export function fx_fire(x, y, z, s = 1) {
   RD.fire.spawn(x + R(-1, 1) * s, y + R(0, 1), z + R(-1, 1) * s, R(-0.5, 0.5), R(2, 4), R(-0.5, 0.5), R(0.5, 1.1), 1.5 * s, 3 * s, 1, R(0.35, 0.6), 0.1, 0.9, 0.5, 0, 2);
 }
+export function fx_flame(x, y, z, s = 1) { // a proper tongue of fire, for buildings
+  RD.fire.spawn(x + R(-0.7, 0.7) * s, y, z + R(-0.7, 0.7) * s, R(-0.3, 0.9), R(3, 6.5), R(-0.4, 0.6), R(0.55, 1.15), 3.4 * s, 1.1 * s, 1, R(0.34, 0.62), 0.1, 0.95, 0.35, 0, 1.4);
+}
 export function fx_smoke(x, y, z, s = 1, dark = 0.12) {
   RD.smoke.spawn(x + R(-1, 1), y, z + R(-1, 1), R(-0.6, 0.6) + 1.2, R(2, 4), R(-0.6, 0.6) + 0.6, R(4, 8), 2 * s, 8 * s, dark, dark * 0.95, dark * 0.9, 0.55, 0.3, -0.05, 3);
 }

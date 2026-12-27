@@ -3,7 +3,7 @@ import { initPeople, pidForStreet, pidFromBuilding, pidForResponder, noteEnter, 
 import { C, MAP, RP, N, hwV, hwH, FWY_Z, FWY_Y, FWY_HW, FW_LANES, LANES, RIVER, edgeBox, lotAt, insideBuilding, pedField, roadField, nearestPed, locName, cellOf } from './city.js';
 import { W, CFG, addEvent, addNoise, roofY } from './state.js';
 import { Grid, R, RI, pick, clamp, angDiff, rnd } from './util.js';
-import { RD, fx_blood, fx_bloodPool, fx_spurt, fx_tracer, fx_explosion, fx_fire, fx_smoke, fx_dust, fx_glass, updateBuilding } from './render.js';
+import { RD, fx_blood, fx_bloodPool, fx_spurt, fx_tracer, fx_explosion, fx_fire, fx_smoke, fx_flame, fx_dust, fx_glass, updateBuilding } from './render.js';
 import { radio, call911, onCopDown, onRise, onBuildingOverrun, unitOf, UNITS, updateTask } from './response.js';
 import { sfx } from './audio.js';
 import { looksOf, drain } from './looks.js';
@@ -2249,13 +2249,10 @@ export function updateFireFx(dt, vx0, vz0, vx1, vz1) {
   }
   for (const b of C.buildings) {
     if (b.burn <= 0 || b.x1 < vx0 - 60 || b.x0 > vx1 + 60 || b.z1 < vz0 - 60 || b.z0 > vz1 + 60) continue;
-    const rate = Math.min(8, ((b.x1 - b.x0) * (b.z1 - b.z0)) / 300);
-    const hy = roofY(b.h);
-    for (let k = 0; k < rate * dt * 4; k++) {
-      const x = R(b.x0, b.x1), z = R(b.z0, b.z1);
-      fx_fire(x, hy * R(0.5, 1), z, b.collapsed ? 1.2 : 1);
-      if (Math.random() < 0.35) fx_smoke(x, hy + 2, z, 1.6, 0.1);
-    }
+    // it takes hold in a few places and grows: through the roof, and out of the windows
+    if (!b.hot) { const n = Math.max(4, Math.min(13, Math.round((b.x1 - b.x0) * (b.z1 - b.z0) / 170))); b.hot = []; for (let k = 0; k < n; k++) { const q = R(0, 1), wall = k % 3 === 2, sx = Math.random() < 0.5; b.hot.push(wall ? { x: sx ? (Math.random() < 0.5 ? b.x0 - 0.3 : b.x1 + 0.3) : b.x0 + (b.x1 - b.x0) * q, z: sx ? b.z0 + (b.z1 - b.z0) * q : b.z1 + 0.3, y: R(0.35, 0.8), s: R(0.6, 0.9) } : { x: R(b.x0 + 2, b.x1 - 2), z: R(b.z0 + 2, b.z1 - 2), y: 1, s: R(0.9, 1.7) }); } }
+    const hy = roofY(b.h), grow = Math.min(1, 0.25 + b.burn / 35) * (b.hoseT ? 0.45 : 1), lit = Math.ceil(b.hot.length * grow);
+    for (let k = 0; k < lit; k++) { const h = b.hot[k]; if (Math.random() < dt * 13) fx_flame(h.x, hy * h.y + 0.2, h.z, h.s * (b.collapsed ? 1.25 : 0.6 + 0.4 * grow)); if (Math.random() < dt * 1.5) fx_smoke(h.x, hy + 3, h.z, 1.9 * h.s, 0.09); }
     if (Math.random() < dt * 3) fx_fire(b.door.x, R(1, 3), b.door.z, 0.8);
   }
   for (const v of V) {
