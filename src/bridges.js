@@ -28,15 +28,17 @@ export function emptyOut(x, z, r, most = 160) {
   let n = 0; around(x, z, r, (b) => { if (n >= most || b.inf <= 0 || b.occ > 0 || b.collapsed) return; if (b.sc) { n += b.inf; allOutZ(b); if (b.dst === 0) b.dhp = 0; } else { const k = Math.min(b.inf, 14); if (b.dst === 0) { b.dst = 1; b.dhp = 0; } for (let q = 0; q < k; q++) zedOut(b); b.inf -= k; n += k; } }); return n;
 }
 // everything within reach turns towards a place and keeps going until it gets there
+// (never all of them: the rest go on working through the streets)
+const share = (lo, hi) => Math.min(hi, Math.max(lo, S.zombies * 0.35));
 export function herd(x, z, r, secs, b = null, most = 6) {
   const L = (W.hordes || []).filter((h) => !h.into && isEast(h.x) === isEast(x) && Math.hypot(h.x - x, h.z - z) < r).sort((p, q) => Math.hypot(p.x - x, p.z - z) - p.n * 2 - Math.hypot(q.x - x, q.z - z) + q.n * 2).slice(0, most); let n = 0;
-  for (const h of L) { h.goal = { x, z, b, until: W.t + secs }; h.dwell = 0; h.retT = 0; h.field = null; n += h.n; }
+  const cap = share(130, 480); for (const h of L) { if (n >= cap) break; h.goal = { x, z, b, until: W.t + secs }; h.dwell = 0; h.retT = 0; h.field = null; n += h.n; }
   if (n < 90) n += muster(x, z, Math.min(r, 620), 220, { x, z, b, until: W.t + secs }, (q) => isEast(q) === isEast(x)); return n;
 }
 // across the deck: the place they want is on the far side of it
 function press(br, r, secs, most = 5) {
   const z = RP(br.j), g = { x: br.fight.st === 'coming' || br.fight.st === 'quiet' ? X0() - 120 : X1() + 70, z, b: null, until: W.t + secs }; let n = 0; const L = (W.hordes || []).filter((h) => !h.into && !isEast(h.x) && Math.hypot(h.x - X0(), h.z - z) < r && (!h.goal || !h.goal.b)).sort((p, q) => Math.hypot(p.x - X0(), p.z - z) - p.n - Math.hypot(q.x - X0(), q.z - z) + q.n).slice(0, most);
-  for (const h of L) { if (!h.goal || h.goal.x !== g.x || h.goal.z !== z) { h.field = null; h.retT = 0; h.dwell = 0; } h.goal = g; n += h.n; } return n < 170 ? n + muster(X0(), z, r * 0.8, 260, g, (q) => !isEast(q)) : n;
+  const cap = share(170, 420); for (const h of L) { if (n >= cap) break; if (!h.goal || h.goal.x !== g.x || h.goal.z !== z) { h.field = null; h.retT = 0; h.dwell = 0; } h.goal = g; n += h.n; } return n < 170 ? n + muster(X0(), z, r * 0.8, 260, g, (q) => !isEast(q)) : n;
 }
 // they set off for the river; the fight starts once they get there
 export function battle(br) {

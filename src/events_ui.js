@@ -36,6 +36,7 @@ const LIST = [
   ['The infected'],
   ['outbreak', 'bite', 'Outbreak in a building', 'Three people in there have been bitten', 'Click a building. Three people inside have been hiding a bite.'],
   ['big', 'horde', 'Great horde', 'Everything nearby gathers and marches', 'Click where the horde should go.'],
+  ['outside', 'horde', 'A horde from outside', 'Walks in along the road from the next town', 'Click the streets they should head for.'],
   ['siege', 'siege', 'Siege of a stronghold', 'They all turn on one wall'],
   ['bridge', 'bridge', 'Battle for a bridge', 'They come down to the river'],
   ['slip', 'cross', 'Someone bitten crosses the river', 'Nobody will notice'],
@@ -63,7 +64,7 @@ const LIST = [
 export const EVENT_TOOLS = Object.fromEntries(LIST.filter((l) => typeof l[4] === 'string').map(([k, , label, , hint]) => [k, { label, hint }]));
 const NOT = {
   siege: 'There is no stronghold left to attack, or not enough infected near one.', bridge: 'There is no bridge left, or not enough infected near the river.', slip: 'There is no bridge left to cross.', dark: 'The power is already out everywhere.', shelter: 'There is no full shelter left.',
-  convoy: 'Nobody is in a state to drive out right now.', boats: 'There is nobody left near the river, or the boats are already there.', walk: 'Nobody near the edge of the city is ready to go.', push: 'The army is already fighting somewhere.', drop: 'There is no street there.', fire: 'There is nothing there to burn.', gasmain: 'There is nothing there.', outbreak: 'Nobody is in there.', big: 'It takes more infected than that.',
+  convoy: 'Nobody is in a state to drive out right now.', boats: 'There is nobody left near the river, or the boats are already there.', walk: 'Nobody near the edge of the city is ready to go.', push: 'The army is already fighting somewhere.', drop: 'There is no street there.', fire: 'There is nothing there to burn.', gasmain: 'There is nothing there.', outbreak: 'Nobody is in there.', outside: 'There is no way in from there. Try another street.', big: 'It takes more infected than that.',
 };
 function outbreak(x, z) {
   const b = insideBuilding(x, z) || near(x, z); if (!b || b.occ < 1) return false; W.p0 = true; if (W.outbreakT < 0) { W.outbreakT = W.t; W.outbreakClock = W.clock; }

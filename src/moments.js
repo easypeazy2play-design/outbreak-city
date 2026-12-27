@@ -3,12 +3,13 @@
 // Every one of them can also be set off by hand from the Events panel.
 import { C, MAP, locName } from './city.js';
 import { W, CFG, addEvent, addNoise, addRate } from './state.js';
-import { A, S, makeVehicle, igniteBuilding, explode, damageBuilding, spawnCiv, zombiesNear, say } from './sim.js';
+import { A, S, makeVehicle, igniteBuilding, explode, damageBuilding, spawnCiv, spawnZombie, zombiesNear, say } from './sim.js';
 import { radio } from './response.js';
 import { ensure } from './indoor.js';
 import { around } from './hunt.js';
 import { D, minutes, alive } from './director.js';
 import { emptyOut, herd, isEast } from './bridges.js';
+import { muster } from './hordes.js';
 import { startPush, pushOn } from './push.js';
 import { convoy, boats, walkOut, link } from './escape.js';
 import { setOut, gatherStreet } from './trek.js';
@@ -105,6 +106,19 @@ export function bigHorde(x, z) {
   banner('They are gathering', `${n > 350 ? 'Many hundreds' : n > 180 ? 'Hundreds' : 'Over a hundred'} of them, moving together toward ${locName(x, z)}.`, x, z); radio('AIR', `I have never seen this many in one place. They fill the street kerb to kerb. Heading for ${locName(x, z)}.`); line(`A great horde gathers near ${locName(x, z)}`); musicSting('horde'); return true;
 }
 
+// ---------- it was never only this city: they come walking in along the road ----------
+export function fromOutside(x, z, size = 0) {
+  if (x === undefined) { const b = somewhere((q) => q.occ > 15 && !q.strong && !isEast(q.door.x)); if (!b) return false; x = b.door.x; z = b.door.z; } const v = W.camView; let ex = null, bd = 1e9;
+  for (const e of C.pedExits) { const P = C.ped[e]; if (isEast(P.x) !== isEast(x) || v && Math.hypot(P.x - v.cx, P.z - v.cz) < 210) continue; const d = Math.hypot(P.x - x, P.z - z) * R(0.85, 1.2); if (d < bd) { bd = d; ex = P; } } if (!ex) return false;
+  const n = Math.min(size || Math.round(clamp(presence(minutes()) - S.zombies, v && x !== undefined ? 140 : 110, 230)), 6300 - S.zombies - S.street); if (n < 40) return false; W.p0 = true; if (W.outbreakT < 0) { W.outbreakT = W.t; W.outbreakClock = W.clock; } const H = ex.side === 'N' || ex.side === 'S', ix = ex.x < 1 ? 1 : ex.x > MAP - 1 ? -1 : 0, iz = ex.z < 1 ? 1 : ex.z > MAP - 1 ? -1 : 0, at = locName(ex.x + ix * 40, ex.z + iz * 40);
+  for (let k = 0; k < 6; k++) after(k * 2.6, () => { for (let q = 0; q < n / 6; q++) { const a = R(-9, 9), b = R(0.5, 9); spawnZombie(ex.x + (H ? a : ix * b), ex.z + (H ? iz * b : a)); } }); // a column, not a crowd out of nowhere
+  after(17, () => { const g = { x, z, b: null, until: W.t + 210 }; for (const h of W.hordes || []) if (!h.into && Math.hypot(h.x - ex.x, h.z - ex.z) < 170) { h.goal = g; h.field = null; h.retT = 0; h.dwell = 0; } muster(ex.x + ix * 30, ex.z + iz * 30, 190, n + 40, g, (q) => isEast(q) === isEast(x)); });
+  after(9, () => { banner('They are coming in from outside', `About ${Math.round(n / 10) * 10} of them, walking in along ${at}.`, ex.x + ix * 45, ex.z + iz * 45); radio('AIR', pick([`They're coming in off the highway. This isn't ours. This is from the next town over. Around ${Math.round(n / 10) * 10}, on ${at}.`, `Edge of the city, ${at}: a column on foot, all of them infected. I can't see the end of it.`])); W.news = 'Contact has been lost with several neighbouring towns. Infected are entering San Aurelio on foot.'; line(`A horde walks in from outside along ${at}`); musicSting('horde'); });
+  return true;
+}
+// how many should be out on the streets by now, at the least
+const presence = (m) => (m < 7 ? 0 : m < 12 ? 260 + (m - 7) * 110 : m < 20 ? 810 + (m - 12) * 130 : 1850);
+
 // ---------- a drop on the street: everybody nearby wants it, living or not ----------
 export function supplyDrop(x, z) {
   if (x === undefined) { const b = somewhere((q) => q.occ > 8 && !zombiesNear(q.door.x, q.door.z, 30)); if (!b) return false; x = b.door.x; z = b.door.z; } const s = streetSpot(x, z), v = makeVehicle('heli', 'air', s.x + 300, s.z + R(-60, 60), -Math.PI / 2); v.state = 'air'; v.unit = -1; v.y = 36; v.col = [0.22, 0.27, 0.18]; let let_ = false; radio('AIR', `Supplies going down on ${locName(s.x, s.z)}. That's all we have. Share it.`);
@@ -133,13 +147,13 @@ function nights() {
 
 // ---------- which one next ----------
 const POOL = [ // name, from minute, weight, what, can it happen again
-  ['fire', 5, 2, fireStorm, 3], ['gas', 6, 1.6, gasBlast, 2], ['heli', 7, 1.8, heliDown, 2], ['plane', 8.5, 1.7, planeDown, 1], ['dark', 11, 1.5, blackout, 1], ['horde', 8, 1.4, bigHorde, 4], ['siege', 9, 2, siege, 6], ['convoy', 10, 1.6, () => convoy(), 3], ['boats', 12, 1.4, () => boats(), 3], ['drop', 9, 0.9, supplyDrop, 3], ['walk', 13, 0.8, () => walkOut(), 3], ['shelter', 14, 2.2, shelterFalls, 3], ['link', 11, 1, () => link(), 4],
+  ['fire', 5, 2, fireStorm, 3], ['gas', 6, 1.6, gasBlast, 2], ['heli', 7, 1.8, heliDown, 2], ['plane', 8.5, 1.7, planeDown, 1], ['dark', 11, 1.5, blackout, 1], ['horde', 8, 1.4, bigHorde, 4], ['siege', 9, 2, siege, 6], ['outside', 12, 1.1, fromOutside, 2], ['convoy', 10, 1.6, () => convoy(), 3], ['boats', 12, 1.4, () => boats(), 3], ['drop', 9, 0.9, supplyDrop, 3], ['walk', 13, 0.8, () => walkOut(), 3], ['shelter', 14, 2.2, shelterFalls, 3], ['link', 11, 1, () => link(), 4],
 ];
 function next(m) {
   if (CFG.moments === false) return; const L = POOL.filter(([k, from, , , max]) => m >= from && k !== M.last && (M.done[k] || 0) < max); let sum = 0; for (const p of L) sum += p[2] / (1 + (M.done[p[0]] || 0) * 1.5);
   for (let k = 0; k < 6 && L.length; k++) { let r = Math.random() * sum, p = L[0]; for (const q of L) { r -= q[2] / (1 + (M.done[q[0]] || 0) * 1.5); if (r <= 0) { p = q; break; } } if (p[3]()) { M.done[p[0]] = (M.done[p[0]] || 0) + 1; M.last = p[0]; return true; } } return false;
 }
-export const cause = { fire: fireStorm, gasmain: gasBlast, heli: heliDown, plane: planeDown, dark: blackout, shelter: shelterFalls, siege, big: bigHorde, drop: supplyDrop, push: startPush, convoy, boats, walk: walkOut, link };
+export const cause = { fire: fireStorm, gasmain: gasBlast, heli: heliDown, plane: planeDown, dark: blackout, shelter: shelterFalls, siege, big: bigHorde, outside: fromOutside, drop: supplyDrop, push: startPush, convoy, boats, walk: walkOut, link };
 
 // ---------- how it ends (and then goes on) ----------
 function ends(m) {
@@ -153,5 +167,7 @@ export function updateMoments(dt) {
   T += dt; if (T < 0.5) return; const step = T; T = 0; if (!M) return;
   for (let k = timers.length - 1; k >= 0; k--) { timers[k][0] -= step; if (timers[k][0] <= 0) timers.splice(k, 1)[0][1](); }
   burnOn(step); drops(step); clockRate(); nights(); if (W.outbreakT < 0 || W.ended) return; const m = minutes(); ends(m);
-  if (W.phase < 3) return; if (!M.next) M.next = W.t + R(60, 95); if (W.t > M.next) { M.next = W.t + (next(m) ? R(80, 125) : 20) * (M.over ? 2 : 1); }
+  if (W.phase < 3) return; // gone quiet? then it's somebody else's turn
+  if (CFG.moments !== false && !M.over && W.t > (W.lull || 0) && S.zombies < presence(m)) { M.thin = (M.thin || 0) + step; if (M.thin > 35 && W.t > (M.outT || 0) && (M.out || 0) < 5 && fromOutside()) { M.out = (M.out || 0) + 1; M.outT = W.t + 130; M.thin = 0; M.next = Math.max(M.next || 0, W.t + 50); } } else M.thin = 0;
+  if (!M.next) M.next = W.t + R(60, 95); if (W.t > M.next) { M.next = W.t + (next(m) ? R(80, 125) : 20) * (M.over ? 2 : 1); }
 }

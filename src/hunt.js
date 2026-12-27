@@ -45,6 +45,11 @@ export function bestPrey(h) {
   }
   return null;
 }
+// on the march: whatever has people in it and is close enough to the road
+export function wayside(h) {
+  const L = []; around(h.x, h.z, 34 + Math.min(26, h.n * 0.08), (b, d) => { if (isPrey(b) && !(b.strong && !b.strong.fallen) && attackers(b) < crowdFor(b)) L.push([d - Math.min(15, b.occ * 0.3), b]); });
+  return L.sort((p, q) => p[0] - q[0]).slice(0, Math.max(1, Math.min(6, Math.round((1 + h.n / 45) * Math.min(1.6, W.hunt))))).map((q) => q[1]);
+}
 // the buildings a horde standing here goes for at once
 export function assaultList(h) {
   if (h.goal && h.goal.b) return isPrey(h.goal.b) ? [h.goal.b] : [];

@@ -5,7 +5,7 @@ import { C, MAP, pedField, nearestPed, locName } from './city.js';
 import { A, ST, MD, zgrid, V, losClear } from './sim.js';
 import { radio } from './response.js';
 import { R, clamp } from './util.js';
-import { isPrey, bestPrey, assaultList, crowdFor, attackers, addAttacker, clearAttackers, resetHunt } from './hunt.js';
+import { isPrey, bestPrey, assaultList, crowdFor, attackers, addAttacker, clearAttackers, resetHunt, wayside } from './hunt.js';
 
 export const NM = 28, NCELL = MAP / NM; // noise memory cells (63 m)
 const HC = 70, HN = Math.ceil(MAP / HC);   // clustering cells for spotting new hordes
@@ -40,7 +40,7 @@ export function addLure(x, z) {
 
 // one of the horde picks a door
 function storm(i, h) {
-  let best = null, bd = 95 * 95; const siege = h.goal && h.goal.b;
+  let best = null, bd = h.dwell > 0 ? 95 * 95 : 52 * 52; const siege = h.goal && h.goal.b;
   for (const b of h.hl) { if (!isPrey(b) || attackers(b) >= crowdFor(b)) continue; const d = (b.door.x - A.x[i]) ** 2 + (b.door.z - A.z[i]) ** 2; if (d < bd) { bd = d; best = b; } }
   if (!best || !losClear(A.x[i], A.z[i], best.door.x + best.door.nx, best.door.z + best.door.nz)) return; h.work = W.t; A.mode[i] = MD.ZD; A.nd[i] = best.id; A.tgt[i] = -1; A.tm[i] = siege ? 90 : R(30, 50); addAttacker(best.id);
 }
@@ -69,12 +69,14 @@ function pickTarget(h) {
     const s = nm[c] / (1 + d / 220);
     if (s > bs) { bs = s; best = c; }
   }
-  let tx, tz, loud = false, prey = null; h.prey = null;
+  // once they are after somebody they see it through
+  const was = h.prey && h.field && isPrey(h.prey) && (h.kept = (h.kept || 0) + 1) < 5 ? h.prey : null; let tx, tz, loud = false, prey = null; h.prey = null; if (!was) h.kept = 0;
   if (h.goal && (h.goal.until < W.t || h.goal.b && !isPrey(h.goal.b))) h.goal = null;
   const lure = (W.lures || []).find((L) => Math.hypot(L.x - h.x, L.z - h.z) < 650);
   if (h.goal) { tx = h.goal.x; tz = h.goal.z; loud = true; }
   else if (lure) { tx = lure.x + R(-8, 8); tz = lure.z + R(-8, 8); loud = true; }
-  else if (best >= 0 && bs > 14 && (W.hunt < 0.2 || Math.random() < Math.min(0.75, 0.2 + bs / 160))) {
+  else if (was && bs < 120) { prey = h.prey = was; tx = prey.door.x; tz = prey.door.z; }
+  else if (best >= 0 && bs > 14 && (W.hunt < 0.2 || Math.random() < Math.min(0.75, 0.2 + bs / 160) * (1 - 0.28 * Math.min(2.5, W.hunt)))) { // (the hungrier, the less they care about a noise far off)
     tx = ((best % NM) + 0.5) * NCELL + R(-20, 20); tz = (((best / NM) | 0) + 0.5) * NCELL + R(-20, 20); loud = true;
   } else if (W.hunt > 0.12 && (prey = bestPrey(h))) { h.prey = prey; tx = prey.door.x; tz = prey.door.z; } // quiet: go where the living are hiding
   else {
@@ -141,7 +143,7 @@ export function updateHordes(dt) {
         h.n++; h.ax += A.x[i]; h.az += A.z[i];
         if (A.mode[i] === MD.ZH) { h.m++; h.sx += A.x[i]; h.sz += A.z[i]; }
         if (A.mode[i] === MD.ZW || A.mode[i] === MD.ZN) { A.mode[i] = MD.ZH; A.nd[i] = -1; }
-        else if (h.hl && h.hl.length && A.mode[i] === MD.ZH && Math.random() < 0.5) storm(i, h);
+        else if (h.hl && h.hl.length && A.mode[i] === MD.ZH && (h.dwell > 0 ? Math.random() < 0.5 : h.off < h.n * (h.goal ? 0.3 : 0.55) && Math.random() < 0.3)) { storm(i, h); if (A.mode[i] === MD.ZD) h.off++; }
         continue;
       }
     }
@@ -165,7 +167,7 @@ export function updateHordes(dt) {
     h.fm = h.fc > 0 ? h.fs / h.fc : 0; h.fs = 0; h.fc = 0;
     if (h.field) { const sp = nearestPed(h.x, h.z); h.cf = sp >= 0 ? h.field[sp] : 0; if (h.cf < (h.prey ? 14 : 30) || (h.fm > 0 && h.fm < (h.prey ? 20 : 35))) { h.field = null; h.dwell = h.prey || h.goal ? R(55, 85) : R(10, 25); h.retT = h.dwell; h.arrT = W.t; } }
     // there: spread out over the buildings. When nobody is left in them, on to the next
-    h.hl = h.dwell > 0 && W.hunt > 0.12 ? assaultList(h) : null;
+    h.hl = W.hunt > 0.12 ? (h.dwell > 0 ? assaultList(h) : h.n >= 16 && !(h.goal && h.goal.b) ? wayside(h) : null) : null; h.off = h.n - h.m; // (they peel off on the way, too)
     if (h.hl && h.dwell > 4 && !h.goal && (!h.hl.length || W.t - Math.max(h.work || 0, h.arrT || 0) > 7)) { h.dwell = 2; h.retT = 2; } // nothing here they can see a way into
     W.maxHorde = Math.max(W.maxHorde, h.n);
   }
