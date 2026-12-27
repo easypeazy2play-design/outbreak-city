@@ -82,6 +82,7 @@ function choose(i, spd, lethal) {
     if (A.mode[i] === MD.ZG) { const v = A.tgt[i]; return [v >= 0 && BD.hk[v] ? 'zgrabB' : 'zgrab', v >= 0 ? BD.ht[v] : 0]; }
     if (A.hitT[i] > 0) return ['hit', 0.45 - A.hitT[i]];
     if (A.stagT[i] > 0) return ['stagger', null, 1];
+    if (A.tackT[i] > 0 && A.mode[i] === MD.ZT) return ['zdive', 0.6 - A.tackT[i]];
     if (kneeling(i)) return [A.mode[i] === MD.ZF ? 'zfeed' : 'zmaul', null, 1];
     if (A.pound[i] > 0) return ['zpound', null, 1.3];
     if (A.atkT[i] > 0) return ['zattack', 0.8 - A.atkT[i]];
@@ -270,7 +271,7 @@ function drawFurnitureIn(vx0, vz0, vx1, vz1) {
   }
 }
 // clips that play once from a set moment; everything else loops at the speed they're actually moving
-const ONCE = new Set(['pickup', 'place', 'tackled', 'death', 'getup', 'getup2', 'getup3', 'death2', 'death3', 'shoveOff', 'sitdown', 'standup', 'sitdownB', 'standupB', 'climb', 'zattack2', 'fallF', 'getupF', 'struggle', 'struggleB', 'zgrab', 'zgrabB']); // (a struggle runs on the clock the two of them share)
+const ONCE = new Set(['zdive', 'pickup', 'place', 'tackled', 'death', 'getup', 'getup2', 'getup3', 'death2', 'death3', 'shoveOff', 'sitdown', 'standup', 'sitdownB', 'standupB', 'climb', 'zattack2', 'fallF', 'getupF', 'struggle', 'struggleB', 'zgrab', 'zgrabB']); // (a struggle runs on the clock the two of them share)
 const IND = { role: 0, hp: 100, bite: false, fear: 0, out: false };
 function pose(a, dt) { // the same blending the people in the street get
   let name = a.clip === 'pace' ? ((a._v || 0) > 0.25 ? 'walk' : 'idle3') : a.clip; if (IDX[name] === undefined) { if (!MISSING[name]) { MISSING[name] = 1; console.warn('missing clip', name, 'indoors'); } name = a.zom ? 'zidle' : 'idle'; }

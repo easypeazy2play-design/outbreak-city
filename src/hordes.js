@@ -5,17 +5,19 @@ import { C, MAP, pedField, nearestPed, locName } from './city.js';
 import { A, ST, MD, zgrid, V } from './sim.js';
 import { radio } from './response.js';
 import { R, clamp } from './util.js';
+import { isPrey, bestPrey, assaultList, crowdFor, attackers, addAttacker, clearAttackers, resetHunt } from './hunt.js';
 
 export const NM = 28, NCELL = MAP / NM; // noise memory cells (63 m)
 const HC = 70, HN = Math.ceil(MAP / HC);   // clustering cells for spotting new hordes
 const cnt = new Int32Array(HN * HN), csx = new Float32Array(HN * HN), csz = new Float32Array(HN * HN);
-const MIN_NEW = 26, MIN_KEEP = 10;
-const capN = () => Math.max(MIN_KEEP + 5, CFG.hordeSize || 400), capH = () => Math.max(0, CFG.hordeMax ?? 9);
+const MIN_NEW = 14, MIN_KEEP = 7;
+// later on they run together into something much bigger
+const capN = () => Math.max(MIN_KEEP + 5, (CFG.hordeSize || 400) * (W.phase >= 5 ? 1.75 : 1)), capH = () => Math.max(0, CFG.hordeMax ?? 9);
 let tick = 0, nid = 1, trapT = 0, lureT = 0;
 
 export function resetHordes() {
   W.hordes = []; W.hordeById = new Map(); W.nmap = new Float32Array(NM * NM); W.lures = [];
-  W.maxHorde = 0; nid = 1; tick = 0;
+  W.maxHorde = 0; nid = 1; tick = 0; resetHunt();
 }
 
 // remember a noise (called from addNoise via W.noiseHook)
@@ -34,6 +36,13 @@ export function addLure(x, z) {
   if (best) best.alarm = 75;
   for (const h of W.hordes || []) if (Math.hypot(x - h.x, z - h.z) < 650) h.retT = 0;
   radio('DISP', `Car alarm going off at ${locName(x, z)}. It is drawing them in.`, true);
+}
+
+// one of the horde picks a door
+function storm(i, h) {
+  let best = null, bd = 95 * 95; const siege = h.goal && h.goal.b;
+  for (const b of h.hl) { if (!isPrey(b) || attackers(b) >= crowdFor(b)) continue; const d = (b.door.x - A.x[i]) ** 2 + (b.door.z - A.z[i]) ** 2; if (d < bd) { bd = d; best = b; } }
+  if (!best) return; A.mode[i] = MD.ZD; A.nd[i] = best.id; A.tgt[i] = -1; A.tm[i] = siege ? 90 : R(30, 50); addAttacker(best.id);
 }
 
 function join(i, h) {
@@ -60,17 +69,20 @@ function pickTarget(h) {
     const s = nm[c] / (1 + d / 220);
     if (s > bs) { bs = s; best = c; }
   }
-  let tx, tz, loud = false;
+  let tx, tz, loud = false, prey = null; h.prey = null;
+  if (h.goal && (h.goal.until < W.t || h.goal.b && !isPrey(h.goal.b))) h.goal = null;
   const lure = (W.lures || []).find((L) => Math.hypot(L.x - h.x, L.z - h.z) < 650);
-  if (lure) { tx = lure.x + R(-8, 8); tz = lure.z + R(-8, 8); loud = true; }
-  else if (best >= 0 && bs > 12) {
+  if (h.goal) { tx = h.goal.x; tz = h.goal.z; loud = true; }
+  else if (lure) { tx = lure.x + R(-8, 8); tz = lure.z + R(-8, 8); loud = true; }
+  else if (best >= 0 && bs > 14 && (W.hunt < 0.2 || Math.random() < Math.min(0.75, 0.2 + bs / 160))) {
     tx = ((best % NM) + 0.5) * NCELL + R(-20, 20); tz = (((best / NM) | 0) + 0.5) * NCELL + R(-20, 20); loud = true;
-  } else {
+  } else if (W.hunt > 0.12 && (prey = bestPrey(h))) { h.prey = prey; tx = prey.door.x; tz = prey.door.z; } // quiet: go where the living are hiding
+  else {
     // nothing to hear: keep shambling roughly the way it was going
     const a = h.head + R(-0.8, 0.8);
     tx = clamp(h.x + Math.sin(a) * 260, 60, MAP - 60); tz = clamp(h.z + Math.cos(a) * 260, 60, MAP - 60);
   }
-  if (Math.hypot(tx - h.x, tz - h.z) < 45) { h.dwell = R(12, 30); h.field = null; h.retT = h.dwell; return; }
+  if (Math.hypot(tx - h.x, tz - h.z) < 45) { h.dwell = h.prey || h.goal ? R(45, 75) : R(12, 30); h.field = null; h.retT = h.dwell; return; }
   const tp = nearestPed(tx, tz);
   const sp = nearestPed(h.x, h.z);
   const f = pedField([tp]);
@@ -107,14 +119,15 @@ export function updateHordes(dt) {
   trapT -= dt;
   if (trapT <= 0) {
     trapT = 3;
-    for (const b of C.buildings) if (b.occ > 15 && b.door && !b.collapsed) rememberNoise(b.door.x, b.door.z, Math.min(60, b.occ), 3 + (b.strong ? 6 : 0));
+    for (const b of C.buildings) if (b.occ > 5 && b.door && !b.collapsed && (b.bang > 0 || b.inf > 0)) rememberNoise(b.door.x, b.door.z, Math.min(45, b.occ), 2);
   }
   for (const h of W.hordes) { if (h.dwell > 0) h.dwell -= dt; h.retT -= dt; }
 
   tick -= dt; if (tick > 0) return; tick = 1.5;
   const byId = W.hordeById;
   for (const h of W.hordes) { h.n = 0; h.m = 0; h.sx = 0; h.sz = 0; h.ax = 0; h.az = 0; }
-  cnt.fill(0); csx.fill(0); csz.fill(0);
+  cnt.fill(0); csx.fill(0); csz.fill(0); clearAttackers();
+  for (let i = 0; i < A.n; i++) if (A.st[i] === ST.ZOMBIE && A.mode[i] === MD.ZD) addAttacker(A.nd[i]);
   for (let i = 0; i < A.n; i++) {
     if (A.st[i] !== ST.ZOMBIE || A.entT[i] > 0) continue;
     let id = A.hord[i];
@@ -128,6 +141,7 @@ export function updateHordes(dt) {
         h.n++; h.ax += A.x[i]; h.az += A.z[i];
         if (A.mode[i] === MD.ZH) { h.m++; h.sx += A.x[i]; h.sz += A.z[i]; }
         if (A.mode[i] === MD.ZW || A.mode[i] === MD.ZN) { A.mode[i] = MD.ZH; A.nd[i] = -1; }
+        else if (h.hl && h.hl.length && A.mode[i] === MD.ZH && Math.random() < 0.5) storm(i, h);
         continue;
       }
     }
@@ -149,7 +163,10 @@ export function updateHordes(dt) {
     if (mv > 0.5) h.head = Math.atan2(nx - h.x, nz - h.z);
     h.x = nx; h.z = nz;
     h.fm = h.fc > 0 ? h.fs / h.fc : 0; h.fs = 0; h.fc = 0;
-    if (h.field) { const sp = nearestPed(h.x, h.z); h.cf = sp >= 0 ? h.field[sp] : 0; if (h.cf < 30 || (h.fm > 0 && h.fm < 35)) { h.field = null; h.dwell = R(10, 25); h.retT = h.dwell; } }
+    if (h.field) { const sp = nearestPed(h.x, h.z); h.cf = sp >= 0 ? h.field[sp] : 0; if (h.cf < 30 || (h.fm > 0 && h.fm < 35)) { h.field = null; h.dwell = h.prey || h.goal ? R(55, 85) : R(10, 25); h.retT = h.dwell; } }
+    // there: spread out over the buildings. When nobody is left in them, on to the next
+    h.hl = h.dwell > 0 && W.hunt > 0.12 ? assaultList(h) : null;
+    if (h.hl && !h.hl.length && h.dwell > 4 && !h.goal) { h.dwell = 3; h.retT = 3; }
     W.maxHorde = Math.max(W.maxHorde, h.n);
   }
   if (W.hordes.length > capH()) {

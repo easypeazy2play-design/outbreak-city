@@ -206,7 +206,10 @@ export const CLIPS = [
     P.arm('Right', v(-0.2, lerp(0.0, 0.7, b), lerp(1, 0.6, b)), v(-0.05, lerp(-0.1, 0.6, b), 1), 0.55);
     P.rot('Head', L, 0.25); P.rot('Head', F, 0.2 * S(k * 0.5));
   } },
-  // the tackle: a sprinting infected launches itself at the victim and lands on top
+  // the tackle: a sprinting infected launches itself at the victim, arms out, and lands on top
+  { name: 'zdive', dur: 0.62, fps: 26, loop: false, fn: (P, t) => { const x = t / 0.62, g = sm(0, 0.32, x) * (1 - sm(0.62, 1, x)), land = sm(0.5, 1, x);
+    P.base('u_sprint', 0.12); P.blend('u_crouch', 0.3, land); prone(P, g * 0.66); P.hips(0, 0.22 * Math.sin(Math.PI * Math.min(1, x / 0.6)) * (1 - land), 0); P.rot('Spine', L, 0.35 * (1 - g) + 0.35 * land);
+    P.arm('Left', v(0.28, 0.35 - 0.7 * land, 1), v(-0.05, 0.1 - 0.75 * land, 1)); P.arm('Right', v(-0.28, 0.3 - 0.7 * land, 1), v(0.05, 0.05 - 0.75 * land, 1)); P.rot('Head', L, -0.55 * g + 0.2 * land); } },
   // down beside a victim, over their chest, clawing and biting
   { name: 'zmaul', dur: 0.9, fps: 16, loop: true, fn: (P, t) => {
     P.base('u_crouch', 0.3); const k = t / 0.9 * Math.PI * 2;

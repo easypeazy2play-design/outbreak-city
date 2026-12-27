@@ -16,7 +16,7 @@ export const CFG = {
   gas: 0.35,          // chance a crash causes a gas leak
   airstrikes: true,
   bridges: true,
-  hordeMax: 9,        // most hordes at once (0 = none)
+  hordeMax: 14,        // most hordes at once (0 = none)
   hordeSize: 400,     // most infected in one horde
   wind: false,        // Santa Ana winds: fire spreads faster
   autoP0: true,

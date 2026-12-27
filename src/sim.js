@@ -15,6 +15,7 @@ import { CAR } from './cars.js';
 import { ACT, toolClip } from './acts.js';
 import { REACH, B as BD, initBodies, clearBody, solveBodies, shove, claim, place, kneel, lieSeg, SEG } from './bodies.js';
 import { fallOf } from './moves.js';
+import { preyNear, addAttacker } from './hunt.js';
 import { initAround, forget, wayRound, clearWay, covered, heading } from './around.js';
 const WIN = new Int16Array(65536).fill(-1), WINB = new Int32Array(65536).fill(-1);
 import { BARS, BTYPE, barsAt, barsNear, local, knockOver, markDirty } from './barriers.js';
@@ -687,9 +688,16 @@ function tryTackle(z, v) {
   p = Math.min(0.92, p * ZK);
   A.cd[z] = R(0.5, 0.9);
   if (Math.random() >= p) { if (A.fast[z] && Math.random() < 0.3) { A.stagT[z] = 0.5; } if (role === RO.CIV && A.terr[v] <= 0) scare(v, A.x[z], A.z[z]); sfx('biteMiss', A.x[v], A.z[v], 0.6); return false; }
+  // running flat out: the weight of it takes them both straight to the ground. Walking up: it gets hold of them, and they fight it on their feet
+  const dx = A.x[v] - A.x[z], dz = A.z[v] - A.z[z], d = Math.hypot(dx, dz) || 1, run = (A.vx[z] * dx + A.vz[z] * dz) / d;
+  if (A.fast[z] && Math.hypot(A.vx[z], A.vz[z]) > RUN && run > 1.2) {
+    const behind = Math.abs(angDiff(A.h[v], Math.atan2(-dx, -dz))) > 1.75, k = Math.min(3, 1 + run * 0.32);
+    knockDown(z, v, behind ? 4 : 3); A.tackT[z] = 0.6; shove(v, dx / d * k, dz / d * k); shove(z, dx / d * k * 1.25, dz / d * k * 1.25); return true;
+  }
   grab(z, v);
   return true;
 }
+const RUN = 2.5; // m/s: faster than this and there is no standing up to it
 // they get hold of someone, who fights to stay up and get loose. From behind if that's where they came from
 function grab(z, v) {
   const dx = A.x[z] - A.x[v], dz = A.z[z] - A.z[v], a = Math.atan2(dx, dz), rush = (A.vx[z] - A.vx[v]) * -dx + (A.vz[z] - A.vz[v]) * -dz, hard = rush / (Math.hypot(dx, dz) || 1) > 2.6;
@@ -732,7 +740,7 @@ function floor(i, dx, dz, t) {
 // taken to the ground. way: 3 on their back, 4 on their face; already: they're down there already
 export function knockDown(z, v, way = 3, already = false) {
   const role = A.role[v]; if (BD.hold[v] >= 0 && BD.hold[v] !== z) letGo(v); BD.hold[v] = -1; BD.lie[v] = way;
-  A.tackT[z] = 0.6; A.mode[z] = MD.ZT; A.tgt[z] = v; A.cd[z] = 0.75; A.pound[z] = 0;
+  A.tackT[z] = 0; A.mode[z] = MD.ZT; A.tgt[z] = v; A.cd[z] = 0.75; A.pound[z] = 0;
   if (way === 3) A.h[v] = Math.atan2(A.x[z] - A.x[v], A.z[z] - A.z[v]); // falls backwards, away from the attacker
   A.downT[v] = role === RO.CIV ? R(5, 9) : R(3, 6); A.fallT[v] = already ? 0.7 : 0; A.pin[v] = z; A.stun[v] = 0; A.vx[v] = A.vz[v] = 0;
   A.fireT[v] = 0; A.reloadT[v] = 0; A.hitT[v] = 0;
@@ -1076,7 +1084,9 @@ function updateZombie(i, dt, perceive, sight) {
     }
     if (best >= 0) A.dorm[i] = 0;
     // hear people hiding inside and break in
-    if ((A.mode[i] === MD.ZW || A.mode[i] === MD.ZN || (A.mode[i] === MD.ZH && Math.random() < 0.3)) && best < 0 && Math.random() < 0.04) {
+    if (A.mode[i] === MD.ZW && best < 0 && W.hunt > 0.1 && Math.random() < 0.05 * W.hunt) { // the ones on their own go looking too
+      const b = preyNear(A.x[i], A.z[i], 45 + 50 * Math.min(1.4, W.hunt)); if (b) { A.mode[i] = MD.ZD; A.nd[i] = b.id; A.tgt[i] = -1; A.tm[i] = 45; A.dorm[i] = 0; addAttacker(b.id); }
+    } else if ((A.mode[i] === MD.ZW || A.mode[i] === MD.ZN || (A.mode[i] === MD.ZH && Math.random() < 0.3)) && best < 0 && Math.random() < 0.04) {
       const b = nearestDoor(A.x[i], A.z[i], 30, -1, true);
       if (b && b.occ > 0 && (b.bang > 0 || b.knock > 0 || b.occ > 20 || Math.random() < 0.5 + (W.night ? 0.2 : 0))) { A.mode[i] = MD.ZD; A.nd[i] = b.id; A.tgt[i] = -1; A.tm[i] = 40; }
     }
@@ -1164,6 +1174,7 @@ function updateZombie(i, dt, perceive, sight) {
         if (A.tm[i] <= -60 || (b.occ <= 0 && A.tm[i] <= 0)) A.mode[i] = MD.ZW;
         break;
       }
+      if (b.dst === 1 && b.occ <= 0 && W.hunt > 0) { A.mode[i] = MD.ZW; break; } // already emptied
       if (b.dst === 1 && d < 2.2) { if (b.occ > 0 && Math.random() < 0.5) addNoise(b.door.x, b.door.z, 40, 2); if (!startEnter(i, b)) { comeIn(b, i); release(i); } return; }
       if (A.tm[i] <= 0) { A.mode[i] = MD.ZW; }
       break;

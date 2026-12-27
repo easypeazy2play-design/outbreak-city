@@ -307,6 +307,7 @@ function zomStep(b, sc, z, dt, go) {
     if (v.pin !== z || !sc.civ.includes(v)) z.vic = null;
     else {
       if (v.pat || v.y > 0.05) { z.h = Math.atan2(v.x - z.x, v.z - z.z); z.clip = 'zfeed'; }
+      else if (v.down && z.dv > 0) { z.dv -= dt; z.clip = 'zdive'; z.ct = 0.6 - z.dv; const l = Math.hypot(v.x - z.x, v.z - z.z); if (l > 0.55) budge(b, z, (v.x - z.x) / l * dt * 2.2, (v.z - z.z) / l * dt * 2.2); }
       else if (v.down) { if (!beside(b, sc, z, v, dt, go) && z.plV !== v) { z.kn = 0.2; face(z, v); z.clip = 'zfeed'; } }
       return;
     }
@@ -320,11 +321,12 @@ function zomStep(b, sc, z, dt, go) {
     const reach = nc && (nc.act || nc.pat || N.g[cellOf(N, nc.x, nc.z)]) ? 1.45 : 0.95;
     if (nc && nd < reach && !crossesWall(b.lay, z.x, z.z, nc.x, nc.z)) {
       face(z, nc);
-      if (!nc.pin) { nc.pin = z; nc.gr = 0; nc.gm = undefined; nc.hit = 0.35; nc.crowd = 0; nc.mv = null; z.vic = nc; z.clip = 'zattack'; if (nc.job || nc.helpOn) dropJob(nc); sc.alarm = Math.min(W.t, Math.max(sc.alarm, W.t - 2)); if (nc.act && nc.y <= 0.05) leaveAct(nc, true); }
+      if (!nc.pin) { nc.pin = z; nc.gr = 0; nc.gm = undefined; nc.hit = 0.35; nc.crowd = 0; nc.mv = null; z.vic = nc; z.clip = 'zattack'; if (z.rs > 2.3 && !nc.pat) { z.dv = 0.6; z.ct = 0; const a = Math.atan2(z.x - nc.x, z.z - nc.z); nc.lie = Math.abs(Math.atan2(Math.sin(nc.h - a), Math.cos(nc.h - a))) > 1.75 ? 4 : 3; nc.h = nc.lie === 4 ? a + Math.PI : a; nc.gk = nc.lie === 4 ? 1 : 0; nc.gm = 0; nc.down = true; nc.ft = 0; nc.y = 0; nc.kx = -Math.sin(a) * 2.6; nc.kz = -Math.cos(a) * 2.6; if (sc.vis) sfx('thud', nc.x, nc.z, 0.9); } z.rs = 0; if (nc.job || nc.helpOn) dropJob(nc); sc.alarm = Math.min(W.t, Math.max(sc.alarm, W.t - 2)); if (nc.act && nc.y <= 0.05) leaveAct(nc, true); }
       else { nc.crowdN = (nc.crowdN || 0) + 1; if (nc.down) { if (!beside(b, sc, z, nc, dt, go) && z.plV !== nc) z.clip = 'zidle'; } else z.clip = nc.pat ? 'zfeed' : 'zattack'; }
       return;
     }
     const hunt = F < 14 ? 1.45 : 1, sp = z.fast ? z.spd : z.spd * hunt, m = nd < 1.6 && nc && !nc.act && clearLine(b, z.x, z.z, nc.x, nc.z) ? walkTo(z, nc.x, nc.z, Math.min(sp * dt, nd - 0.6)) : followField(b, z, sc.Fc, sp * dt);
+    z.rs = z.fast ? m / Math.max(dt, 1e-3) : 0; // (how fast they're coming: a running one takes people off their feet)
     z.clip = m < sp * dt * 0.15 ? 'zidle' : z.fast ? 'zrun' : F < 14 && z.role > 0.4 ? 'zreach' : 'zwalk'; return;
   }
   if (sc.up.length && b.lay.stairs && !z.go) { toStairs(b, sc, z, z.fast ? 2 : z.spd, dt); z.clip = z.clip === 'idle' ? 'zidle' : z.fast ? 'zrun' : 'zwalk'; return; }
@@ -439,6 +441,7 @@ function indoorStep(dt) {
       iv = fight ? 0.3 : sc.upZ.length && sc.up.length || sc.civ.some((c) => c.leave || c.sts || c.goUp) || sc.up.some((c) => c.leave) || b.pend.length ? 0.5 : sc.zom.length ? 0.7 : 3;
     }
     if (sc.lag < iv) continue;
+    if (!sc.vis && sc.zom.length) sc.lag *= 1.7; // (nobody's watching: it's over sooner)
     const n = Math.max(1, Math.min(4, Math.ceil(sc.lag / 0.5))), s = Math.min(sc.lag, 3) / n; sc.lag = 0;
     if (iv === 3) { count(b, sc); continue; }
     for (let i = 0; i < n && b.sc === sc; i++) stepBuilding(b, sc, s);
