@@ -57,13 +57,14 @@ function errand(i, b) { // set on getting to a shop: keeps going unless the infe
     if (A.pid[q] !== e.pid || A.brain[q]) { drop(q); return true; }
     e.t += dt; A.panic[q] = 0.3; const x = A.x[q], z = A.z[q], D = b.door, d = Math.hypot(x - D.x, z - D.z);
     if (see) {
+      if (b.strong) { drop(q); A.mode[q] = b.strong.fallen ? MD.WALK : MD.HIDE; A.tgt[q] = b.strong.fallen ? -1 : b.id; A.tm[q] = 0; return true; } // people have walled it off: ask at the gate
       if (b.place.lost || b.inf > 0 || e.t > 170) { drop(q); A.mode[q] = MD.WALK; return true; }
       const zn = zombiesNear(x, z, 9); if (zn > 1 || zn && Math.random() < 0.4) { let j = -1, bd = 1e9; zgrid.query(x, z, 9, (k) => { const v = (A.x[k] - x) ** 2 + (A.z[k] - z) ** 2; if (v < bd) { bd = v; j = k; } }); drop(q); A.panic[q] = 0.9; A.mode[q] = MD.FLEE; startFlee(q, j >= 0 ? A.x[j] : x + 1, j >= 0 ? A.z[j] : z); return true; }
     }
     const sp = e.sp * (A.hp[q] < 50 ? 0.7 : 1);
-    if (d < 8 || e.near && d < 40) { steerTo(q, D.x, D.z, sp, dt, 0.05); move(q, dt); A.mode[q] = MD.WALK; if (d < 1.5) { drop(q); if (b.dst !== 0 || !startEnter(q, b)) { A.mode[q] = MD.HIDE; A.tgt[q] = b.id; } } return true; }
+    if (d < 8 || e.near && d < 120) { steerTo(q, D.x, D.z, sp, dt, 0.05); move(q, dt); A.mode[q] = MD.WALK; if (d < 1.5) { drop(q); if (b.dst !== 0 || !startEnter(q, b)) { A.mode[q] = MD.HIDE; A.tgt[q] = b.id; } } return true; }
     if (A.field[q] !== FIELD.CUSTOM || A.mode[q] !== MD.WALK) walkToDoor(q, b);
-    if (!walkGraph(q, dt, sp)) { drop(q); return false; } if (A.field[q] !== FIELD.CUSTOM) e.near = true; move(q, dt); return true;
+    if (!walkGraph(q, dt, sp)) { drop(q); return false; } if (A.field[q] !== FIELD.CUSTOM) { if (d > 120) { drop(q); A.mode[q] = MD.WALK; A.nd[q] = -1; return true; } e.near = true; } move(q, dt); return true;
   });
   return true;
 }

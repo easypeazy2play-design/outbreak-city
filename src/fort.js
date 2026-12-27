@@ -49,8 +49,8 @@ export function build(s) {
   const yo = yawOut(d.nx, d.nz), half = Math.min(2, Math.floor((Math.min(-c0, c1) - 0.5) / 3 - 0.5 + 1e-6)); F.half = Math.max(1, half);
   F.gate = addBarrier('gate', F.g[0], F.g[1], yo, 'up'); F.gate.fort = s; F.gate.ajar = 0; F.bars.push(F.gate);
   for (let k = 1; k <= F.half; k++) for (const q of [-1, 1]) piece(s, ...at(q * 3 * k, h), yo, true);
-  F.side = [];
-  for (const q of [-1, 1]) { const t = clamp(q * (F.half * 3 + 1.5), c0 + 0.4, c1 - 0.4), n = Math.ceil((h - 0.3) / 3), st = (h - 0.2) / n; for (let k = 0; k < n; k++) F.side.push(piece(s, ...at(t, st * (k + 0.5)), yawOut(tx * q, tz * q), true, st)); }
+  F.side = []; F.pass = [];
+  for (const q of [-1, 1]) { const t = clamp(q * (F.half * 3 + 1.5), c0 + 0.4, c1 - 0.4), n = Math.ceil((h - 0.3) / 3), st = (h - 0.2) / n; for (let k = 0; k < n; k++) F.side.push(piece(s, ...at(t, st * (k + 0.5)), yawOut(tx * q, tz * q), true, st)); F.pass.push(F.side[F.side.length - n]); }
   // two cars pushed up against the sides
   for (const q of [-1, 1]) { const t = q * (F.half * 3 + 1.5 + 1.7), [x, z] = h > 5.6 ? at(t, h / 2) : at(q * (F.half * 3 + 4.8), 1.7); if (!insideBuilding(x, z, 1)) car(s, x, z, h > 5.6 ? Math.atan2(d.nx, d.nz) : Math.atan2(tx, tz)); }
   const w = F.half * 3 + 1.9; cut(F, Math.min(at(-w, 0)[0], at(w, h)[0]), Math.min(at(-w, 0)[1], at(w, h)[1]), Math.max(at(-w, 0)[0], at(w, h)[0]), Math.max(at(-w, 0)[1], at(w, h)[1]));
@@ -69,7 +69,7 @@ function mend(F) { for (const [a, q] of F.cut) { if (!C.ped[a].nb.includes(q)) C
 // ---------- the walled block ----------
 export const canGrow = (s) => { const p = s.fort && s.fort.p; return !!p && p.sides >= 2 && p.long < 235; };
 export function grow(s) {
-  const F = s.fort, { ring: q, m } = F.p, b = s.b, d = b.door; F.stage = 1.5;
+  const F = s.fort, { ring: q, m } = F.p, b = s.b, d = b.door; F.stage = 1.5; cut(F, q.x0, q.z0, q.x1, q.z1); // (people out walking stop using this side of the street as soon as work starts)
   const line = (ax, az, bx, bz, nx, nz) => {
     const L = Math.hypot(bx - ax, bz - az); if (L < 0.3 || (bx - ax) + (bz - az) < 0) return; const n = Math.max(1, Math.ceil(L / 3 - 0.12)), st = L / n, front = nx === d.nx && nz === d.nz, carAt = !front && n > 6 ? 2 + ((Math.random() * (n - 5)) | 0) : -9;
     for (let k = 0; k < n; k++) {
@@ -95,8 +95,7 @@ export function claimWork(F, by, x, z) {
 export function place(s, t) { const F = s.fort; F.todo = F.todo.filter((q) => q !== t); if (t.car) { car(s, ...t.car, true); const w = piece(s, t.car[0], t.car[1], yawOut(t.nx, t.nz), true, 6); w.hide = true; w.hp = w.maxhp = 9e5; } else { t.w.state = 'up'; t.w.rise = 0; markDirty(); } F.lastPut = W.t; }
 export function finish(s) { // the ring is closed: the yard gets lived in
   const F = s.fort, { ring: q, m } = F.p, b = s.b, d = b.door; F.stage = 2;
-  for (const w of F.side) w.state = 'gone'; F.bars = F.bars.filter((w) => w.state !== 'gone'); markDirty();
-  cut(F, q.x0, q.z0, q.x1, q.z1);
+  F.pass = []; for (const w of F.side) w.state = 'gone'; F.bars = F.bars.filter((w) => w.state !== 'gone'); markDirty();
   // platforms behind the corners of the wall
   for (const [x, z, a, c] of [[q.x0, q.z0, 'w', 'n'], [q.x1, q.z0, 'e', 'n'], [q.x0, q.z1, 'w', 's'], [q.x1, q.z1, 'e', 's']]) {
     if (m[a] < 3 || m[c] < 3) continue; const ix = x < (b.x0 + b.x1) / 2 ? 1 : -1, iz = z < (b.z0 + b.z1) / 2 ? 1 : -1, px = x + ix * 1.7, pz = z + iz * 1.7, yaw = Math.atan2(-ix, -iz);
@@ -128,6 +127,8 @@ export function within(s, x, z) {
   if (F.stage === 2) { const q = F.p.ring; return x > q.x0 + 0.7 && x < q.x1 - 0.7 && z > q.z0 + 0.7 && z < q.z1 - 0.7; }
   const u = (x - d.wx) * d.nx + (z - d.wz) * d.nz, v = Math.abs((x - d.wx) * d.nz - (z - d.wz) * d.nx); return u > -0.2 && u < F.out - 0.7 && v < F.half * 3 + 0.9;
 }
+// while they build outwards, a piece of each side is lifted out so the builders can get by, and dropped back if anything comes
+export function passage(F, open) { let ch = false; for (const w of F.pass || []) { const st = open ? 'gone' : 'up'; if (w.state !== st && w.state !== 'down') { w.state = st; ch = true; } } if (ch) markDirty(); }
 // opened by whoever is on it for people coming and going
 export function gateTick(F, dt, wanted) {
   const g = F.gate; if (!g || g.state === 'down' || g.state === 'gone' || F.left) return;

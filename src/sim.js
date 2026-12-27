@@ -19,6 +19,7 @@ import { preyNear, addAttacker } from './hunt.js';
 import { initAround, forget, wayRound, clearWay, covered, heading } from './around.js';
 const WIN = new Int16Array(65536).fill(-1), WINB = new Int32Array(65536).fill(-1);
 import { BARS, BTYPE, barsAt, barsNear, local, knockOver, markDirty } from './barriers.js';
+import { survey, howFar, wayTo, updatePaths } from './paths.js';
 
 export const MAXA = 7000, MAXV = 900;
 const F = () => new Float32Array(MAXA), I32 = () => new Int32Array(MAXA).fill(-1), U8 = () => new Uint8Array(MAXA);
@@ -104,7 +105,7 @@ function alloc() {
   else if (A.n < MAXA) i = A.n++;
   else if (permDead.length) { i = permDead.shift(); if (A.st[i] !== ST.CORPSE) return alloc(); }
   else return -1;
-  forget(i); clearBody(i); WX[i] = -1; A.st[i] = 0; A.tgt[i] = -1; A.nd[i] = -1; A.pv[i] = -1; A.unit[i] = -1; A.bus[i] = -1;
+  forget(i); DET.delete(i); if (HT) { HT[i] = 0; HC[i] = 0; } clearBody(i); WX[i] = -1; A.st[i] = 0; A.tgt[i] = -1; A.nd[i] = -1; A.pv[i] = -1; A.unit[i] = -1; A.bus[i] = -1;
   A.vx[i] = A.vz[i] = 0; A.panic[i] = 0; A.bite[i] = 0; A.tm[i] = 0; A.cd[i] = 0; A.stun[i] = 0; A.rise[i] = 0;
   A.per[i] = Math.random() * 0.3; A.say[i] = 0; A.sx[i] = A.sz[i] = 0; A.age[i] = 0; A.hid[i] = 0; A.fast[i] = 0;
   A.shield[i] = 0; A.field[i] = 0; A.burn[i] = 0; A.seen[i] = 0; A.weap[i] = 0; A.hp[i] = 100; A.anim[i] = Math.random() * 6; A.stam[i] = R(0.5, 1);
@@ -199,6 +200,43 @@ export function startFlee(i, tx, tz) {
 const startEnterNear = (i, b) => b.dst === 0 && b.inf <= 0 && Math.hypot(A.x[i] - b.door.x, A.z[i] - b.door.z) < 1.4 && startEnter(i, b);
 // where everybody last stood: whoever is squeezed past the middle of a wall goes back to the side they came from
 let LX = null, LZ = null;
+// ---------- getting nowhere ----------
+// Anyone who has been walking for a second or so and is still where they were looks for a way round (paths.js). If there
+// isn't one they give that way up: another street, another door, or, shut in behind somebody's wall, they ask to stay.
+export const DET = new Map(); let HX = null, HZ, HT, HC, NEARLY, looks = 0, trapped = () => false;
+export const setTrapped = (fn) => { trapped = fn; };
+export const NAV = { looked: 0, round: 0, crowd: 0, none: 0, boxed: 0 };
+function headway(i, tx, tz, sp, dt) {
+  if (!HX) { const n = A.x.length; HX = new Float32Array(n); HZ = new Float32Array(n); HT = new Float32Array(n); HC = new Float32Array(n); NEARLY = new Float32Array(n); }
+  HT[i] += dt * Math.min(sp, 2); if (HT[i] < 2.2) return;
+  const net = Math.hypot(A.x[i] - HX[i], A.z[i] - HZ[i]); if (net > 0.75) { HX[i] = A.x[i]; HZ[i] = A.z[i]; HT[i] = 0; return; }
+  if (HC[i] > W.t && HC[i] < W.t + 60) { HT[i] = 1.4; return; } if (looks <= 0) return; looks--; HT[i] = 0; HX[i] = A.x[i]; HZ[i] = A.z[i]; HC[i] = W.t + 2.5;
+  findWay(i, tx, tz);
+}
+const NODES = [], HOLD = new Float32Array(7000);
+function findWay(i, tx, tz) { const l = W.navLog; if (!l) return seek(i, tx, tz); const n = { ...NAV }; seek(i, tx, tz); l.set(i, [W.t | 0, tx | 0, tz | 0, Object.keys(NAV).filter((k) => NAV[k] !== n[k]).join('+'), howFar(tx, tz, 2) | 0]); }
+function seek(i, tx, tz) {
+  const x = A.x[i], z = A.z[i], zed = A.st[i] === ST.ZOMBIE, d = Math.hypot(tx - x, tz - z); if (d < 1 || A.climbT[i] > 0 || GUNNER.has(i)) return;
+  if (zed) { let at = false; barsNear(x, z, 1.4, (b) => { at = true; }); if (at) return; } // the infected lean on what's in front of them until it gives
+  NAV.looked++; if (!survey(x, z, tx, tz, SOLID, MAP, zed || A.role[i] === RO.CIV)) return; const far = howFar(tx, tz, 2);
+  if (far >= 0 && far < 1e8 || far < 0) {
+    const w = wayTo(tx, tz); if (w && w.length) { if (far >= 0 && w.length === 1 && w.len < d * 1.12) { NAV.crowd++; HC[i] = W.t + 5; NEARLY[i] = W.t + 3; return; } // only people in the way
+      if (far >= 0 || Math.hypot(w[w.length - 1][0] - x, w[w.length - 1][1] - z) > 3) { NAV.round++; DET.set(i, { pid: A.pid[i], pts: w, k: 0, tx, tz, until: W.t + 3 + w.len / 0.8 }); return; } }
+  }
+  NAV.none++; HC[i] = W.t + 4; if (!zed && KEPT.has(i) && trapped(i)) return; if (zed) { if (A.mode[i] === MD.ZH) return; A.mode[i] = MD.ZW; A.tgt[i] = -1; }
+  // no way through: the best corner that can be got to from here
+  const nd = A.nd[i], toNode = nd >= 0 && nd < C.ped.length && Math.abs(C.ped[nd].x - tx) + Math.abs(C.ped[nd].z - tz) < 0.1, f = fieldOf(i); NODES.length = 0; let best = -1, bd = 1e9;
+  pedHash.query(x, z, 34, (p) => { const P = C.ped[p]; if (p === nd && toNode || !P.nb.length) return; const h = howFar(P.x, P.z, 1); if (h < 0 || h > 1e8) return; const c = h + (f ? Math.min(f[p], 5000) : R(0, 12)); if (c < bd) { bd = c; best = p; } });
+  if (best < 0 && toNode) { // nothing close by: back the way they came, or on to the next corner that can be walked to
+    const l = []; pedHash.query(x, z, 135, (p) => { const P = C.ped[p]; if (p !== nd && P.nb.length && howFar(P.x, P.z, 1) < 0) l.push([Math.hypot(P.x - x, P.z - z), p]); }); l.sort((a, b) => a[0] - b[0]);
+    for (const [, p] of l.slice(0, 5)) { const P = C.ped[p], w = wayTo(P.x, P.z); if (!w) break; const e = w[w.length - 1], c = w.len + Math.hypot(P.x - e[0], P.z - e[1]) + (f ? Math.min(f[p], 5000) * 0.3 : 0); if (c < bd) { bd = c; best = p; } }
+  }
+  if (best < 0) { NAV.boxed++; if (zed || trapped(i)) return; HC[i] = W.t + 8; if (A.role[i] !== RO.CIV || KEPT.has(i) || A.brain[i]) return; // fenced in: any door will do
+    let b = null; bd = 1e9; const l = C.lots[lotAt(x, z)]; if (l) for (const q of l.buildings) if (q.door && q.dst === 0 && q.inf <= 0 && !q.strong && !(q.burn > 0)) { const h = howFar(q.door.x, q.door.z, 1); if (h >= 0 && h < bd) { bd = h; b = q; } } if (b && b.id !== A.tgt[i]) { A.mode[i] = MD.HIDE; A.tgt[i] = b.id; A.tm[i] = 0; } return; }
+  if (toNode) { A.pv[i] = -1; A.nd[i] = best; WX[i] = -1; } else if (!zed && A.role[i] === RO.CIV && A.mode[i] === MD.HIDE) { A.mode[i] = MD.WALK; A.tgt[i] = -1; A.nd[i] = best; A.pv[i] = -1; }
+}
+const fieldOf = (i) => A.field[i] === FIELD.EXIT ? fields.exit : A.field[i] === FIELD.EVAC ? fields.evac : A.field[i] === FIELD.CUSTOM ? (customField.get(i) || {}).f || null : null;
+
 function pushOut(i) {
   if (!LX) { LX = new Float32Array(A.x.length); LZ = new Float32Array(A.x.length); }
   let x = A.x[i], z = A.z[i];
@@ -256,9 +294,14 @@ export const KEPT = new Map();
 export function steerTo(i, tx, tz, sp, dt) { return steer(i, tx, tz, sp, dt, 0.3); }
 const inWall = (x, z) => !!insideBuilding(x, z, 0.35);
 function steer(i, tx, tz, sp, dt, stopAt = 0.1) {
-  const dx = tx - A.x[i], dz = tz - A.z[i], d = Math.hypot(dx, dz);
+  let dx = tx - A.x[i], dz = tz - A.z[i]; const d = Math.hypot(dx, dz), gx = tx, gz = tz;
   let dvx = 0, dvz = 0;
   if (d > stopAt) {
+    if (DET.size) { const q = DET.get(i); if (q) { // following a way round
+      let c = null; if (q.pid === A.pid[i] && W.t < q.until && Math.abs(q.tx - tx) + Math.abs(q.tz - tz) < 4) { c = q.pts[q.k]; while (c && Math.hypot(c[0] - A.x[i], c[1] - A.z[i]) < 0.5) c = q.pts[++q.k]; }
+      if (c) { tx = c[0]; tz = c[1]; dx = tx - A.x[i]; dz = tz - A.z[i]; } else DET.delete(i);
+    } }
+    const d = Math.hypot(dx, dz) || 1; if (sp > 0.4) headway(i, gx, gz, sp, dt);
     if (d > 0.5 && sp > 0 && !W.noSolid && wayRound(i, A.x[i], A.z[i], tx, tz, d, SOLID, inWall, W.t, (i + frameNo) % 5 === 0)) {
       const hx = heading.x - A.x[i], hz = heading.z - A.z[i], l = Math.hypot(hx, hz) || 1; dvx = (hx / l) * sp * heading.k; dvz = (hz / l) * sp * heading.k;
     } else { dvx = (dx / d) * sp; dvz = (dz / d) * sp; }
@@ -297,7 +340,7 @@ export function walkGraph(i, dt, sp) {
   if (nd < 0 || !C.ped[nd].nb.length) { nd = A.nd[i] = nearPed(A.x[i], A.z[i]); if (!C.ped[nd].nb.length) return true; }
   const P = C.ped[nd];
   const d = steer(i, P.x, P.z, sp, dt, 0.05);
-  if (d < 1.3 || d < 3.8 && covered(i) || P.jn && d < 1.3 + (i % 8) * 0.22) {
+  if (d < 1.3 || d < 3.8 && (covered(i) || NEARLY && NEARLY[i] > W.t && NEARLY[i] < W.t + 4) || P.jn && d < 1.3 + (i % 8) * 0.22) {
     if (P.exit && (A.field[i] === FIELD.EXIT || A.mode[i] === MD.WALK)) {
       if (A.mode[i] !== MD.WALK) W.stats.escaped++;
       leave(i, A.mode[i] !== MD.WALK ? 'ESCAPED THE CITY' : 'LEFT THE AREA'); return false;
@@ -772,7 +815,7 @@ function beside(i, t, dt) {
 }
 export function updateAgents(dt) {
   ZK = Math.max(1, CFG.brutal || 1);
-  frameNo++;
+  frameNo++; looks = 5; if (updatePaths(dt)) recomputeFields();
   rebuildGrid();
   const sightDay = 14, sightNight = 9; // the dead see poorly: sound (and light at night) does most of the work
   const sight = (sightDay + (sightNight - sightDay) * W.night) * (0.8 + 0.2 * ZK) * (W.sightK ?? 1);
@@ -820,7 +863,8 @@ export function updateAgents(dt) {
     const perceive = A.per[i] <= 0;
     if (perceive) A.per[i] = s === ST.ZOMBIE ? R(0.3, 0.45) : R(0.22, 0.34);
     if (s === ST.ZOMBIE) updateZombie(i, dt, perceive, sight);
-    else if (A.role[i] === RO.CIV) { const kp = KEPT.size ? KEPT.get(i) : null; if (!(kp ? kp(i, dt, perceive) : updateCiv(i, dt, perceive, sight))) continue; }
+    else if (KEPT.size && KEPT.has(i)) { if (!KEPT.get(i)(i, dt, perceive)) continue; }
+    else if (A.role[i] === RO.CIV) { if (!updateCiv(i, dt, perceive, sight)) continue; }
     else updateResponder(i, dt, perceive);
     if (A.bar[i] >= 0 && A.st[i] !== ST.FREE) atBarrier(i, dt); else if (A.barT[i] > 0) A.barT[i] = Math.max(0, A.barT[i] - dt * 2);
     // infection countdown
@@ -982,8 +1026,9 @@ function updateCiv(i, dt, perceive, sight) {
       if (!b || b.burn > 0 || b.collapsed) { A.mode[i] = MD.WALK; A.tgt[i] = -1; break; }
       if (b.fort && b.fort.gate && b.fort.gate.state !== 'down') { // walled in: they come round to the gate and somebody lets them through
         const F = b.fort, u = (A.x[i] - F.g[0]) * b.door.nx + (A.z[i] - F.g[1]) * b.door.nz, v = Math.abs((A.x[i] - F.g[0]) * b.door.nz - (A.z[i] - F.g[1]) * b.door.nx);
-        if (u > -0.4 && v > 1 || u > 1.6) { steer(i, F.go[0], F.go[1], A.panic[i] > 0.4 ? run : A.spd[i], dt); break; }
-        if (u > -1.2) {
+        const yard = F.isIn && F.isIn(A.x[i], A.z[i]);
+        if (!yard && (v > 1 || u > 1.6 || u < -1.2)) { steer(i, F.go[0], F.go[1], A.panic[i] > 0.4 ? run : A.spd[i], dt); break; }
+        if (!yard && u > -1.2) {
           F.knock = W.t + 1; if (F.gate.ajar < 0.2 && F.gate.state === 'up') { A.tm[i] += dt; A.pound[i] = 0.3; if (Math.random() < dt * 0.5) say(i, pick(['Let us in!', 'Open the gate!', 'Please! They\'re coming!']), 1.6); if (A.tm[i] > 9) { A.tm[i] = 0; A.mode[i] = MD.FLEE; startFlee(i, F.g[0], F.g[1]); break; } }
           steer(i, F.gi[0], F.gi[1], A.spd[i] * 1.3, dt, 0.05); break; }
         if (startEnterNear(i, b)) return true;
@@ -1085,7 +1130,7 @@ function updateZombie(i, dt, perceive, sight) {
     if (best >= 0) A.dorm[i] = 0;
     // hear people hiding inside and break in
     if (A.mode[i] === MD.ZW && best < 0 && W.hunt > 0.1 && Math.random() < 0.05 * W.hunt) { // the ones on their own go looking too
-      const b = preyNear(A.x[i], A.z[i], 45 + 50 * Math.min(1.4, W.hunt)); if (b) { A.mode[i] = MD.ZD; A.nd[i] = b.id; A.tgt[i] = -1; A.tm[i] = 45; A.dorm[i] = 0; addAttacker(b.id); }
+      const b = preyNear(A.x[i], A.z[i], 45 + 50 * Math.min(1.4, W.hunt)); if (b && losClear(A.x[i], A.z[i], b.door.x + b.door.nx, b.door.z + b.door.nz)) { A.mode[i] = MD.ZD; A.nd[i] = b.id; A.tgt[i] = -1; A.tm[i] = 45; A.dorm[i] = 0; addAttacker(b.id); }
     } else if ((A.mode[i] === MD.ZW || A.mode[i] === MD.ZN || (A.mode[i] === MD.ZH && Math.random() < 0.3)) && best < 0 && Math.random() < 0.04) {
       const b = nearestDoor(A.x[i], A.z[i], 30, -1, true);
       if (b && b.occ > 0 && (b.bang > 0 || b.knock > 0 || b.occ > 20 || Math.random() < 0.5 + (W.night ? 0.2 : 0))) { A.mode[i] = MD.ZD; A.nd[i] = b.id; A.tgt[i] = -1; A.tm[i] = 40; }
@@ -1277,7 +1322,7 @@ function updateResponder(i, dt, perceive) {
       break;
     }
     // blocked by a building in the way, or pressed up against a barrier/wall: walk around by the sidewalks
-    A.blk[i] = losClear(A.x[i], A.z[i], A.gx[i], A.gz[i]) && !(A.bar[i] >= 0 && Math.hypot(A.gx[i] - A.x[i], A.gz[i] - A.z[i]) > 3) ? 0 : 1; A.bar[i] = -1;
+    if (!(HOLD[i] > W.t && HOLD[i] < W.t + 20)) A.blk[i] = losClear(A.x[i], A.z[i], A.gx[i], A.gz[i]) && !(A.bar[i] >= 0 && Math.hypot(A.gx[i] - A.x[i], A.gz[i] - A.z[i]) > 3) ? 0 : 1; A.bar[i] = -1;
     if (A.hp[i] < 35 && close > 0) A.mode[i] = MD.RM;
   }
   const t = A.tgt[i];
@@ -1362,7 +1407,7 @@ function updateResponder(i, dt, perceive) {
   } else {
     const d = Math.hypot(A.x[i] - ax, A.z[i] - az);
     const u = A.blk[i] ? unitOf(i) : null;
-    if (u && u.field && d > 3) { if (perceive) repickNode(i, u.field); if (navGraph(i, u.field, A.spd[i] * 1.1, dt)) A.blk[i] = 0; }
+    if (u && u.field && d > 3) { if (perceive) repickNode(i, u.field); if (navGraph(i, u.field, A.spd[i] * 1.1, dt)) { A.blk[i] = 0; HOLD[i] = W.t + 14; } }
     else if (d > 3) { steer(i, ax, az, A.spd[i] * (d > 20 ? 1.2 : 0.7), dt, 1); A.nd[i] = -1; }
     else { steer(i, A.x[i], A.z[i], 0, dt); if (form) A.h[i] += angDiff(A.h[i], Math.atan2(form.fx, form.fz)) * Math.min(1, dt * 4); }
   }

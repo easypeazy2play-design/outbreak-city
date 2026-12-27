@@ -7,7 +7,7 @@ import { offRoof, callUp, killInfected, sendOut } from './indoor.js';
 import { W, addNoise, addEvent, roofY } from './state.js';
 import { musicSting, musicHope } from './music.js';
 import { C, MAP, locName, insideBuilding } from './city.js';
-import { A, ST, RO, MD, FIELD, customField, zgrid, grid, kill, makeVehicle, V, missPoint, KEPT, steerTo, move, walkGraph, startEnter, startFlee, say, zombiesNear } from './sim.js';
+import { A, ST, RO, MD, FIELD, customField, zgrid, grid, kill, makeVehicle, V, missPoint, KEPT, setTrapped, steerTo, move, walkGraph, startEnter, startFlee, say, zombiesNear } from './sim.js';
 import { radio, sendUnit } from './response.js';
 import { fx_tracer, fx_spurt, fx_blood, fx_dust } from './render.js';
 import { sfx } from './audio.js';
@@ -16,7 +16,7 @@ import { useOf } from './interiors.js';
 import { LOOT, RAID } from './unrest.js';
 import { places, arm, shootNear, walkToDoor } from './places.js';
 import { pidFromBuilding, insideOf } from './persons.js';
-import { build, plan, canGrow, grow, place, finish, repairOne, mendWalls, leaveFort, gateTick, homeField, way, within, claimWork, postGuards, fallenBars } from './fort.js';
+import { build, plan, canGrow, grow, place, finish, repairOne, mendWalls, leaveFort, passage, gateTick, homeField, way, within, claimWork, postGuards, fallenBars } from './fort.js';
 import { R, RI, pick, angDiff } from './util.js';
 
 const NAMES = {
@@ -24,7 +24,7 @@ const NAMES = {
   mid: ['Hotel Valencia', 'the Grand Ave Apartments', 'St. Brigid\'s Church', 'the Arroyo Lofts', 'Metro Hardware', 'the Old Courthouse', 'Lincoln High School', 'the Third St Laundry'],
 };
 let tick = 0, spawnT = 0, total = 0, rescueT = 0, chatT = 0;
-export function resetStrongholds() { W.strong = []; W.crates = []; KEPT.clear(); for (const b of C.buildings) { b.strong = null; b.fort = null; } tick = 0; spawnT = 0; total = 0; rescueT = 90; chatT = 0; }
+export function resetStrongholds() { setTrapped(shutBehind); W.strong = []; W.crates = []; KEPT.clear(); for (const b of C.buildings) { b.strong = null; b.fort = null; } tick = 0; spawnT = 0; total = 0; rescueT = 90; chatT = 0; }
 
 const cx = (b) => (b.x0 + b.x1) / 2, cz = (b) => (b.z0 + b.z1) / 2;
 const nameOf = (s) => s.name, Name = (s) => s.name[0].toUpperCase() + s.name.slice(1), live = (s) => !s.fallen && !s.done;
@@ -51,7 +51,7 @@ export function makeStronghold(b) {
   const s = { b, name, ammo0, armed: Math.max(2, Math.min(k === 'guns' ? 8 : 6, RI(2, 4) + Math.floor(b.occ / 45) + (k === 'guns' ? 2 : 0))), ammo: ammo0, food: food0, food0, born: W.t, fallen: false, saved: 0, heli: null, low: false, out: false, done: false, killed: 0,
     stage: 1, state: 'calm', yard: [], runs: [], guards: [], log: [], runT: R(22, 38), troubleT: R(110, 170), hungry: 0, floors: 0, lostF: 0, holdT: 0, near: 0, calmT: 0, helpT: {} };
   b.strong = s; b.name = name; b.barr = 1; b.dmax = Math.max(b.dmax || 0, 320); b.dhp = b.dmax; s.floors = Math.max(1, Math.min(6, Math.round(b.h / 3.5)));
-  W.strong.push(s); total++; build(s); postGuards(s, s.armed, () => pidFromBuilding(b));
+  W.strong.push(s); total++; build(s); if (s.fort) s.fort.isIn = (x, z) => inYard(s, x, z); postGuards(s, s.armed, () => pidFromBuilding(b));
   note(s, `${b.occ} people shut themselves in and closed off the front door.`);
   radio('CB', pick([
     `This is ${name}, on ${locName(b.door.x, b.door.z)}. We have ${b.occ} people and ${s.armed} guns. We've closed off the front. We're holding.`,
@@ -88,6 +88,30 @@ function comeOut(s) {
   const b = s.b; if (b.occ < 5) return;
   sendOut(b, 0, -1, (j) => { if (!live(s) || A.brain[j]) return; const m = { pid: A.pid[j], i: j, job: null, wait: R(0, 2), t: 0 }; s.yard.push(m); A.mode[j] = MD.IDLE; A.tm[j] = 5; A.panic[j] = 0; KEPT.set(j, (i, dt) => yardStep(s, m, i, dt)); });
 }
+// somebody who was only walking past when the wall closed round them. Most are glad of it; the rest are let out at the gate
+const inYard = (s, x, z) => { const F = s.fort; if (!F || !F.p || !F.gate || F.left) return false; if (F.stage >= 1.5) { const q = F.p.ring; if (x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1) return F.stage === 2 || within2(s, x, z); return false; } return within2(s, x, z); };
+const within2 = (s, x, z) => { const F = s.fort, d = s.b.door, u = (x - d.wx) * d.nx + (z - d.wz) * d.nz, v = Math.abs((x - d.wx) * d.nz - (z - d.wz) * d.nx); return u > -0.4 && u < F.out && v < F.half * 3 + 1.6; };
+function takeIn(s, i) {
+  if (A.st[i] !== ST.ALIVE || s.yard.some((m) => m.i === i && m.pid === A.pid[i])) return false; const civ = A.role[i] === RO.CIV && !RAID.has(i) && !A.brain[i];
+  if (A.field[i] === FIELD.CUSTOM) { customField.delete(i); A.field[i] = 0; } A.tgt[i] = -1;
+  if (civ && !LOOT.has(i) && headcount(s) < 95 && Math.random() < 0.75) {
+    const m = { pid: A.pid[i], i, job: null, wait: R(0, 3), t: 0, home: Math.random() < 0.5 }; s.yard.push(m); if (m.home) A.panic[i] = 0; A.mode[i] = MD.IDLE; A.tm[i] = 5; KEPT.set(i, (q, dt) => yardStep(s, m, q, dt));
+    if (Math.random() < 0.3) say(i, pick(['So this is home now.', 'Can I stay? Please?', 'Thank God. A wall.', 'I\'ll work. I\'ll do anything.', 'I just wanted to get to my car...']), 2.4); return true;
+  }
+  const pid = A.pid[i], role = A.role[i], F = s.fort; if (Math.random() < 0.4) say(i, civ ? pick(['Let me out. My family\'s out there.', 'Open the gate, please.']) : 'Open it up. We\'re coming out.', 2.2); let t = 0;
+  KEPT.set(i, (q, dt) => { t += dt; if (A.pid[q] !== pid || A.role[q] !== role || !live(s) || F.left || F.gate.state === 'down' || t > 40 || !inYard(s, A.x[q], A.z[q]) && Math.hypot(A.x[q] - F.go[0], A.z[q] - F.go[1]) < 1) { KEPT.delete(q); if (civ) { A.mode[q] = MD.WALK; A.nd[q] = -1; } else { A.mode[q] = MD.IDLE; A.tm[q] = 0.5; } return true; }
+    const gd = Math.hypot(A.x[q] - F.gi[0], A.z[q] - F.gi[1]), out = inYard(s, A.x[q], A.z[q]); if (gd < 3) { F.knock = W.t + 1; t = Math.min(t, 30); } A.mode[q] = MD.WALK;
+    if (out && gd > 0.9 && !(A.gx[q] === -7)) { const [gx, gz] = way(s, A.x[q], A.z[q], F.gi[0], F.gi[1]); steerTo(q, gx, gz, 1.8, dt); } else { A.gx[q] = -7; steerTo(q, F.go[0], F.go[1], F.gate.state === 'open' || !out ? 1.8 : 0, dt); } move(q, dt); return true; });
+  return true;
+}
+const shutIn = (s) => { const q = s.fort.p.ring; grid.query((q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2, Math.hypot(q.x1 - q.x0, q.z1 - q.z0) / 2 + 1, (i) => { if (A.st[i] === ST.ALIVE && !(A.downT[i] > 0) && !(A.entT[i] > 0) && inYard(s, A.x[i], A.z[i]) && !insideBuilding(A.x[i], A.z[i], 0)) takeIn(s, i); }); };
+const shutBehind = (i) => {
+  for (const s of W.strong || []) { // one of their own, cut off from the job or on the wrong side of the wall
+    const m = live(s) && s.yard.find((q) => q.i === i && q.pid === A.pid[i]); if (!m) continue;
+    if (inYard(s, A.x[i], A.z[i])) { if (m.job && m.job.put) for (const q of m.job.put) q.by = null; if (m.job) { m.job = null; m.wait = R(1, 3); LOOT.delete(i); if (Math.random() < 0.4) m.home = true; } return true; }
+    if (m.job && m.job.put) for (const q of m.job.put) q.by = null; KEPT.delete(i); LOOT.delete(i); drop(s.yard, m); A.mode[i] = MD.HIDE; A.tgt[i] = s.b.id; A.tm[i] = 0; return true;
+  }
+  for (const s of W.strong || []) if (live(s) && inYard(s, A.x[i], A.z[i])) return takeIn(s, i); return false; };
 function yardStep(s, m, i, dt) {
   const quit = () => { KEPT.delete(i); drop(s.yard, m); LOOT.delete(i); if (m.job && m.job.put) for (const q of m.job.put) q.by = null; };
   if (!mine(i, m)) { quit(); return true; }
@@ -107,6 +131,7 @@ function yardStep(s, m, i, dt) {
     else if (F.spots.length && Math.random() < 0.85) { const sp = pick(F.spots.filter((q) => !q.by || q.by.job !== q.job)) || pick(F.spots); m.job = { x: sp.x, z: sp.z, h: sp.h, c: sp.c, dur: R(9, 26), t: 0 }; sp.by = m; sp.job = m.job; }
     else { m.home = m.t > 40 && Math.random() < 0.4; m.wait = R(1, 4); return true; }
   }
+  if (s.stage < 2 && F.gate && !(s.near > 0) && Math.hypot(A.x[i] - F.g[0], A.z[i] - F.g[1]) < 2.8) F.want = W.t + 0.8; // builders in and out by the gate
   const j = m.job, d = Math.hypot(A.x[i] - j.x, A.z[i] - j.z); j.t += dt;
   if (d > 0.7 && !j.on) {
     if (j.t > 26) { if (j.put) { for (const q of j.put) place(s, q); LOOT.delete(i); } m.job = null; m.wait = 1; return true; } // couldn't get there
@@ -285,7 +310,7 @@ function updateCrates(dt) {
 const HOLD = 9; // how many infected near the walls make it a siege
 export function updateStrongholds(dt) {
   if (!W.strong) resetStrongholds();
-  updateCrates(dt); for (const s of W.strong) if (live(s)) { shoot(s, dt); const F = s.fort, own = F.want > W.t; if (F.gate) gateTick(F, dt, (own || F.knock > W.t) && zombiesNear(F.g[0], F.g[1], 6) <= (own ? 2 : 0)); } // nobody opens it with the infected right there
+  updateCrates(dt); for (const s of W.strong) if (live(s)) { shoot(s, dt); const F = s.fort, own = F.want > W.t; if (F.pass && F.pass.length) passage(F, F.stage === 1.5 && s.state === 'calm' && !(s.near > 0)); if (F.gate) gateTick(F, dt, (own || F.knock > W.t) && zombiesNear(F.g[0], F.g[1], 6) <= (own ? 2 : 0)); } // nobody opens it with the infected right there
   tick += dt; if (tick < 1) return; const step = tick; tick = 0;
   // new strongholds form once people understand what is happening
   if (W.phase >= 3 && !W.ended) {
@@ -333,7 +358,7 @@ function one(s, step) {
     if (F.p && F.stage === 1 && age > 60 && b.occ >= 12 && canGrow(s)) { grow(s); note(s, 'They started building a wall round the whole block.'); radio('CB', `${Name(s)}: we're taking the whole block. Anything that stands up goes in the wall.`); }
     const want = F.stage === 1.5 ? 9 : F.stage === 2 ? Math.min(11, 4 + (b.occ >> 3)) : 2; if (F.p && s.yard.length < want && b.occ > 6 && Math.random() < 0.55) comeOut(s);
     if (F.stage === 1.5 && F.todo.length && W.t - (F.lastPut || 0) > 6) place(s, F.todo[0]);
-    if (F.stage === 1.5 && !F.todo.length) { finish(s); s.stage = 2; s.armed = Math.min(10, s.armed + 2); note(s, 'The wall is closed. People are living in the yard.'); radio('CB', `${Name(s)}: the wall's up. All the way round. ${headcount(s)} of us behind it. Come to the gate if you can.`); addEvent(b.door.x, b.door.z, 4); musicHope(); }
+    if (F.stage === 1.5 && !F.todo.length) { finish(s); shutIn(s); s.stage = 2; s.armed = Math.min(10, s.armed + 2); note(s, 'The wall is closed. People are living in the yard.'); radio('CB', `${Name(s)}: the wall's up. All the way round. ${headcount(s)} of us behind it. Come to the gate if you can.`); addEvent(b.door.x, b.door.z, 4); musicHope(); }
     s.runT -= step; if (s.runT <= 0 && s.runs.length < (b.occ > 34 ? 2 : 1) && b.occ > 9 && !W.ended) s.runT = startRun(s) ? 34 : 25;
   } else s.calmT = 0;
   for (const r of s.runs.slice()) updateRun(s, r, step);

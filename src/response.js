@@ -6,6 +6,7 @@ import { placeHumvee, setupHumvee, mount, climbUp } from './humvee.js';
 import { W, CFG, PHASES, addEvent, addNoise } from './state.js';
 import { R, RI, pick, clamp, fmtClock } from './util.js';
 const say = (i, t, d) => { if (i >= 0) { A.say[i] = d || 1.5; A.sayT[i] = t; } };
+import { resetPaths } from './paths.js';
 import { A, ST, RO, MD, V, S, zlist, grid, makeVehicle, placeOnEdge, edgeTo, spawnResponder, spawnZombie, spawnCiv, kill, explode, release, leave, pushVehicleOut, pending, recomputeFields, goLoose, wreck, despawnVehicle, snapToRoad, steerTo, zgrid, zombiesNear } from './sim.js';
 import { RD, fx_explosion, fx_tracer, refreshPower, fx_smoke } from './render.js';
 import { sfx } from './audio.js';
@@ -52,7 +53,7 @@ function flyIn(u, tx, tz, k, delay) {
 
 export function resetResponse() {
   resetStations(); resetAirlift();
-  resetBarriers(); resetBroadcast();
+  resetBarriers(); resetPaths(); resetBroadcast();
   UNITS.length = 0; uidN = 1; cw.fill(0); lastSay.clear();
   W.radio = []; W.banner = null; W.p0 = false; W.lethalAnnounced = false;
   W.pickups = C.special.pickups.map((p) => ({ ...p, active: false, bus: 0 }));

@@ -2,7 +2,7 @@
 // and drift toward whatever has been loudest lately (gunfire, sirens, blasts, people trapped inside).
 import { W, CFG, addNoise, setNoiseHook } from './state.js';
 import { C, MAP, pedField, nearestPed, locName } from './city.js';
-import { A, ST, MD, zgrid, V } from './sim.js';
+import { A, ST, MD, zgrid, V, losClear } from './sim.js';
 import { radio } from './response.js';
 import { R, clamp } from './util.js';
 import { isPrey, bestPrey, assaultList, crowdFor, attackers, addAttacker, clearAttackers, resetHunt } from './hunt.js';
@@ -42,7 +42,7 @@ export function addLure(x, z) {
 function storm(i, h) {
   let best = null, bd = 95 * 95; const siege = h.goal && h.goal.b;
   for (const b of h.hl) { if (!isPrey(b) || attackers(b) >= crowdFor(b)) continue; const d = (b.door.x - A.x[i]) ** 2 + (b.door.z - A.z[i]) ** 2; if (d < bd) { bd = d; best = b; } }
-  if (!best) return; A.mode[i] = MD.ZD; A.nd[i] = best.id; A.tgt[i] = -1; A.tm[i] = siege ? 90 : R(30, 50); addAttacker(best.id);
+  if (!best || !losClear(A.x[i], A.z[i], best.door.x + best.door.nx, best.door.z + best.door.nz)) return; h.work = W.t; A.mode[i] = MD.ZD; A.nd[i] = best.id; A.tgt[i] = -1; A.tm[i] = siege ? 90 : R(30, 50); addAttacker(best.id);
 }
 
 function join(i, h) {
@@ -82,7 +82,7 @@ function pickTarget(h) {
     const a = h.head + R(-0.8, 0.8);
     tx = clamp(h.x + Math.sin(a) * 260, 60, MAP - 60); tz = clamp(h.z + Math.cos(a) * 260, 60, MAP - 60);
   }
-  if (Math.hypot(tx - h.x, tz - h.z) < 45) { h.dwell = h.prey || h.goal ? R(45, 75) : R(12, 30); h.field = null; h.retT = h.dwell; return; }
+  if (Math.hypot(tx - h.x, tz - h.z) < (h.prey ? 12 : 45)) { h.arrT = W.t; h.dwell = h.prey || h.goal ? R(45, 75) : R(12, 30); h.field = null; h.retT = h.dwell; return; }
   const tp = nearestPed(tx, tz);
   const sp = nearestPed(h.x, h.z);
   const f = pedField([tp]);
@@ -163,10 +163,10 @@ export function updateHordes(dt) {
     if (mv > 0.5) h.head = Math.atan2(nx - h.x, nz - h.z);
     h.x = nx; h.z = nz;
     h.fm = h.fc > 0 ? h.fs / h.fc : 0; h.fs = 0; h.fc = 0;
-    if (h.field) { const sp = nearestPed(h.x, h.z); h.cf = sp >= 0 ? h.field[sp] : 0; if (h.cf < 30 || (h.fm > 0 && h.fm < 35)) { h.field = null; h.dwell = h.prey || h.goal ? R(55, 85) : R(10, 25); h.retT = h.dwell; } }
+    if (h.field) { const sp = nearestPed(h.x, h.z); h.cf = sp >= 0 ? h.field[sp] : 0; if (h.cf < (h.prey ? 14 : 30) || (h.fm > 0 && h.fm < (h.prey ? 20 : 35))) { h.field = null; h.dwell = h.prey || h.goal ? R(55, 85) : R(10, 25); h.retT = h.dwell; h.arrT = W.t; } }
     // there: spread out over the buildings. When nobody is left in them, on to the next
     h.hl = h.dwell > 0 && W.hunt > 0.12 ? assaultList(h) : null;
-    if (h.hl && !h.hl.length && h.dwell > 4 && !h.goal) { h.dwell = 3; h.retT = 3; }
+    if (h.hl && h.dwell > 4 && !h.goal && (!h.hl.length || W.t - Math.max(h.work || 0, h.arrT || 0) > 7)) { h.dwell = 2; h.retT = 2; } // nothing here they can see a way into
     W.maxHorde = Math.max(W.maxHorde, h.n);
   }
   if (W.hordes.length > capH()) {

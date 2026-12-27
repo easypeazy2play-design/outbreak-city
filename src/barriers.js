@@ -63,3 +63,5 @@ export function knockOver(b, side) {
   if (b.state !== 'up') return;
   b.state = 'down'; b.fall = side >= 0 ? 1 : -1; dirty = true;
 }
+// changes whenever something goes up or comes down (gates opening and shutting don't count)
+export function stamp() { let h = 0; for (const b of BARS) if (b.state === 'up' && b.type !== 'gate') h = (h * 31 + b.id + 1) | 0; return h; }
