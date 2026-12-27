@@ -91,7 +91,8 @@ export function claimWork(F, by, x, z) {
   const free = F.todo.filter((q) => !q.by); if (!free.length) return null; let a = null, bd = 1e9; for (const q of free.slice(0, 14)) { const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { bd = d; a = q; } }
   const l = [a, ...free.filter((q) => q !== a && q.nx === a.nx && q.nz === a.nz && Math.hypot(q.x - a.x, q.z - a.z) < 6.5).slice(0, 2)]; for (const q of l) q.by = by; return l;
 }
-export function place(s, t) { const F = s.fort; F.todo = F.todo.filter((q) => q !== t); if (t.car) { car(s, ...t.car, true); const w = piece(s, t.car[0], t.car[1], yawOut(t.nx, t.nz), true, 6); w.hide = true; w.hp = w.maxhp = 9e5; } // (weighed down: a crowd can't squeeze past or shove it aside) else { t.w.state = 'up'; t.w.rise = 0; markDirty(); } F.lastPut = W.t; }
+// (a car in the wall is weighed down: a crowd can't squeeze past it or shove it aside)
+export function place(s, t) { const F = s.fort; F.todo = F.todo.filter((q) => q !== t); if (t.car) { car(s, ...t.car, true); const w = piece(s, t.car[0], t.car[1], yawOut(t.nx, t.nz), true, 6); w.hide = true; w.hp = w.maxhp = 9e5; } else { t.w.state = 'up'; t.w.rise = 0; markDirty(); } F.lastPut = W.t; }
 export function finish(s) { // the ring is closed: the yard gets lived in
   const F = s.fort, { ring: q, m } = F.p, b = s.b, d = b.door; F.stage = 2;
   for (const w of F.side) w.state = 'gone'; F.bars = F.bars.filter((w) => w.state !== 'gone'); markDirty();
