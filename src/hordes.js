@@ -170,7 +170,7 @@ export function updateHordes(dt) {
     W.maxHorde = Math.max(W.maxHorde, h.n);
   }
   if (W.hordes.length > capH()) {
-    const drop = new Set(W.hordes.slice().sort((a, b) => a.n - b.n).slice(0, W.hordes.length - capH()).map((h) => h.id));
+    const drop = new Set(W.hordes.slice().sort((a, b) => (a.goal ? 1e4 : 0) + a.n - (b.goal ? 1e4 : 0) - b.n).slice(0, W.hordes.length - capH()).map((h) => h.id));
     for (let i = 0; i < A.n; i++) if (drop.has(A.hord[i])) { A.hord[i] = -1; if (A.mode[i] === MD.ZH) A.mode[i] = MD.ZW; }
     for (const id of drop) byId.delete(id);
     W.hordes = W.hordes.filter((h) => !drop.has(h.id));
@@ -212,4 +212,14 @@ export function updateHordes(dt) {
       if (louder(h) > cur * 2.5 + 20) pickTarget(h);
     }
   }
+}
+
+// call them together: the loose infected and small packs nearest to (x,z) become one horde that walks to the goal
+export function muster(x, z, r, most, goal, ok = null) {
+  const L = [], small = new Set((W.hordes || []).filter((h) => !h.goal && h.n < 45).map((h) => h.id));
+  for (let i = 0; i < A.n; i++) { if (A.st[i] !== ST.ZOMBIE || A.entT[i] > 0 || A.tgt[i] >= 0) continue; const m = A.mode[i]; if (m !== MD.ZW && m !== MD.ZN && m !== MD.ZH && m !== MD.ZD || A.hord[i] >= 0 && !small.has(A.hord[i])) continue; const d = Math.hypot(A.x[i] - x, A.z[i] - z); if (d > r || ok && !ok(A.x[i])) continue; L.push([d, i]); }
+  if (L.length < MIN_KEEP) return 0; L.sort((p, q) => p[0] - q[0]); L.length = Math.min(L.length, most); let sx = 0, sz = 0; for (const [, i] of L) { sx += A.x[i]; sz += A.z[i]; } const n = L.length;
+  const h = { id: nid++, x: sx / n, z: sz / n, n, sx: 0, sz: 0, head: 0, field: null, tx: x, tz: z, cf: 0, dwell: 0, fs: 0, fc: 0, fm: 0, retT: 0, saidT: W.t, said: 1, born: W.t, loud: true, into: 0, goal };
+  for (const [, i] of L) join(i, h); if (W.hordes.length >= capH()) { const k = W.hordes.reduce((a, q, j) => (!q.goal && (a < 0 || q.n < W.hordes[a].n) ? j : a), -1); if (k >= 0) { const o = W.hordes[k]; for (let i = 0; i < A.n; i++) if (A.hord[i] === o.id) join(i, h); W.hordeById.delete(o.id); W.hordes.splice(k, 1); } }
+  W.hordes.push(h); W.hordeById.set(h.id, h); pickTarget(h); return n;
 }

@@ -236,8 +236,9 @@ function trouble(s, step) {
   if (gun) { s.armed--; s.ammo = Math.floor(s.ammo * 0.8); } leaveWith(s, k, gun); note(s, `An argument about ${foodLeft(s) < 0.4 ? 'the food' : 'who is in charge'}. ${k} left${gun ? ' and took a gun' : ''}.`);
   radio('CB', pick([`${Name(s)}: there was a fight. ${k} of them took their things and left. ${gun ? 'They took a gun.' : 'We let them go.'}`, `${Name(s)}: some people think they'll do better on their own. ${k} just walked out of the gate.`]));
 }
-function leaveWith(s, k, gun) { // out of the gate with their bags, then they're on their own
-  for (let q = 0; q < k; q++) sendOut(s.b, 0, -1, (j) => { if (A.brain[j]) return; const m = { pid: A.pid[j] }, F = s.fort, t0 = W.t; LOOT.set(j, { what: pick(['crate', 'jugs', 'cans']), until: W.t + 50 }); if (gun && q === 0) arm(j, 16); A.mode[j] = MD.WALK; if (!F.p) return; KEPT.set(j, (i, dt) => { if (!mine(i, m) || !live(s) || W.t - t0 > 14 || Math.hypot(A.x[i] - F.go[0], A.z[i] - F.go[1]) < 1.2) { KEPT.delete(i); return true; } F.want = W.t + 0.2; steerTo(i, F.go[0], F.go[1], 1.5, dt, 0.05); move(i, dt); return true; }); });
+export const noteOn = (s, text) => note(s, text);
+export function leaveWith(s, k, gun, then = null) { // out of the gate with their bags, then they're on their own
+  for (let q = 0; q < k; q++) sendOut(s.b, 0, -1, (j) => { if (A.brain[j]) return; const m = { pid: A.pid[j] }, F = s.fort, t0 = W.t; LOOT.set(j, { what: pick(['crate', 'jugs', 'cans']), until: W.t + 50 }); if (gun && q === 0) arm(j, 16); A.mode[j] = MD.WALK; if (!F.p) { if (then) then(j); return; } KEPT.set(j, (i, dt) => { if (!mine(i, m) || !live(s) || W.t - t0 > 14 || Math.hypot(A.x[i] - F.go[0], A.z[i] - F.go[1]) < 1.2) { KEPT.delete(i); if (then && mine(i, m)) then(i); return true; } F.want = W.t + 0.2; steerTo(i, F.go[0], F.go[1], 1.5, dt, 0.05); move(i, dt); return true; }); });
 }
 
 // rescue helicopter: fly in, hover over the roof, lift people off a few at a time, fly out east
@@ -312,10 +313,10 @@ function dropUpd(v, dt) {
 }
 function updateCrates(dt) {
   for (const c of W.crates || []) {
-    if (c.y > c.floor) { c.y = Math.max(c.floor, c.y - dt * 4.6); if (c.y <= c.floor) { const s = c.s; if (live(s)) { s.food += 70; s.ammo += 110; s.low = s.out = false; if (!(s.toldDrop > W.t - 20)) { s.toldDrop = W.t; note(s, 'Food and ammunition landed on the roof.'); radio('CB', `${Name(s)}: it's on the roof! Food, bullets... whoever sent that, thank you.`); } } } }
+    if (c.y > c.floor) { c.y = Math.max(c.floor, c.y - dt * 4.6); if (c.y <= c.floor) { const s = c.s; if (s && live(s)) { s.food += 70; s.ammo += 110; s.low = s.out = false; if (!(s.toldDrop > W.t - 20)) { s.toldDrop = W.t; note(s, 'Food and ammunition landed on the roof.'); radio('CB', `${Name(s)}: it's on the roof! Food, bullets... whoever sent that, thank you.`); } } } }
     else c.t += dt;
   }
-  if (W.crates && W.crates.length) W.crates = W.crates.filter((c) => c.t < 40);
+  if (W.crates && W.crates.length) W.crates = W.crates.filter((c) => (c.s ? c.t < 40 : c.keep));
 }
 
 // ---------- the clock ----------

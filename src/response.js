@@ -489,7 +489,7 @@ export function airstrike(x, z, warn = true) {
   addEvent(x, z, 10);
 }
 
-function demolishBridge(br) {
+export function demolishBridge(br) {
   if (!br.up) return;
   br.up = false; W.stats.bridgesDown++;
   const e = C.edges[br.e];
@@ -631,15 +631,6 @@ export function updateResponse(dt) {
       const c = densestWest();
       if (c && c.n >= 12) { W.strikeWarn = { x: c.x, z: c.z }; radio('CMD', `Sector clearance requested on ${locName(c.x, c.z)}. Cleared hot.`, true); setTimeoutSim(() => airstrike(c.x, c.z, true), 6); }
     }
-    if (CFG.bridges) {
-      for (const br of C.bridges) {
-        if (!br.up || br.charging) continue;
-        const z = RP(br.j), xw = RP(RIVER);
-        let n = 0;
-        for (const i of zlist) if (Math.abs(A.z[i] - z) < 45 && A.x[i] > xw - 70 && A.x[i] < RP(RIVER + 1)) n++;
-        if (n >= 16) { br.charging = true; demolishBridge(br); }
-      }
-    }
   }
   // stats history
   histT += step;
@@ -658,8 +649,6 @@ export function updateResponse(dt) {
     for (const v of V) pend += v.hidden ? v.hidden.length : 0;
     W.zeroChecks = Z === 0 && S.bitten === 0 && risers === 0 && pend === 0 ? (W.zeroChecks || 0) + 1 : 0;
     if (W.zeroChecks >= 10) endGame('OUTBREAK CONTAINED', 'The city held. Every infected has been put down.');
-    else if (W.phase >= 5 && S.eastZ > 150) endGame('CITY LOST', 'The infection crossed the Arroyo River. San Aurelio has fallen.');
-    else if (W.phase >= 5 && W.t - W.phaseSimT[5] > 200 && S.eastZ === 0 && C.bridges.every((b) => !b.up)) endGame('WEST SECTOR LOST', 'Every bridge is down. The river line held, at a terrible cost.');
   }
 }
 
@@ -1157,6 +1146,5 @@ function endGame(title, sub) {
     W.standDown = true; W.lethal = false;
     W.news = 'ALL CLEAR: Officials say the outbreak in San Aurelio is contained. Cleanup and investigations begin.';
     radio('CMD', 'All units, code 4. Stand down, clear the scene and return to service.');
-  } else if (title === 'CITY LOST') W.news = 'SAN AURELIO FALLS: The infection has crossed the Arroyo River. Federal authorities order a full evacuation of the region.';
-  else W.news = 'West San Aurelio sealed off after every bridge over the Arroyo River is destroyed. The east side holds.';
+  }
 }

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { findIn, upstairs } from './indoor.js';
 import { CAR } from './cars.js';
 import { musicLoss } from './music.js';
-import { W } from './state.js';
+import { clockOf, clockSince, W } from './state.js';
 import { C, locName, insideBuilding } from './city.js';
 import { KEPT, A, ST, MD, RO, S } from './sim.js';
 import { RD } from './render.js';
@@ -206,7 +206,7 @@ function tagText(p, st) {
   const nm = p.id.first;
   if (st.code === 'ZOMBIE') return `Was a ${p.id.job}`.replace(/^Was a (?=[aeiou])/i, 'Was an ');
   // game time spent in this state: sim seconds × clock rate
-  const t = mmss((W.t - (p.stSince || W.t)) * W.clockRate);
+  const t = mmss(clockSince(p.stSince || W.t));
   const bite = st.code === 'BITTEN' ? ` <b class="bt">${mmss(st.timer)} left</b>` : '';
   return `${nm}, ${st.code.toLowerCase()}${bite || (t === '00:00' ? '' : ` ${t}`)}`;
 }
@@ -293,7 +293,7 @@ function stimulusOf(p) {
     const word = { gunfire: 'GUNFIRE', explosion: 'AN EXPLOSION', siren: 'SIRENS', alarm: 'A CAR ALARM', light: 'HEADLIGHTS', fire: 'FIRELIGHT', engine: 'AN ENGINE', thrown: 'BREAKING GLASS', voice: 'VOICES', noise: 'A SOUND' }[k] || 'A SOUND';
     return [`DRAWN TO ${word} (${d}m)`, ''];
   }
-  if (A.dorm[i] > 18) return ['DORMANT — WAITING FOR SOUND', `Still for ${Math.round((A.dorm[i] - 18) * W.clockRate / 60)} min`];
+  if (A.dorm[i] > 18) return ['DORMANT — WAITING FOR SOUND', `Still for ${Math.round(clockSince(W.t - A.dorm[i] + 18) / 60)} min`];
   return ['WANDERING', ''];
 }
 function zombieHtml(p, st) {
@@ -320,7 +320,7 @@ function endCard(p, st) {
   if (!p.endClock) { p.endClock = clockStr(); p.endT = W.t; }
   const id = p.id;
   const start = W.outbreakClock !== undefined && W.outbreakClock >= 0 ? W.outbreakClock : 13.25 * 3600;
-  const endC = W.clock - (W.t - p.endT) * W.clockRate;
+  const endC = clockOf(p.endT);
   const mins = Math.max(0, Math.round((endC - start) / 60));
   const lasted = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins} min`;
   const big = (p.big || []).filter((l) => /Chose|Found|Bitten|Turned|Put one|Close call|Left|hid/.test(l.text)).slice(-4);
@@ -349,7 +349,7 @@ function optionsHtml(p, st) {
   if (['ZOMBIE', 'DECEASED', 'GONE', 'EVACUATED', 'ESCAPED', 'DETAINED'].includes(st.code)) return '';
   const m = mind(p);
   if (!m.opts) return '<div class="dsec">Options</div><div class="dim">Thinking…</div>';
-  const ago = Math.round((W.t - m.decidedT) * W.clockRate / 60);
+  const ago = Math.round(clockSince(m.decidedT) / 60);
   const rows = m.opts.map((o) => `<div class="opt ${o === m.pick ? 'pick' : ''}"><i>${o === m.pick ? '▶' : ''}</i><span>${o.label}</span><div class="trk"><div class="v" style="width:${o.pct}%"></div></div><b>${o.pct}%</b></div>`).join('');
   const narrowed = m.opts.length < 3 && (p.st.nerve <= 5) ? '<div class="dim">Too scared to think it through.</div>' : '';
   return `<div class="dsec">Options <i>rolled ${m.roll.toFixed(2)} · ${ago < 1 ? 'just now' : ago + ' min ago'}</i></div><div class="opts">${rows}</div>${narrowed}`;

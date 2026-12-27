@@ -669,7 +669,7 @@ export function civOut(b, panic = 1, pid = -1) {
   startExit(i, b); A.panic[i] = panic; if (panic > 0) A.mode[i] = MD.FLEE;
   return i;
 }
-function zedOut(b) {
+export function zedOut(b) {
   if (!b.door || b.door.wx === undefined) return spawnZombie(b.door.x + R(-2, 2), b.door.z + R(-2, 2));
   const i = spawnZombie(b.door.x, b.door.z); if (i < 0) return -1;
   assignPid(i, pidFromBuilding(b));
@@ -1250,8 +1250,8 @@ function updateZombie(i, dt, perceive, sight) {
       const my = nd >= 0 && nd < f.length ? f[nd] + Math.hypot(C.ped[nd].x - A.x[i], C.ped[nd].z - A.z[i]) : h.cf;
       if (my < 1e8) { h.fs += my; h.fc++; }
       // keep the mass together: front-runners ease off, stragglers hurry
-      const kk = !(h.fm > 0) ? 1 : my < h.fm - 30 ? 0.6 : my > h.fm + 30 ? 1.35 : 1;
-      const sp = Math.min(A.fast[i] ? A.spd[i] : 1.7, (A.fast[i] ? 1.8 : Math.max(1.25, A.spd[i] * 1.15)) * kk);
+      const kk = !(h.fm > 0) ? 1 : my < h.fm - 30 ? (h.goal ? 0.88 : 0.6) : my > h.fm + 30 ? 1.35 : 1;
+      const sp = h.goal ? Math.min(A.fast[i] ? 4.4 : 2.6, (A.fast[i] ? 3.5 : Math.max(1.95, A.spd[i] * 1.5)) * kk) : Math.min(A.fast[i] ? A.spd[i] : 1.7, (A.fast[i] ? 1.8 : Math.max(1.25, A.spd[i] * 1.15)) * kk); // when they know where they're going they don't dawdle
       if (navGraph(i, f, sp, dt)) { A.gx[i] = A.x[i] + R(-6, 6); A.gz[i] = A.z[i] + R(-6, 6); steer(i, A.gx[i], A.gz[i], 0.5, dt, 1); }
       break;
     }
@@ -1440,6 +1440,10 @@ export const VT = {
   cheli: { L: 16, W: 4, H: 5, vmax: 45, air: true },
   jet: { L: 15, W: 10, H: 3, vmax: 140, air: true },
   barrier: { L: 1, W: 1, H: 0.9, vmax: 0 },
+  plane: { L: 26, W: 24, H: 4, vmax: 90, air: true },
+  planew1: { L: 12, W: 3, H: 3, vmax: 0, heavy: true },
+  planew2: { L: 10, W: 3, H: 3, vmax: 0, heavy: true },
+  boat: { L: 5.4, W: 1.9, H: 0.7, vmax: 9, air: true },
 };
 const CIVCARS = ['sedan', 'sedan', 'sedan', 'hatch', 'hatch', 'suv', 'suv', 'pickup', 'van', 'taxi'];
 const CARCOL = [[0.76, 0.75, 0.72], [0.12, 0.12, 0.13], [0.55, 0.56, 0.58], [0.47, 0.16, 0.15], [0.2, 0.27, 0.38], [0.8, 0.79, 0.76], [0.32, 0.33, 0.31],

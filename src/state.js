@@ -89,3 +89,10 @@ export function addNoise(x, z, r, ttl = 1.5, scary = 1) {
   if (noiseHook) noiseHook(x, z, r, ttl);
   if (W.noises.length > 120) W.noises.shift();
 }
+
+// the clock runs faster once the first hours are over: what the clock said at simulation time t
+let rates = [[0, 0, 12]];
+export function resetRates() { rates = [[W.t, W.clock, W.clockRate]]; }
+export function addRate() { rates.push([W.t, W.clock, W.clockRate]); if (rates.length > 600) rates.splice(1, 200); }
+export function clockOf(t) { let k = rates.length - 1; while (k > 0 && rates[k][0] > t) k--; const [a, c, r] = rates[k]; return c + (t - a) * r; }
+export const clockSince = (t) => W.clock - clockOf(t);

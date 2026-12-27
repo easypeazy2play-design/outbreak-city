@@ -3,7 +3,7 @@
 // This file runs every group on the move. Others (strongholds.js, escape.js) send their own groups through it too.
 import { C, locName, nearestPed, pedField } from './city.js';
 import { W } from './state.js';
-import { KEPT, steerTo, move, walkGraph, startFlee, A, S, ST, RO, MD, customField, FIELD, startEnter, zombiesNear, say, zgrid, grid, release } from './sim.js';
+import { KEPT, steerTo, move, walkGraph, startFlee, A, S, ST, RO, MD, customField, FIELD, startEnter, losClear, zombiesNear, say, zgrid, grid, release } from './sim.js';
 import { radio } from './response.js';
 import { LOOT, RAID } from './unrest.js';
 import { sendOut, comeIn } from './indoor.js';
@@ -61,6 +61,7 @@ function stepOne(g, m, i, dt, see) {
   const d = Math.hypot(x - T.x, z - T.z); let sp = (g.run > W.t ? 3.5 : g.sp) * (LOOT.has(i) ? 0.88 : 1) * (A.hp[i] < 50 ? 0.7 : 1);
   if (g.st === 'gather') { const u = m.off || (m.off = [R(-1.6, 1.6), R(-1.6, 1.6)]); steerTo(i, g.x0 + u[0], g.z0 + u[1], 1.2, dt); move(i, dt); return true; }
   if (g.st === 'fight') { const u = m.off || (m.off = [R(-5, 5), R(-5, 5)]); steerTo(i, g.x0 + u[0], g.z0 + u[1], 2, dt); move(i, dt); return true; }
+  if (T.kind === 'point' && !m.near && see && d < 48 && losClear(x, z, T.x, T.z)) m.near = true; // straight across the road, not round by the corner
   if (d < (T.r || 8) || m.near && d < 120) { // the last few steps
     if (T.kind === 'point') { m.near = true; steerTo(i, T.x + (m.ox ?? (m.ox = R(-2.5, 2.5))), T.z + (m.oz ?? (m.oz = R(-2.5, 2.5))), sp, dt); move(i, dt); if (d < 4) m.st = 'there'; return true; }
     if (T.kind === 'bus') { letGo(g, m, i); A.mode[i] = MD.BOARD; A.gx[i] = T.x; A.gz[i] = T.z; A.tm[i] = 0; g.done = (g.done || 0) + 1; return true; }

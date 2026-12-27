@@ -23,11 +23,11 @@ import { initWindows, updateWindows, winsOf, hitWindow } from './windows.js';
 import { furnGeo } from './furniture.js';
 import * as THREE from 'three';
 import { buildCity, C, MAP, RP, locName } from './city.js';
-import { W, CFG, PHASES, roofY } from './state.js';
+import { W, CFG, PHASES, roofY, resetRates } from './state.js';
 import { clamp, fmtClock, R } from './util.js';
 import { initRender, buildStatic, buildDynamic, updateLighting, updateFlashes, updateScenery, updateSigns, renderPost, RD, U } from './render.js';
 import { view, initCam, placeCamera, footprint, updateOpen, resetOpen } from './view.js';
-import { wreck as wreckV, kill, startEnter, knockDown, spawnResponder, spawnZombie, spawnCiv, resetSim, updateAgents, updateVehicles, updateWorldTick, updateBuildingsTick, updateFireFx, updateBarriers, A, ST, RO, S, V, MAXA, MAXV, explode } from './sim.js';
+import { makeVehicle, wreck as wreckV, kill, startEnter, knockDown, spawnResponder, spawnZombie, spawnCiv, resetSim, updateAgents, updateVehicles, updateWorldTick, updateBuildingsTick, updateFireFx, updateBarriers, A, ST, RO, S, V, MAXA, MAXV, explode } from './sim.js';
 import { resetResponse, resetTimers, updateResponse, sendUnit, airstrike, infectAt, hordeAt, gasAt, skipTo, UNITS, barrierLineAt } from './response.js';
 import { draw } from './draw.js';
 import { initAudio, setListener, updateAudio, toggleMute, setVolume, audioState, SOUND_CREDITS } from './audio.js';
@@ -42,6 +42,10 @@ import { stations, liveStations } from './stations.js';
 import { updateDirector, resetDirector, D as DIR } from './director.js';
 import { updateStadium, resetStadium, openStadium } from './stadium.js';
 import { updateTrek, resetTrek, GROUPS } from './trek.js';
+import { updateBridges, resetBridges } from './bridges.js';
+import { updateMoments, resetMoments, cause } from './moments.js';
+import { updatePush, resetPush } from './push.js';
+import { updateEscape, resetEscape, linkLines } from './escape.js';
 import { updateHordes, resetHordes, addLure } from './hordes.js';
 import { resetPlaces, updatePlaces, places } from './places.js';
 import { resetRuin, updateRuin } from './ruin.js';
@@ -71,6 +75,7 @@ function freshWorld() {
   });
   for (const k in W.stats) W.stats[k] = 0;
   if (CFG.tod === 'night') W.clock = 22 * 3600;
+  W.clockRate = 12; resetRates();
   // same city seed = same city and the same people out on the street; the dice seed decides everything after
   if (!W.dice) W.dice = freshDice();
   seedRandom(CFG.seed * 104729 + 7);
@@ -85,7 +90,7 @@ function freshWorld() {
   seedRandom(CFG.seed * 104729 + 7); // the people of the city: same seed, same people, same places
   resetSim();
   resetHordes(); resetDirector(); resetDecay(); resetStages();
-  resetStrongholds(); resetPlaces(); resetTrek(); resetStadium(); resetRuin(); resetHospital(); resetIndoor(); resetWeather(); resetUnrest(); resetHumvees(); resetCars(); resetActs(); resetAICmd();
+  resetStrongholds(); resetPlaces(); resetTrek(); resetBridges(); resetPush(); resetEscape(); resetMoments(); resetStadium(); resetRuin(); resetHospital(); resetIndoor(); resetWeather(); resetUnrest(); resetHumvees(); resetCars(); resetActs(); resetAICmd();
   resetBrains();
   W.featured = []; LIFE.feat = [];
   seedRandom(W.dice);
@@ -590,7 +595,7 @@ let last = performance.now(), dirT = 0;
 let errShown = 0;
 function simStep(dt) {
   W.t += dt; W.clock += dt * W.clockRate;
-  updateAgents(dt); updateVehicles(dt); updateWorldTick(dt); updateBarriers(dt); updateBuildingsTick(dt); updateIndoor(dt); updateDirector(dt); updateHordes(dt); updatePlaces(dt); updateTrek(dt); updateStadium(dt); updateRuin(dt); updateStrongholds(dt); updateQuarantine(dt); updateWindows(dt); updateHospital(dt); updateWeather(dt); updateUnrest(dt); updateHumvees(dt); updateFatigue(dt); updateCars(dt); updateActs(dt); updateBrains(dt, W.camView, LIFE.sel, W.featured); updateResponse(dt); updateDecay(dt); updateAICmd(dt); pumpAI();
+  updateAgents(dt); updateVehicles(dt); updateWorldTick(dt); updateBarriers(dt); updateBuildingsTick(dt); updateIndoor(dt); updateDirector(dt); updateHordes(dt); updatePlaces(dt); updateTrek(dt); updateBridges(dt); updateMoments(dt); updatePush(dt); updateEscape(dt); updateStadium(dt); updateRuin(dt); updateStrongholds(dt); updateQuarantine(dt); updateWindows(dt); updateHospital(dt); updateWeather(dt); updateUnrest(dt); updateHumvees(dt); updateFatigue(dt); updateCars(dt); updateActs(dt); updateBrains(dt, W.camView, LIFE.sel, W.featured); updateResponse(dt); updateDecay(dt); updateAICmd(dt); pumpAI();
 }
 function frame(now) {
   requestAnimationFrame(frame);
@@ -681,4 +686,4 @@ function frameBody(now) {
 updSpeed();
 requestAnimationFrame(frame);
 window.__sendUnit = sendUnit; window.__decayAt = decayAt; window.__fort = { make: makeStronghold, open: openFort, help: helpFort, KEPT, plan: FORT.plan, F: FORT }; window.__BARS = BARS; window.__barLine = barrierLineAt; window.__setHide = (i, b) => { A.mode[i] = 3; A.tgt[i] = b; A.panic[i] = 0.5; }; window.__setZD = (i, b) => { A.mode[i] = 14; A.nd[i] = b; A.tm[i] = 60; }; window.__W = W; window.__S = S; window.__cam = cam; window.__A = A; window.__V = V; window.__C = C; window.__U = UNITS;
-window.__layout = layout; window.__nav = navOf; window.__exitF = exitField; window.__ensure = ensure; window.__ident = ident; window.__breakIn = (b, n) => { breakDoor(b); for (let k = 0; k < n; k++) { const i = spawnZombie(b.door.x, b.door.z); if (i >= 0) { comeIn(b, i); A.st[i] = 0; } } }; window.__DIR = DIR; window.__openStadium = openStadium; window.__arrive = arrive; window.__infectAt = (b, n) => { const sc = ensure(b); for (const c of sc.civ.slice(0, n)) c.bite = 0.5; }; window.__NAV = NAV; window.__DET = DET; window.__GROUPS = GROUPS; window.__ignite = igniteBuilding; window.__CH = CH; window.__CLIPS = CLIPS; window.__clipOf = debugClip; window.__INS = INS; window.__dbg = { CAR: CAR_, GUNNER, ACT, spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill, BD: () => BODIES }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__useOf = useOf; window.__CAR = CAR_; window.__horde = hordeAt; window.__wreck = wreckV; window.__music = musicState; window.__formCrew = formCrew; window.__LOOT = LOOT; window.__winsOf = winsOf; window.__hitWindow = hitWindow; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__DECAY = DECAY; window.__DECAYT = pokeDecay; window.__RD = RD; window.__run = (sec, dt = 0.05) => { const t0 = performance.now(); for (let t = 0; t < sec; t += dt) simStep(dt); return performance.now() - t0; }; window.__stations = stations; window.__report = showReport;
+window.__mkV = makeVehicle; window.__cause = cause; window.__UNITS = UNITS; window.__layout = layout; window.__nav = navOf; window.__exitF = exitField; window.__ensure = ensure; window.__ident = ident; window.__breakIn = (b, n) => { breakDoor(b); for (let k = 0; k < n; k++) { const i = spawnZombie(b.door.x, b.door.z); if (i >= 0) { comeIn(b, i); A.st[i] = 0; } } }; window.__DIR = DIR; window.__openStadium = openStadium; window.__arrive = arrive; window.__infectAt = (b, n) => { const sc = ensure(b); for (const c of sc.civ.slice(0, n)) c.bite = 0.5; }; window.__NAV = NAV; window.__DET = DET; window.__GROUPS = GROUPS; window.__ignite = igniteBuilding; window.__CH = CH; window.__CLIPS = CLIPS; window.__clipOf = debugClip; window.__INS = INS; window.__dbg = { CAR: CAR_, GUNNER, ACT, spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill, BD: () => BODIES }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__useOf = useOf; window.__CAR = CAR_; window.__horde = hordeAt; window.__wreck = wreckV; window.__music = musicState; window.__formCrew = formCrew; window.__LOOT = LOOT; window.__winsOf = winsOf; window.__hitWindow = hitWindow; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__DECAY = DECAY; window.__DECAYT = pokeDecay; window.__RD = RD; window.__run = (sec, dt = 0.05) => { const t0 = performance.now(); for (let t = 0; t < sec; t += dt) simStep(dt); return performance.now() - t0; }; window.__stations = stations; window.__report = showReport;

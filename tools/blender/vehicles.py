@@ -1,5 +1,5 @@
 # Vehicles. P = painted body, D = everything with its own colour. Front is +z, wheels touch y = 0.
-import math
+import math, random
 from kit import Model
 W1 = (1, 1, 1); GL = (0.07, 0.09, 0.12); BL = (0.09, 0.09, 0.1); BU = (0.17, 0.17, 0.18); HD = (0.98, 0.94, 0.8); TL = (0.72, 0.06, 0.05)
 CH = (0.7, 0.72, 0.74); SEAM = (0.12, 0.12, 0.13); PLT = (0.9, 0.9, 0.86); AMB = (0.95, 0.55, 0.12)
@@ -236,5 +236,55 @@ def rotor(m):
 def vdoor(m):
     m.box(-0.045, 0.34, -1.0, 0.045, 0.94, 0, W1, bev=0.03, part='D'); m.box(-0.03, 0.94, -0.9, 0.03, 1.36, -0.06, (0.35, 0.4, 0.45), bev=0.02)
 
-VEH = dict(sedan=sedan, taxi=taxi, hatch=hatch, suv=suv, pickup=pickup, van=van, police=police, swat=swat, amb=amb, bus=bus, truck=truck, tank=tank, humvee=humvee, heli=heli, jet=jet, barrier=vbarrier, turret=turret, rotor=rotor, vdoor=vdoor)
+# ---------- a regional jet, the two halves it breaks into, and a small boat ----------
+def _ring(n, z, w, y0, y1): return [(math.cos(2 * math.pi * k / n) * w, (y0 + y1) / 2 + math.sin(2 * math.pi * k / n) * (y1 - y0) / 2, z) for k in range(n)]
+_FUS = [(13.2, 0.08, -0.35, -0.2), (12.6, 0.62, -0.85, 0.25), (11.4, 1.15, -1.2, 0.95), (9.6, 1.42, -1.42, 1.4), (6, 1.45, -1.45, 1.45), (0, 1.45, -1.45, 1.45), (-5.5, 1.45, -1.45, 1.45), (-9, 1.05, -0.75, 1.42), (-12.2, 0.42, 0.35, 1.3), (-13.2, 0.12, 0.85, 1.15)]
+SOOT = (0.075, 0.07, 0.065); STRIPE = (0.2, 0.3, 0.38)
+def _fus(m, a, b, col=W1, part='P', n=14):
+    F = [q for q in _FUS if b < q[0] < a]
+    def at(z):
+        for k in range(1, len(_FUS)):
+            p, q = _FUS[k - 1], _FUS[k]
+            if q[0] <= z <= p[0]: t = (p[0] - z) / (p[0] - q[0]); return (z,) + tuple(p[i] + (q[i] - p[i]) * t for i in (1, 2, 3))
+        return _FUS[0] if z > 0 else _FUS[-1]
+    L = [at(a)] + F + [at(b)]; m.loft([_ring(n, *q) for q in L], col, part=part, smooth=50); return at
+def _windows(m, a, b, col=(0.1, 0.13, 0.16)):
+    z = a
+    while z > b:
+        for s in (-1, 1): m.box(s * 1.36, 0.28, z - 0.13, s * 1.47, 0.62, z + 0.13, col, nobottom=False)
+        z -= 0.62
+def _wing(m, s, cut=1.0, col=W1, part='P'):
+    x1 = 1.2 + 10.6 * cut; e = lambda k: -1.9 - 3.6 * cut + k * (0.4 + 0.6 * (1 - cut))
+    m.loft([[(s * 1.2, -0.95, 2.6), (s * 1.2, -0.62, 0.8), (s * 1.2, -0.95, -2.4), (s * 1.2, -1.12, 0.6)], [(s * x1, -0.35, e(2.2)), (s * x1, -0.24, e(1.2)), (s * x1, -0.35, e(-0.6)), (s * x1, -0.42, e(1.1))]], col, part=part)
+def plane(m):
+    _fus(m, 13.2, -13.2); _windows(m, 8.6, -7.4)
+    m.loft([_ring(8, 12.45, 0.5, -0.1, 0.42), _ring(8, 11.9, 0.86, 0.02, 0.86), _ring(8, 11.2, 0.95, 0.3, 1.02)], GL, part='D', smooth=50)
+    for s in (-1, 1):
+        m.box(s * 1.4, -0.22, -9.2, s * 1.475, 0.02, 9.4, STRIPE, nobottom=False); _wing(m, s)
+        m.cyl(0.62, -0.4, 2.7, -1.35, s * 4.4, W1, seg=12, axis='z', part='P', r2=0.72); m.cyl(0.6, 2.7, 2.74, -1.35, s * 4.4, (0.1, 0.1, 0.11), seg=12, axis='z'); m.cyl(0.4, -0.9, -0.4, -1.35, s * 4.4, (0.22, 0.21, 0.2), seg=10, axis='z')
+        m.loft([[(s * 0.3, 1.0, -10.2), (s * 0.3, 1.1, -11.2), (s * 0.3, 1.0, -12.6), (s * 0.3, 0.9, -11.2)], [(s * 4.0, 1.35, -12.0), (s * 4.0, 1.4, -12.5), (s * 4.0, 1.35, -13.2), (s * 4.0, 1.3, -12.5)]], W1, part='P')
+    m.prism([(-9.4, 1.2), (-12.3, 5.0), (-13.7, 5.0), (-12.9, 0.95)], -0.11, 0.11, STRIPE, bev=0.03, part='D')
+def _torn(m, z, r, seed):
+    q = random.Random(seed)
+    for k in range(11): a = k / 11 * 2 * math.pi; l = 0.3 + q.random() * 1.1; m.box(math.cos(a) * r - 0.16, math.sin(a) * r - 0.05, min(z, z + l * (1 if seed % 2 else -1)), math.cos(a) * r + 0.16, math.sin(a) * r + 0.05, max(z, z + l * (1 if seed % 2 else -1)), SOOT if k % 3 else (0.4, 0.38, 0.34), rot=[('z', a)], nobottom=False)
+def planew1(m):  # nose and cabin, on its belly with one wing gone
+    _fus(m, 13.2, 1.2); m.loft([_ring(14, 3.6, 1.47, -1.47, 1.47), _ring(14, 1.15, 1.48, -1.48, 1.48)], SOOT, part='D', smooth=50); _windows(m, 8.6, 1.4, (0.03, 0.03, 0.03)); _torn(m, 1.2, 1.4, 2)
+    m.loft([_ring(8, 12.45, 0.5, -0.1, 0.42), _ring(8, 11.9, 0.86, 0.02, 0.86), _ring(8, 11.2, 0.95, 0.3, 1.02)], (0.05, 0.05, 0.05), part='D', smooth=50)
+    for s in (-1, 1): m.box(s * 1.4, -0.22, 3.8, s * 1.475, 0.02, 9.4, STRIPE, nobottom=False)
+    _wing(m, 1, 0.55); m.cyl(0.66, 0.6, 3.4, -1.0, 4.2, SOOT, seg=12, axis='z')
+    q = random.Random(5)
+    for k in range(18): x, z, r = q.uniform(-5, 5), q.uniform(-3, 6), q.uniform(0.15, 0.55); m.box(x - r, -1.45, z - r * 0.6, x + r, -1.45 + r * 0.4, z + r * 0.6, q.choice([SOOT, (0.5, 0.49, 0.46), (0.3, 0.29, 0.27)]), rot=[('y', q.random() * 3), ('x', q.uniform(-0.4, 0.4))], nobottom=False)
+def planew2(m):  # the tail, rolled over a little
+    _fus(m, -3.2, -13.2); m.loft([_ring(14, -3.15, 1.48, -1.48, 1.48), _ring(14, -5.4, 1.47, -1.47, 1.47)], SOOT, part='D', smooth=50); _windows(m, -5.6, -7.4, (0.03, 0.03, 0.03)); _torn(m, -3.2, 1.4, 3)
+    for s in (-1, 1): m.loft([[(s * 0.3, 1.0, -10.2), (s * 0.3, 1.1, -11.2), (s * 0.3, 1.0, -12.6), (s * 0.3, 0.9, -11.2)], [(s * 4.0, 1.35, -12.0), (s * 4.0, 1.4, -12.5), (s * 4.0, 1.35, -13.2), (s * 4.0, 1.3, -12.5)]], W1, part='P')
+    m.prism([(-9.4, 1.2), (-12.3, 5.0), (-13.7, 5.0), (-12.9, 0.95)], -0.11, 0.11, STRIPE, bev=0.03, part='D')
+def boat(m):  # an open aluminium boat with an outboard
+    A = [(2.7, 0.06, 0.55, 0.62), (2.2, 0.5, 0.16, 0.6), (1.2, 0.86, 0.04, 0.56), (-0.6, 0.95, 0.0, 0.54), (-2.4, 0.92, 0.02, 0.54)]
+    def hull(z, w, y0, y1, t=0): return [(-w + t, y1, z), (-w * 0.72 + t, y0 + t, z), (w * 0.72 - t, y0 + t, z), (w - t, y1, z)]
+    m.loft([hull(*q) for q in A], W1, part='P'); m.loft([hull(z, max(0.03, w - 0.08), y0 + 0.07, y1 + 0.006) for z, w, y0, y1 in A[1:]], (0.2, 0.2, 0.19), part='D')
+    for z in (1.0, -0.2, -1.3): m.box(-0.84, 0.42, z - 0.14, 0.84, 0.48, z + 0.14, (0.42, 0.33, 0.22), nobottom=False)
+    m.box(-0.17, 0.4, -2.85, 0.17, 0.98, -2.4, (0.12, 0.13, 0.14), bev=0.06, nobottom=False); m.box(-0.06, -0.3, -2.72, 0.06, 0.45, -2.56, (0.2, 0.2, 0.2), nobottom=False); m.cyl(0.02, -2.4, -1.85, 0.8, 0.05, (0.1, 0.1, 0.1), seg=6, axis='z')
+    m.box(0.3, 0.12, 0.2, 0.62, 0.42, 0.66, (0.5, 0.2, 0.12), bev=0.02, nobottom=False)
+
+VEH = dict(plane=plane, planew1=planew1, planew2=planew2, boat=boat, sedan=sedan, taxi=taxi, hatch=hatch, suv=suv, pickup=pickup, van=van, police=police, swat=swat, amb=amb, bus=bus, truck=truck, tank=tank, humvee=humvee, heli=heli, jet=jet, barrier=vbarrier, turret=turret, rotor=rotor, vdoor=vdoor)
 LOD = ('sedan', 'taxi', 'hatch', 'suv', 'pickup', 'van', 'police')
