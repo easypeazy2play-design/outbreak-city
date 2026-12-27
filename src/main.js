@@ -23,7 +23,7 @@ import { initWindows, updateWindows, winsOf, hitWindow } from './windows.js';
 import { furnGeo } from './furniture.js';
 import * as THREE from 'three';
 import { buildCity, C, MAP, RP, locName } from './city.js';
-import { W, CFG, PHASES, roofY, resetRates } from './state.js';
+import { W, CFG, PHASES, roofY, resetRates, daylight } from './state.js';
 import { clamp, fmtClock, R } from './util.js';
 import { initRender, buildStatic, buildDynamic, updateLighting, updateFlashes, updateScenery, updateSigns, renderPost, RD, U } from './render.js';
 import { view, initCam, placeCamera, footprint, updateOpen, resetOpen } from './view.js';
@@ -594,7 +594,7 @@ function updateHordeLabels(vx0, vz0, vx1, vz1) {
 let last = performance.now(), dirT = 0;
 let errShown = 0;
 function simStep(dt) {
-  W.t += dt; W.clock += dt * W.clockRate;
+  W.t += dt; W.clock += dt * W.clockRate; W.night = 1 - daylight();
   updateAgents(dt); updateVehicles(dt); updateWorldTick(dt); updateBarriers(dt); updateBuildingsTick(dt); updateIndoor(dt); updateDirector(dt); updateHordes(dt); updatePlaces(dt); updateTrek(dt); updateBridges(dt); updateMoments(dt); updatePush(dt); updateEscape(dt); updateStadium(dt); updateRuin(dt); updateStrongholds(dt); updateQuarantine(dt); updateWindows(dt); updateHospital(dt); updateWeather(dt); updateUnrest(dt); updateHumvees(dt); updateFatigue(dt); updateCars(dt); updateActs(dt); updateBrains(dt, W.camView, LIFE.sel, W.featured); updateResponse(dt); updateDecay(dt); updateAICmd(dt); pumpAI();
 }
 function frame(now) {

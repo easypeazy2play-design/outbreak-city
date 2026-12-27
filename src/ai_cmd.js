@@ -21,7 +21,7 @@ function picture() {
   const u = UNITS.filter((q) => !q.dead).map((q) => `${q.call} (${q.type}, ${q.members.filter((i) => A.st[i] === ST.ALIVE).length} alive, ${q.state}) at ${locName(q.ax, q.az)}`).slice(0, 12);
   const living = S.street + S.indoor + S.responders;
   return [
-    `Time ${Math.floor(W.clock / 3600)}:${String(Math.floor(W.clock / 60) % 60).padStart(2, '0')}. Status: ${PHASES[W.phase].name} — ${PHASES[W.phase].sub}.`,
+    `Time ${Math.floor(W.clock / 3600) % 24}:${String(Math.floor(W.clock / 60) % 60).padStart(2, '0')}. Status: ${PHASES[W.phase].name} — ${PHASES[W.phase].sub}.`,
     `Living ${living}, infected ${S.zombies}, officers down ${W.stats.copsDown}, bitten officers ${W.stats.copsBitten}.`,
     `Lethal force authorized: ${W.lethal ? 'yes' : 'no'}. Evacuation ordered: ${W.evacOn ? 'yes' : 'no'}. Military airstrikes allowed: ${CFG.airstrikes && W.phase >= 4 ? 'yes' : 'no'}.`,
     `Units: ${u.length ? u.join('; ') : 'none'}.`,

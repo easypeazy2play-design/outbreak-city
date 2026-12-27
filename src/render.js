@@ -3,7 +3,7 @@
 import { useOf } from './interiors.js';
 import * as THREE from 'three';
 import { C, MAP, RP, N, hwV, hwH, FWY, FWY_Z, FWY_Y, FWY_HW, RIVER, BRIDGES, SIDEWALK, edgeBox, LANES } from './city.js';
-import { W, CFG } from './state.js';
+import { W, CFG, daylight } from './state.js';
 import { clamp, R, rnd } from './util.js';
 import { GB } from './gb.js';
 import { VMODELS, BURNT, burntGeo, bigRotorGeo, rotorGeo, doorGeo, barrierGeo, unitBox, turretGeo } from './models.js';
@@ -844,10 +844,7 @@ export function setCamera(tx, tz, h, w, hgt, yaw = 0, pitch = Math.PI / 2) {
 export function updateLighting(tx, tz, viewHalf) {
   const { sun, hemi, scene } = RD;
   // clock -> sun
-  const hrs = W.clock / 3600;
-  let day;
-  if (CFG.tod === 'midday') day = 1; else if (CFG.tod === 'night') day = 0;
-  else day = clamp(Math.min((hrs - 6.3) / 1.2, (17.6 - hrs) / 1.2), 0, 1);
+  const hrs = W.clock / 3600 % 24, day = daylight();
   W.night = 1 - day; W.sun = day;
   const dusk = clamp(1 - Math.abs(day - 0.5) * 2, 0, 1) * (CFG.tod === 'dynamic' ? 1 : 0);
   const az = ((hrs - 6) / 12) * Math.PI; // east -> west

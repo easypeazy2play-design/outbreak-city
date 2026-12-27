@@ -153,7 +153,14 @@ then open the address it prints (usually <http://localhost:3000>).
 | `src/brain.js` | The dice-roll decisions for the people you watch |
 | `src/story.js` | Story log, thoughts, trust and family relations |
 | `src/life.js` | Clicking people, the follow camera, the dossier, the ★ People list |
-| `src/hordes.js` | Hordes that form and follow noise |
+| `src/hordes.js`, `src/hunt.js` | Hordes that form, follow noise, gather and march; how they pick the buildings they go for |
+| `src/director.js`, `src/moments.js` | The pace of a whole game, the big moments, nights and mornings, and the endings |
+| `src/events_ui.js` | The Events panel: what is going on now, and things to set off |
+| `src/bridges.js` | The battles for the bridges, and the bitten who slip across |
+| `src/push.js` | The army coming back to retake a few streets |
+| `src/trek.js`, `src/escape.js` | Every group on foot (food runs, moving house, walking to safety), convoys, boats, and strongholds helping each other |
+| `src/stadium.js` | Arroyo Stadium as the city's big shelter |
+| `src/paths.js` | Finding a way round when the straight line is blocked |
 | `src/strongholds.js`, `src/fort.js`, `src/fortcard.js` | Survivor strongholds: their story, the walls, gate and yard they build, and the card with the help buttons |
 | `src/quarantine.js` | The quarantine wall and its gates |
 | `src/broadcast.js` | News ticker stages and radio chatter |
@@ -163,6 +170,7 @@ then open the address it prints (usually <http://localhost:3000>).
 | `src/places.js`, `src/marks.js` | Fire stations, gun shops and supermarkets, and the signs over every special building |
 | `src/decay.js`, `src/ruin.js`, `src/scenery.js` | How far gone each spot is, the wrecks, broken windows and doors that follow, and the stage every tree, car, lamp and bench is at |
 | `src/floorplan.js`, `src/interiors.js` | Floor plans for every kind of building, and drawing them |
+| `src/doors.js` | Doors between rooms: opening, shutting, holding them, breaking them down |
 | `src/indoor.js`, `src/routine.js`, `src/looks.js` | Everyone inside buildings: coming and going, hiding, being caught; what they do all day; what each person looks like |
 | `src/moves.js`, `src/chars.js` | Which animation each person uses for what they're doing, and the animations themselves |
 | `src/around.js` | Walking around vehicles and getting out of their way |
@@ -173,7 +181,7 @@ then open the address it prints (usually <http://localhost:3000>).
 | `template.html` | The page layout and styling the bundle is inserted into |
 | `src/char_data.js`, `src/ual_data.js`, `src/cmu_data.js`, `src/sound_data.js` | Generated data (character, animations, sounds); don't edit by hand |
 | `src/model_data.js` | Every model, exported from Blender; don't edit by hand |
-| `tools/blender/` | The Blender scripts that build the models. `python make_models.py --blend models.blend` (needs `pip install bpy`) rewrites `src/model_data.js` and saves a Blender file you can open |
+| `tools/blender/` | The Blender scripts that build the models. `python make_models.py --blend models.blend` (needs `pip install bpy`) rewrites `src/model_data.js` and saves a Blender file you can open. Add `-- --add name1,name2` to re-make only some models |
 | `tools/` | One-off scripts that generated that data from the original asset downloads (kept for reference; they won't run without those downloads) |
 
 **A good first change:** open `src/state.js` and change a default, e.g. `brutal: 1.7` (zombie

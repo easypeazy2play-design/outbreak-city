@@ -14,14 +14,22 @@ Three.js, the character animations and all sound effects are built in — no dow
 ## What's in the city
 
 - **It begins with one person**: every run opens on patient zero. You see their name, age, job, family, how it happened, and how long they have left.
-- **Interiors**: homes with several different layouts, offices, grocery stores, clothes and book shops, laundromats, diners, cafés, bars, warehouses, churches, clinics, police stations and St. Vincent Medical Center. No two floor plans are the same. Rest the cursor on a building and it opens up.
+- **About half an hour, start to finish**: a fast start, then something new every couple of minutes, through two nights to a proper ending: the city falls, holds out, or stamps the infection out. You get a report, and you can keep watching afterwards. Left alone, the infected usually win, but not every time.
+- **They come looking for you**: hordes hunt down buildings with people inside, grow as they go, and turn on strongholds. Hiding doesn't last either. Cupboards go empty, so people slip out in small groups for food, or walk to a stronghold, the stadium or the buses.
+- **The bridges**: hordes come down to the river one bridge at a time while soldiers hold the far end and engineers wire the deck. Some bridges go into the water in time. One of them doesn't. And while everyone watches the bridges, somebody who was bitten walks quietly across.
+- **Big moments**: fires that jump from roof to roof, gas mains, a helicopter or a passenger jet coming down in the street, the lights going out across the whole city, shelters failing from the inside, great hordes, and sieges.
+- **Nights and mornings**: the infected are bolder after dark. In the morning you find out how many made it, and the army sometimes flies back in to take a few streets, house by house. It can work. It can also go very wrong.
+- **Getting out**: convoys drive for the city limits, boats load up at the river bank, groups walk out along the edge of town. Strongholds near each other team up, trade food and bullets, send armed help and take in whoever is left of a fallen one.
+- **Events panel**: the **Events** button lists what is going on right now (click to go there) and lets you set off any of it yourself: an outbreak in a building you pick, a horde, a disaster, a battle for a bridge, an army push, a supply drop, a convoy.
+- **Interiors**: rooms with real doors that people open, shut and hold closed while the infected break them down. Homes with several different layouts, offices, grocery stores, clothes and book shops, laundromats, diners, cafés, bars, warehouses, churches, clinics, police stations and St. Vincent Medical Center. No two floor plans are the same. Rest the cursor on a building and it opens up.
 - **Everyone indoors is real**: each person in a building has a name, clothes and a spot of their own. They cook, read, sleep, work and talk until something happens, then hide, run upstairs or make for the door, and the same person carries on in the street. Nobody turns unless one of the infected got to them.
 - **Everyone moves their own way**: about 175 animations. People walk, sit, stand, run and fall differently depending on age, injuries, fear and habit, and no two infected shuffle quite alike.
 - **People and traffic**: people on foot walk around parked, wrecked and stopped vehicles, wait for the lights at crossings and jump out of the way of moving cars. Panic overrides all of it.
 - **Bodies take up room**: nobody walks through anybody. Crowds squeeze past each other, a hard bump makes someone stumble, and people on the ground are in the way.
-- **A fight to stay standing**: anyone the infected grab wrestles on their feet first. They may shove free, get bitten, or be dragged down, sooner if more pile on.
+- **A fight to stay standing**: anyone grabbed by a walking infected wrestles on their feet first. A running one takes them straight to the ground. They may shove free, get bitten, or be dragged down, sooner if more pile on.
 - **Collapse, object by object**: every tree, car, lamp, bench and bus stop has its own stages, from ordinary to neglected, wrecked and burnt out. Barricades, covered bodies, tents and HELP signs on roofs turn up as it gets worse, and blood and bloody tyre tracks stay on the road.
 - **Places that matter, marked on the map**: the hospital, police stations, fire stations, gun shops, supermarkets and shelters each carry a sign you can see from any height. It turns amber when the infected are close and red when the place is lost. Click a sign to fly there.
+- **Arroyo Stadium**: once the infection is confirmed it opens as the city's big shelter, with a tent camp on the pitch and the National Guard at the gate. Hundreds of people walk there. It is only as safe as the last person let in.
 - **Police and fire stations**: patrol cars and SWAT trucks come from the six police stations, fire engines from the four fire stations. If the infected take a station, it stops answering. Lose them all and nobody comes.
 - **Gun shops and supermarkets**: once word gets round, people run there for food and weapons. Some come out armed. The crowds, and the broken windows, make them bad places to be.
 - **Lost streets look lost**: within about a minute of the infected taking a street it is full of wrecks, bags and rubbish, windows are smashed or boarded on every floor, there is soot up the walls and the lights are out.
@@ -40,7 +48,7 @@ Three.js, the character animations and all sound effects are built in — no dow
 - **Police escalation**: shield lines push forward a step at a time, beating on their shields. Before live fire they try pepper spray, tasers, beanbag rounds and tear gas, none of which stops the infected. The gas only hurts the living.
 - **Crashes**: fast hits roll cars onto their side or roof. People get trapped inside calling for help, or crawl out hurt. Horns jam on, and fuel slicks can catch fire later.
 - **People**: some freeze in fear, people filming creep closer, 911 gets overwhelmed.
-- **Military Humvee**: a roof machine gun with a soldier in the hatch. The turret turns on its own to follow the gunner's aim, and fires in bursts with belt changes. The infected can drag the gunner off the roof, and another soldier then has to climb up. The National Guard rolls with one, they replace the tanks at the bridges, and there's one in the Spawn menu.
+- **Military Humvee**: a roof machine gun with a soldier in the hatch. The turret turns on its own to follow the gunner's aim, and fires in bursts with belt changes. The infected can drag the gunner off the roof, and another soldier then has to climb up. The National Guard rolls with one, they replace the tanks at the bridges, and there's one in the Events panel.
 - **Armoured trucks as cover**: SWAT trucks swing across the street, the team stacks up behind them, and the truck backs up when the line falls back. Stopped and wrecked vehicles are now solid, so the infected have to go around them. Armoured trucks deliberately shove cars out of the way.
 - **Fatigue**: shooting, running, shield work and taking hits wear officers out. Tired officers aim worse, fire and reload slower, and move slower. Seeing a partner go down shakes them. They recover when nothing is close.
 - **Hiding in cars**: people running for their lives jump into empty cars and lock the doors. The infected surround the car, smash the windows and drag people out. People inside wait, drive off if the car still runs, or run for it, and climb out once it's quiet or help arrives.
@@ -66,6 +74,7 @@ Your API key is stored only in your browser's localStorage. It is never written 
 | X | See inside buildings: under the cursor, all, or off |
 | F | Director camera |
 | O | Zoom out to the whole city |
+| B | Events: what is going on, and things to set off |
 | Space | Pause · 1–4 speed |
 
 ## Building from source

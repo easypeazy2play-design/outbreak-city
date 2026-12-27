@@ -403,7 +403,7 @@ function describe(p, i, inB, ctx, opts) {
   const lines = [];
   lines.push(`${id.name}, ${id.age}, ${id.job || 'no job'}. ${ROLEW[id.role] || 'civilian'}. Traits: ${(id.traits || []).join(', ') || 'none'}.`);
   lines.push(`Nerve ${s.nerve}/10, fitness ${s.fitness}/10, empathy ${s.empathy}/10, skill ${s.skill}/10.`);
-  lines.push(`Time ${Math.floor(W.clock / 3600)}:${String(Math.floor(W.clock / 60) % 60).padStart(2, '0')}${W.night > 0.5 ? ' (night)' : ''}. City status: ${PHASES[W.phase].name} — ${PHASES[W.phase].sub}.`);
+  lines.push(`Time ${Math.floor(W.clock / 3600) % 24}:${String(Math.floor(W.clock / 60) % 60).padStart(2, '0')}${W.night > 0.5 ? ' (night)' : ''}. City status: ${PHASES[W.phase].name} — ${PHASES[W.phase].sub}.`);
   if (i >= 0) {
     const sn = ctx.sn || {};
     lines.push(`On the street near ${locName(A.x[i], A.z[i])}. Health ${Math.round(A.hp[i])}%.${A.bite[i] > 0 ? ' BITTEN (feels feverish).' : ''}`);
