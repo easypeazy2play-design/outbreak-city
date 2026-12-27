@@ -35,6 +35,9 @@ and it needs no server, no account, and no internet once you have the file.
 That's it. To play an updated version later, reload the page with **Ctrl + F5** (Windows/Linux)
 or **Cmd + Shift + R** (Mac) so the browser doesn't use an old cached copy.
 
+If it feels slow, click **More**, then **Settings**, and set **Graphics quality**. On **auto** the game lowers the sharpness by itself, a little at a time,
+to stay smooth; **medium** or **low** keeps it there.
+
 ---
 
 ## 2. Download and play offline
@@ -176,6 +179,8 @@ then open the address it prints (usually <http://localhost:3000>).
 | `src/around.js` | Walking around vehicles and getting out of their way |
 | `src/bodies.js` | Collisions between people: crowds, bodies on the ground, shoves and knocks |
 | `src/view.js`, `src/post.js` | The angled camera, buildings opening up, outlines and picture grading |
+| `src/smooth.js`, `src/trim.js` | Keeping it fast: smooth movement between the simulation's steps, and sending the graphics chip only what changed |
+| `src/lights.js` | Which spots are lit at night, and lighting the people and cars that stand there |
 | `src/render.js`, `src/draw.js`, `src/people.js` | Graphics: city, vehicles, characters and animation |
 | `src/state.js` | Shared state and the default **settings** (`CFG`) |
 | `template.html` | The page layout and styling the bundle is inserted into |

@@ -2,7 +2,7 @@
 import { seedRandom, freshDice } from './util.js';
 import { initInteriors, useOf, layout, navOf, exitField } from './interiors.js';
 import { updateHospital, resetHospital } from './hospital.js';
-import { updateIndoor, resetIndoor, INS, arrive, ensure, comeIn } from './indoor.js';
+import { updateIndoor, resetIndoor, INS, arrive, ensure, comeIn, real } from './indoor.js';
 import { breakDoor, igniteBuilding , KEPT } from './sim.js';
 import { NAV, DET } from './sim.js';
 import { B as BODIES } from './bodies.js';
@@ -69,7 +69,7 @@ const keys = {};
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
 
 function freshWorld() {
-  forgetPlaces();
+  forgetPlaces(); planned = 0;
   if (typeof deselect === 'function' && LIFE.sel >= 0) deselect();
   Object.assign(W, {
     t: 0, clock: 13.25 * 3600, phase: 0, phaseT: [null, null, null, null, null, null], phaseSimT: [0, 0, 0, 0, 0, 0],
@@ -603,7 +603,10 @@ function updateHordeLabels(vx0, vz0, vx1, vz1) {
 
 // ---------------- loop ----------------
 let last = performance.now(), dirT = 0;
-let errShown = 0, owed = 0;
+let errShown = 0, owed = 0, planned = 0, waited = 0;
+// the rooms of a building are drawn up when somebody first goes in, and that takes a moment: in pictures with nothing else to think about,
+// one is got ready ahead of time (a fight breaking into ten buildings at once used to stall the picture)
+function planAhead() { const L = C.buildings; for (let n = 0; n < 40 && planned < L.length; n++) { const b = L[planned++]; if (real(b) && !b.lay && !b.arena) { layout(b); return; } } }
 function simStep(dt) {
   remember();
   W.t += dt; W.clock += dt * W.clockRate; W.night = 1 - daylight();
@@ -657,8 +660,8 @@ function frameBody(now) {
     // the city moves on in steps of a thirtieth of a second (longer ones when it is sped up, or on a slow machine), however fast
     // the pictures come; smooth.js fills in between. If the steps can't keep up, time runs a little slower instead of the picture stalling
     const H = W.speed >= 4 ? 0.08 : W.speed >= 2 || fpsEma < 40 ? 0.05 : 1 / 30; owed += rdt * W.speed;
-    while (owed >= H) { simStep(H); owed -= H; if (performance.now() - t0 > 45 && owed >= H) { owed = 0; break; } }
-    settle(); between(owed / H);
+    const idle = owed < H; while (owed >= H) { simStep(H); owed -= H; if (performance.now() - t0 > 45 && owed >= H) { owed = 0; break; } }
+    settle(); between(owed / H); if (idle || ++waited > 8) { waited = 0; planAhead(); }
   }
   W.simMs = W.simMs * 0.9 + (performance.now() - t0) * 0.1 || 0;
   // render

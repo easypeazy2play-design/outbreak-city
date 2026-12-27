@@ -824,7 +824,7 @@ export function updateAgents(step) {
   ZK = Math.max(1, CFG.brutal || 1);
   frameNo++; looks = 3; if (updatePaths(step)) recomputeFields();
   // people nobody can see (or who are only specks from up here) take every other turn, twice as long: same city, half the work
-  const cv = W.camView, half = cv && step < 0.085, far = half && cv.h > 330, vx0 = cv ? cv.x0 - 18 : 0, vx1 = cv ? cv.x1 + 18 : 0, vz0 = cv ? cv.z0 - 18 : 0, vz1 = cv ? cv.z1 + 18 : 0;
+  const cv = W.camView, half = cv && step < 0.055, far = half && cv.h > 330, vx0 = cv ? cv.x0 - 18 : 0, vx1 = cv ? cv.x1 + 18 : 0, vz0 = cv ? cv.z0 - 18 : 0, vz1 = cv ? cv.z1 + 18 : 0;
   rebuildGrid();
   const sightDay = 14, sightNight = 9; // the dead see poorly: sound (and light at night) does most of the work
   const sight = (sightDay + (sightNight - sightDay) * W.night) * (0.8 + 0.2 * ZK) * (W.sightK ?? 1);
