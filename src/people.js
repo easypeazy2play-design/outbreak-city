@@ -13,7 +13,7 @@ import { B as BD, kneeling } from './bodies.js';
 import { drawWorkProps } from './barricade.js';
 import * as THREE from 'three';
 import { C } from './city.js';
-import { W, CFG } from './state.js';
+import { W, CFG, roofY } from './state.js';
 import { A, ST, RO, MD, MAXA } from './sim.js';
 import { BARS } from './barriers.js';
 import { bakeCharacters, bodyMaterial, bodyDepthMaterial, propMaterial, propDepthMaterial, clipFrames, CLIP, CLIPS, CH, PROPS } from './chars.js';
@@ -245,6 +245,7 @@ export function drawPeople(dt, vx0, vz0, vx1, vz1, dotMode) {
       putFurniture(l.what, A.x[j] + Math.sin(A.h[j]) * 0.42, l.what === 'tv' ? 0.55 : 0.75, A.z[j] + Math.cos(A.h[j]) * 0.42, A.h[j] + (l.what === 'tv' ? 0 : Math.PI / 2), 0, 0, null, s);
     }
     drawFurnitureIn(vx0, vz0, vx1, vz1);
+    drawPosted(vx0, vz0, vx1, vz1, dt);
     drawIndoor(vx0, vz0, vx1, vz1, dt);
     endFurniture();
   }
@@ -272,7 +273,7 @@ function drawFurnitureIn(vx0, vz0, vx1, vz1) {
 const ONCE = new Set(['pickup', 'place', 'tackled', 'death', 'getup', 'getup2', 'getup3', 'death2', 'death3', 'shoveOff', 'sitdown', 'standup', 'sitdownB', 'standupB', 'climb', 'zattack2', 'fallF', 'getupF', 'struggle', 'struggleB', 'zgrab', 'zgrabB']); // (a struggle runs on the clock the two of them share)
 const IND = { role: 0, hp: 100, bite: false, fear: 0, out: false };
 function pose(a, dt) { // the same blending the people in the street get
-  let name = a.clip; if (IDX[name] === undefined) { if (!MISSING[name]) { MISSING[name] = 1; console.warn('missing clip', name, 'indoors'); } name = a.zom ? 'zidle' : 'idle'; }
+  let name = a.clip === 'pace' ? ((a._v || 0) > 0.25 ? 'walk' : 'idle3') : a.clip; if (IDX[name] === undefined) { if (!MISSING[name]) { MISSING[name] = 1; console.warn('missing clip', name, 'indoors'); } name = a.zom ? 'zidle' : 'idle'; }
   if (a.dead) { // which way they went down
     if (a._f === undefined) a._f = a.lie ?? fallOf(a.pid);
     const F = FALLS[a._f]; name = a.rise > 0 && a.rise < CLIP[F[2]].dur ? F[2] : F[0] && a.ct < CLIP[F[0]].dur ? F[0] : F[1];
@@ -300,6 +301,17 @@ function drawIndoor(vx0, vz0, vx1, vz1, dt) {
       const k = LODB.n++; writeBody(k, a.x, a.z, a.h, Af, Bf, c0, c1, c2, c3, (a.y || 0) + (a.lift || 0));
       const p = HELD[a._c]; if (p) writeProp(p, k, Af, Bf, 1, 1, 1);
     }
+  }
+}
+// a stronghold's armed people, up on its roof and on the platforms behind its walls
+function drawPosted(vx0, vz0, vx1, vz1, dt) {
+  dt = W.paused ? 0 : Math.min(dt || 0.016, 0.1) * Math.max(1, W.speed || 1);
+  for (const s of W.strong || []) for (const a of s.guards || []) {
+    if (a.x < vx0 - 4 || a.x > vx1 + 4 || a.z < vz0 - 4 || a.z > vz1 + 4 || LODB.n >= LODB.cap || a.post.roof && (s.b.open > 0.05 || s.b.collapsed)) continue;
+    const L = a.L; if (a.clip === 'fireR') a.ct = Math.max(0, 0.16 - a.fire); pose(a, dt); if (a.clip === 'fireR') { clipFrames('fireR', a.ct, tmp, 0); Af[0] = Bf[0] = tmp[0]; Af[1] = Bf[1] = tmp[1]; Af[2] = Bf[2] = tmp[2]; }
+    c0[0] = L.shirt[0]; c0[1] = L.shirt[1]; c0[2] = L.shirt[2]; c0[3] = sleeves(a.pid); c1[0] = L.pants[0]; c1[1] = L.pants[1]; c1[2] = L.pants[2]; c1[3] = 0;
+    c2[0] = L.skin[0]; c2[1] = L.skin[1]; c2[2] = L.skin[2]; c2[3] = 0; c3[0] = L.hair[0]; c3[1] = L.hair[1]; c3[2] = L.hair[2]; c3[3] = 0;
+    const k = LODB.n++; writeBody(k, a.x, a.z, a.h, Af, Bf, c0, c1, c2, c3, a.post.roof ? roofY(s.b.h) - 0.6 : a.post.y); writeProp('rifle', k, Af, Bf, 1, 1, 1);
   }
 }
 const HELD = { phone: 'phone', sitphone: 'phone', torch: 'torch', read: 'book', sitread: 'book', write: 'book', drink: 'cup', sweep: 'broom', call: 'phone', call2: 'phone' };

@@ -5,6 +5,8 @@ export const BTYPE = {
   saw: { len: 2.4, thick: 0.55, h: 1.05, hp: 70, climb: 1.2, carry: true, col: [0.95, 0.95, 0.92] },
   fence: { len: 2.5, thick: 0.6, h: 1.15, hp: 120, climb: 1.4, carry: true, col: [0.62, 0.64, 0.66] },
   jersey: { len: 3.0, thick: 0.75, h: 0.95, hp: 520, climb: 1.3, carry: false, col: [0.8, 0.79, 0.76] },
+  // what survivors nail together out of whatever is lying about
+  scrap_a: { len: 3.1, thick: 0.7, h: 2.4, hp: 2100, climb: 0, carry: false }, scrap_b: { len: 3.1, thick: 0.7, h: 2.4, hp: 1900, climb: 0, carry: false }, scrap_c: { len: 3.1, thick: 0.7, h: 2.2, hp: 2300, climb: 0, carry: false }, gate: { len: 3.1, thick: 0.5, h: 2.4, hp: 1700, climb: 0, carry: false },
   wall: { len: 3.0, thick: 0.9, h: 3.6, hp: 1600, climb: 0, carry: false, col: [0.72, 0.71, 0.68] },
 };
 export const BARS = [];

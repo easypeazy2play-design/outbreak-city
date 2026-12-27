@@ -22,7 +22,7 @@ export function decayAt(x, z) { // smooth between cells
 // something terrible happened here (explosions, massacres)
 export function hurt(x, z, n) { D[cellAt(x, z)] = Math.min(4, D[cellAt(x, z)] + n); }
 
-export const FLOOR = [0, 0.12, 0.5, 0.95, 1.35, 1.75]; // what the news alone does to a street, by phase
+export const FLOOR = [0, 0.08, 0.32, 0.6, 0.85, 1.15]; // what the news alone does to a street, by phase
 let tick = 0; export let ver = 0;
 export function updateDecay(dt) {
   tick += dt; if (tick < 1) return; const step = Math.min(8, tick); tick = 0;

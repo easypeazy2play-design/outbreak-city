@@ -89,7 +89,7 @@ export function select(pid, role = 0) {
   const p = track(pid, role);
   L.sel = pid; L.follow = true; W.director = false; L.zoomTo = Math.min(cam.h, 110); L.inZoom = false;
   const dz = document.getElementById('dirBtn'); if (dz) dz.classList.remove('on');
-  document.body.classList.add('dossier-open');
+  if (L.onOpen) L.onOpen(); document.body.classList.add('dossier-open');
   doss.classList.remove('folded');
   renderDossier(true);
   return p;

@@ -30,9 +30,9 @@ const alive = (i) => i >= 0 && A.st[i] === ST.ALIVE && A.role[i] === RO.CIV;
 function traitsOf(i) { return A.pid[i] >= 0 ? ident(A.pid[i]).traits || [] : []; }
 
 // walk the crew to a building over the pavement graph, stopping outside
-const fieldCache = new Map();
+const fieldCache = new Map(); let fieldV = 0;
 function walkTo(i, b) {
-  let f = fieldCache.get(b.id);
+  if (fieldV !== W.pedV) { fieldV = W.pedV; fieldCache.clear(); } let f = fieldCache.get(b.id);
   if (!f) { const n = nearestPed(b.door.x, b.door.z); if (n < 0) return; f = pedField([n]); fieldCache.set(b.id, f); if (fieldCache.size > 30) fieldCache.delete(fieldCache.keys().next().value); }
   customField.set(i, { f, b: -1 });
   A.mode[i] = MD.WALK; A.field[i] = FIELD.CUSTOM; A.nd[i] = -1; A.pv[i] = -1; A.panic[i] = Math.min(A.panic[i], 0.2);
@@ -189,7 +189,7 @@ function updateCrew(c, dt) {
       const b = c.b;
       if (c.t < dt * 1.5) {
         b.scav = Math.max(0, (b.scav ?? 1) - 0.6);
-        if (b.strong) { b.strong.ammo = Math.floor(b.strong.ammo * 0.6); b.strong.born -= 300; }
+        if (b.strong) { b.strong.ammo = Math.floor(b.strong.ammo * 0.6); b.strong.food *= 0.4; }
         radio('CB', pick(['They took most of what we had. We gave it to them. What else could we do.', 'Gone. And so is our food.']), true);
         for (const j of c.mem) LOOT.set(j, { what: pick(['crate', 'jugs', 'cans']), until: W.t + R(40, 70) });
       }

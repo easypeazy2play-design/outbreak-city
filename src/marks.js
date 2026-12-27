@@ -41,7 +41,7 @@ export function updateMarks(project, extra) {
   let k = 0; const far = cam.h > 520, close = cam.h < 60;
   for (const it of list) {
     const q = project(it.x, it.y, it.z); if (!q || k >= pool.length) continue; const m = pool[k++];
-    m.it = it; m.d.style.display = 'block'; m.d.style.transform = `translate(${q[0].toFixed(1)}px, ${q[1].toFixed(1)}px)`;
+    m.it = it; m.d.style.display = 'block'; m.d.style.transform = `translate(${q[0].toFixed(1)}px, ${Math.max(q[1], 112).toFixed(1)}px)`;
     set(m.d, 'cls', 'mk s' + it.s + (it.kind === 'fort' ? ' fort' : '') + (far ? ' far' : close ? ' close' : '') + (cam.h < 230 ? ' named' : '') + (W.tool ? ' off' : ''));
     set(m.c, 'html', ICON[it.kind] + (it.badge ? `<b>${it.badge}</b>` : '')); set(m.t, 'html', `${it.name}<em>${it.sub}</em>`);
   }

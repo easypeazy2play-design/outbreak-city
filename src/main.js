@@ -3,7 +3,7 @@ import { seedRandom, freshDice } from './util.js';
 import { initInteriors, useOf } from './interiors.js';
 import { updateHospital, resetHospital } from './hospital.js';
 import { updateIndoor, resetIndoor, INS } from './indoor.js';
-import { igniteBuilding } from './sim.js';
+import { igniteBuilding , KEPT } from './sim.js';
 import { B as BODIES } from './bodies.js';
 import { GUNNER } from './humvee.js';
 import { ACT } from './acts.js';
@@ -41,8 +41,10 @@ import { stations, liveStations } from './stations.js';
 import { updateHordes, resetHordes, addLure } from './hordes.js';
 import { resetPlaces, updatePlaces, places } from './places.js';
 import { resetRuin, updateRuin } from './ruin.js';
+import { initFortCard, openFort, closeFort, updateFortCard, fortMarks } from './fortcard.js';
 import { initMarks, updateMarks } from './marks.js';
-import { updateStrongholds, resetStrongholds, rescueAt } from './strongholds.js';
+import { updateStrongholds, resetStrongholds, rescueAt, makeStronghold, help as helpFort } from './strongholds.js';
+import * as FORT from './fort.js';
 import { updateQuarantine, resetQuarantine } from './quarantine.js';
 import { initLife, updateLife, clickSelect, deselect, unfollow, select as selectPerson, updateFeatured, featuredStep, findInteresting, L as LIFE } from './life.js';
 import { updateBrains, resetBrains } from './brain.js';
@@ -186,7 +188,9 @@ const lift = (e) => {
   touches.delete(e.pointerId);
   if (pinch) { if (touches.size < 2) pinch = null; drag = null; return; }
   // a click (not a drag) on a person selects them
-  if (e.type === 'pointerup' && drag && !drag.moved && e.button === 0 && !W.tool) clickSelect(e.clientX, e.clientY);
+  if (e.type === 'pointerup' && drag && !drag.moved && e.button === 0 && !W.tool && !clickSelect(e.clientX, e.clientY)) { // or a stronghold: its card
+    const p = screenToWorld(e.clientX, e.clientY), s = p && (W.strong || []).find((q) => !q.fallen && !q.done && p.x > q.b.x0 - 1 && p.x < q.b.x1 + 1 && p.z > q.b.z0 - 1 && p.z < q.b.z1 + 1); if (s) openFort(s);
+  }
   drag = null;
 };
 canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
@@ -300,6 +304,7 @@ initAIUI(closePanels);
 document.querySelectorAll('.closeP').forEach((b) => (b.onclick = closePanels));
 $('restartBtn').onclick = () => { closePanels(); W.dice = freshDice(); freshWorld(); };
 $('sameDiceBtn').onclick = () => { closePanels(); freshWorld(); };
+LIFE.onOpen = closeFort;
 LIFE.onNewDice = () => { W.dice = freshDice(); freshWorld(); };
 $('reportClose').onclick = () => { $('report').style.display = 'none'; };
 
@@ -511,7 +516,7 @@ for (let k = 0; k < 14; k++) { const d = document.createElement('div'); d.classN
 function updateLabels(vx0, vz0, vx1, vz1) {
   const list = [];
   if (cam.h < 1000) for (const b of C.buildings) {
-    if (b.inf <= 0 || !b.door) continue;
+    if (b.inf <= 0 || !b.door || b.strong && !b.strong.fallen && !b.strong.done) continue;
     if (b.x1 < vx0 || b.x0 > vx1 || b.z1 < vz0 || b.z0 > vz1) continue;
     list.push(b);
   }
@@ -530,31 +535,18 @@ function updateLabels(vx0, vz0, vx1, vz1) {
   for (; k < labels.length; k++) labels[k].style.display = 'none';
 }
 
+initFortCard($('fort'), () => { if (LIFE.sel >= 0) deselect(); });
 initMarks({ root: $('bubbles'), cam, canvas, go: (it) => { W.director = false; updDirBtn(); unfollow(); cam.tx = { x: it.x, z: it.z, h: Math.min(cam.h, it.kind === 'fort' ? 130 : 95) }; if (it.pick) it.pick(); } });
 function onScreen(x, y, z) { pv.set(x, y, z).project(RD.camera); const sx = ((pv.x + 1) / 2) * canvas.clientWidth, sy = ((1 - pv.y) / 2) * canvas.clientHeight; return pv.z > 1 || sx < -30 || sy < -10 || sx > canvas.clientWidth + 30 || sy > canvas.clientHeight + 60 ? null : [sx, sy]; }
 function flashHint(t) { const h = $('toolhint'); h.style.display = 'block'; h.textContent = t; setTimeout(() => { if (!W.tool) h.style.display = 'none'; }, 2500); }
-// stronghold markers
+// the airstrike marker
 const slabs = [];
-for (let k = 0; k < 9; k++) { const d = document.createElement('div'); d.className = 'slab'; $('bubbles').appendChild(d); slabs.push(d); }
+for (let k = 0; k < 1; k++) { const d = document.createElement('div'); d.className = 'slab'; $('bubbles').appendChild(d); slabs.push(d); }
 function updateStrongLabels(vx0, vz0, vx1, vz1) {
   let k = 0;
   if (W.strikeWarn) {
     pv.set(W.strikeWarn.x, 1, W.strikeWarn.z).project(RD.camera); const d = slabs[k++], t = '<span class="f">Airstrike</span><span class="t">planes inbound<em>clear the street</em></span>';
     d.style.display = 'block'; d.className = 'slab strike' + (cam.h > 330 ? ' far' : ''); d.style.left = ((pv.x + 1) / 2) * canvas.clientWidth + 'px'; d.style.top = ((1 - pv.y) / 2) * canvas.clientHeight + 'px'; if (d._t !== t) { d._t = t; d.innerHTML = t; }
-  }
-  for (const s of W.strong || []) {
-    if (k >= slabs.length) break;
-    const b = s.b;
-    if (b.x1 < vx0 || b.x0 > vx1 || b.z1 < vz0 || b.z0 > vz1) continue;
-    if ((s.fallen || s.done) && W.t - (s.endT ?? (s.endT = W.t)) > 40) continue;
-    const hy = roofY(b.h) * (1 - (b.open || 0));
-    pv.set((b.x0 + b.x1) / 2, hy + 2, (b.z0 + b.z1) / 2).project(RD.camera);
-    const d = slabs[k++];
-    d.style.display = 'block';
-    d.style.left = ((pv.x + 1) / 2) * canvas.clientWidth + 'px'; d.style.top = ((1 - pv.y) / 2) * canvas.clientHeight + 'px';
-    d.className = 'slab' + (s.fallen ? ' fell' : s.done ? ' done' : '') + (cam.h > 330 ? ' far' : '');
-    const bad = !s.fallen && !s.done && (s.out || s.low), t = `<span class="f">${s.fallen ? 'Lost' : s.done ? s.saved : b.occ}</span><span class="t">${s.name}<em class="${bad ? 'bad' : ''}">${s.fallen ? 'overrun' : s.done ? 'saved, everyone out' : s.heli ? 'rescue on the way' : `${s.armed} armed${s.out ? ', out of ammo' : s.low ? ', low on ammo' : ''}`}</em></span>`;
-    if (d._t !== t) { d._t = t; d.innerHTML = t; }
   }
   for (; k < slabs.length; k++) slabs[k].style.display = 'none';
 }
@@ -668,7 +660,7 @@ function frameBody(now) {
   updateLabels(vx0, vz0, vx1, vz1);
   W.camView = { x0: vx0, z0: vz0, x1: vx1, z1: vz1, cx: cam.x, cz: cam.z, h: cam.h };
   updateHordeLabels(vx0, vz0, vx1, vz1);
-  updateStrongLabels(vx0, vz0, vx1, vz1); updateMarks(onScreen, []);
+  updateStrongLabels(vx0, vz0, vx1, vz1); updateMarks(onScreen, fortMarks()); updateFortCard();
   setListener(cam.x, cam.z, F.half, cam.h);
   if (!W.paused) updateAudio(rdt, audioWorld(vx0, vz0, vx1, vz1));
   {
@@ -681,5 +673,5 @@ function frameBody(now) {
 }
 updSpeed();
 requestAnimationFrame(frame);
-window.__sendUnit = sendUnit; window.__decayAt = decayAt; window.__BARS = BARS; window.__barLine = barrierLineAt; window.__setHide = (i, b) => { A.mode[i] = 3; A.tgt[i] = b; A.panic[i] = 0.5; }; window.__setZD = (i, b) => { A.mode[i] = 14; A.nd[i] = b; A.tm[i] = 60; }; window.__W = W; window.__S = S; window.__cam = cam; window.__A = A; window.__V = V; window.__C = C; window.__U = UNITS;
+window.__sendUnit = sendUnit; window.__decayAt = decayAt; window.__fort = { make: makeStronghold, open: openFort, help: helpFort, KEPT, plan: FORT.plan, F: FORT }; window.__BARS = BARS; window.__barLine = barrierLineAt; window.__setHide = (i, b) => { A.mode[i] = 3; A.tgt[i] = b; A.panic[i] = 0.5; }; window.__setZD = (i, b) => { A.mode[i] = 14; A.nd[i] = b; A.tm[i] = 60; }; window.__W = W; window.__S = S; window.__cam = cam; window.__A = A; window.__V = V; window.__C = C; window.__U = UNITS;
 window.__ignite = igniteBuilding; window.__CH = CH; window.__CLIPS = CLIPS; window.__clipOf = debugClip; window.__INS = INS; window.__dbg = { CAR: CAR_, GUNNER, ACT, spawnResponder, spawnZombie, spawnCiv, RO, knockDown, startEnter, kill, BD: () => BODIES }; window.__skip = skipTo; window.__explode = explode; window.__horde = hordeAt; window.__lure = addLure; window.__CFG = CFG; window.__rescue = rescueAt; window.__LIFE = LIFE; window.__useOf = useOf; window.__CAR = CAR_; window.__horde = hordeAt; window.__wreck = wreckV; window.__music = musicState; window.__formCrew = formCrew; window.__LOOT = LOOT; window.__winsOf = winsOf; window.__hitWindow = hitWindow; window.__selP = (pid) => selectPerson(pid, 0); window.__P = Pmap; window.__THREE = THREE; window.__DECAY = DECAY; window.__DECAYT = pokeDecay; window.__RD = RD; window.__run = (sec, dt = 0.05) => { const t0 = performance.now(); for (let t = 0; t < sec; t += dt) simStep(dt); return performance.now() - t0; }; window.__stations = stations; window.__report = showReport;

@@ -786,6 +786,9 @@ export function buildDynamic(maxA, maxV) {
   RD.turret = mk(turretGeo(), 40);
   RD.doors = mk(doorGeo(), 600);
   RD.barm = {}; for (const t of ['saw', 'fence', 'jersey', 'wall']) RD.barm[t] = mk(barrierGeo(t), t === 'wall' ? 1400 : 700);
+  for (const t of ['scrap_a', 'scrap_b', 'scrap_c', 'scrap_x', 'gate']) RD.barm[t] = mk(barrierGeo(t), 420);
+  // what stands about in and on a stronghold (filled by draw.js)
+  RD.fort = {}; for (const [t, n] of [['sbring', 90], ['fortflag', 12], ['lookout', 40], ['growbed', 40], ['rainbarrel', 30], ['dropcrate', 30], ['chute', 12], ['tentcamp', 24], ['firebarrel', 30], ['picnic', 16]]) RD.fort[t] = mk(meshGeo(t, 'D'), n);
   RD.bdoor = mk(unitBox(), 4000);
   RD.slab = mk(meshGeo('door', 'P'), 900); RD.knob = mk(meshGeo('door', 'D'), 900);
   const vl = mk(new THREE.BoxGeometry(1, 1, 1), maxV, new THREE.MeshBasicMaterial({ color: 0xffffff })); vl.castShadow = false;
@@ -822,11 +825,11 @@ export function fx_bloodPool(x, z) { RD.blood.add(x, z, R(1.9, 3.1), 0.27, 0.015
 export function fx_spurt(x, z) {
   for (let k = 0; k < 4; k++) RD.smoke.spawn(x, 1.2, z, R(-2, 2), R(0, 2), R(-2, 2), R(0.25, 0.5), 0.3, 0.8, 0.5, 0.02, 0.02, 0.9, 2, 6, 1);
 }
-export function fx_tracer(x0, z0, x1, z1, r = 1, g = 0.85, b = 0.5) {
-  RD.tr.push({ x0, z0, x1, z1, t: 0, r, g, b });
+export function fx_tracer(x0, z0, x1, z1, r = 1, g = 0.85, b = 0.5, y0 = 1.85) {
+  RD.tr.push({ x0, z0, x1, z1, t: 0, r, g, b, y0 });
   if (RD.tr.length > 400) RD.tr.shift();
-  RD.fire.spawn(x0, 1.85, z0, 0, 0, 0, 0.07, 1.0, 1.7, 1, 0.85, 0.45, 1, 0, 0, 1);
-  RD.smoke.spawn(x0, 1.9, z0, R(-0.3, 0.3), 0.6, R(-0.3, 0.3), 0.7, 0.3, 1.2, 0.6, 0.6, 0.6, 0.35, 0.5, 0, 1);
+  RD.fire.spawn(x0, y0, z0, 0, 0, 0, 0.07, 1.0, 1.7, 1, 0.85, 0.45, 1, 0, 0, 1);
+  RD.smoke.spawn(x0, y0 + 0.05, z0, R(-0.3, 0.3), 0.6, R(-0.3, 0.3), 0.7, 0.3, 1.2, 0.6, 0.6, 0.6, 0.35, 0.5, 0, 1);
 }
 export function fx_explosion(x, z, power) {
   const p = power;
@@ -910,7 +913,7 @@ export function updateFlashes(dt) {
     t.t += dt; if (t.t > 0.09) continue;
     const a = 1 - t.t / 0.09;
     const o = w * 6;
-    pos[o] = t.x0; pos[o + 1] = 1.85; pos[o + 2] = t.z0; pos[o + 3] = t.x1; pos[o + 4] = 1.4; pos[o + 5] = t.z1;
+    pos[o] = t.x0; pos[o + 1] = t.y0; pos[o + 2] = t.z0; pos[o + 3] = t.x1; pos[o + 4] = 1.4; pos[o + 5] = t.z1;
     col[o] = t.r * a; col[o + 1] = t.g * a; col[o + 2] = t.b * a; col[o + 3] = t.r * a * 0.3; col[o + 4] = t.g * a * 0.3; col[o + 5] = t.b * a * 0.3;
     RD.tr[w++] = t;
   }

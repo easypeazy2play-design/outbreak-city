@@ -1,7 +1,7 @@
 // Writes sim state into instanced meshes every frame: jointed people, vehicle models, glows, signals.
 import { C, LANES } from './city.js';
 import { drawWindows } from './windows.js';
-import { W, CFG, nearWall } from './state.js';
+import { W, CFG, nearWall, roofY } from './state.js';
 import { RD } from './render.js';
 import { drawRopes } from './airlift.js';
 import { A, ST, RO, MD, V, VT, sigState } from './sim.js';
@@ -76,7 +76,7 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
     }
   }
   drawPeople(dt, vx0, vz0, vx1, vz1, dotMode);
-  drawBarriers(vx0, vz0, vx1, vz1, dotMode);
+  drawBarriers(vx0, vz0, vx1, vz1, dotMode); drawForts(vx0, vz0, vx1, vz1);
   drawDoors(vx0, vz0, vx1, vz1, dotMode, dt);
   drawWindows(vx0, vz0, vx1, vz1);
   RD.bars.count = showBars && !dotMode ? nb : 0;
@@ -274,12 +274,33 @@ function defaultCol(t) {
 
 // ---------------- street barriers ----------------
 const _m = new THREE.Matrix4(), _t = new THREE.Matrix4(), _r = new THREE.Matrix4(), _q = new THREE.Quaternion(), _y = new THREE.Vector3(0, 1, 0), _z = new THREE.Vector3(0, 0, 1), _x = new THREE.Vector3(1, 0, 0);
+// a piece of a stronghold's wall: pushed up into place when it's built, a heap once it's down; the gate swings on one post
+function fortPiece(b, cnt, dotMode) {
+  if (b.hide) return;
+  const heap = b.state === 'down' && b.tilt > 0.55 && b.type !== 'gate', t = heap ? 'scrap_x' : b.type, M = RD.barm[t], k = cnt[t]; if (k >= M.cap) return; cnt[t]++;
+  const rise = b.rise === undefined ? 1 : b.rise, sh = b.shake * 0.05 * Math.sin(W.t * 40 + b.id), a = b.ajar || 0;
+  if (a > 0) { const y = b.yaw + a * 1.45, h = b.len / 2; _m.makeTranslation(b.x - b.ux * h + Math.sin(y) * h, 0, b.z - b.uz * h + Math.cos(y) * h); _r.makeRotationAxis(_y, y); }
+  else { _m.makeTranslation(b.x, 0, b.z); _r.makeRotationAxis(_y, b.yaw + sh + (heap && b.fall < 0 ? Math.PI : 0)); }
+  _m.multiply(_r);
+  if (b.state === 'down' && !heap || b.state === 'up' && (sh || rise < 1)) { _r.makeRotationAxis(_z, b.state === 'down' ? -b.fall * 1.5 * b.tilt : -Math.abs(sh) * 1.6 + (1 - rise) * 1.4); _m.multiply(_r); }
+  _t.makeScale(dotMode ? Math.min(6, W.camH / 150) : 1, 1, b.sc || 1); _m.multiply(_t); _m.toArray(M.instanceMatrix.array, k * 16);
+  const g = heap ? 0.8 : 1 - 0.35 * (1 - Math.max(0, b.hp) / b.maxhp); M.instanceColor.array.fill(g, k * 3, k * 3 + 3);
+}
+// platforms, sandbags, tents, flags, crates coming down under a parachute
+export function drawForts(vx0, vz0, vx1, vz1) {
+  const n = {}; for (const t in RD.fort) n[t] = 0;
+  const put = (t, x, y, z, yaw, s = 1) => { const M = RD.fort[t]; if (!M || n[t] >= M.cap || x < vx0 - 9 || x > vx1 + 9 || z < vz0 - 9 || z > vz1 + 9) return; _m.makeTranslation(x, y, z); _r.makeRotationAxis(_y, yaw); _m.multiply(_r); if (s !== 1) { _t.makeScale(s, s, s); _m.multiply(_t); } _m.toArray(M.instanceMatrix.array, n[t] * 16); M.instanceColor.array.fill(1, n[t] * 3, n[t] * 3 + 3); n[t]++; };
+  for (const s of W.strong || []) { if (!s.fort) continue; const b = s.b, ry = roofY(b.h) - 0.6; for (const p of s.fort.props) { if (p.y === 'roof') { if (!(b.open > 0.05) && !b.collapsed) put(p.m, p.x, ry, p.z, p.yaw); } else put(p.m, p.x, p.y, p.z, p.yaw); } }
+  for (const c of W.crates || []) { put('dropcrate', c.x, c.y, c.z, c.yaw); if (c.y > c.floor + 0.05) put('chute', c.x, c.y, c.z, c.yaw + Math.sin(W.t) * 0.1); }
+  for (const t in RD.fort) { const M = RD.fort[t]; M.count = n[t]; M.instanceMatrix.needsUpdate = true; M.instanceColor.needsUpdate = true; }
+}
 export function drawBarriers(vx0, vz0, vx1, vz1, dotMode) {
-  const cnt = { saw: 0, fence: 0, jersey: 0, wall: 0 };
+  const cnt = { saw: 0, fence: 0, jersey: 0, wall: 0, scrap_a: 0, scrap_b: 0, scrap_c: 0, scrap_x: 0, gate: 0 };
   for (const b of BARS) {
     if (b.state === 'planned' || b.state === 'gone') continue;
-    if (dotMode && b.type !== 'wall') continue;
+    if (dotMode && b.type !== 'wall' && !b.fort) continue;
     if (b.x < vx0 - 10 || b.x > vx1 + 10 || b.z < vz0 - 10 || b.z > vz1 + 10) continue;
+    if (b.fort) { fortPiece(b, cnt, dotMode); continue; }
     const M = RD.barm[b.type]; const k = cnt[b.type]; if (k >= M.cap) continue;
     const sh = b.shake * 0.05 * Math.sin(W.t * 40 + b.id);
     const low = b.state === 'lowering' ? 1 - b.drop * b.drop * (3 - 2 * b.drop) : 0;

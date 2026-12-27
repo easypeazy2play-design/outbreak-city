@@ -161,7 +161,7 @@ export function spawnZombie(x, z, fromIdx = -1, pid = -1) {
 
 function nearPed(x, z) {
   let best = -1, bd = 1e9;
-  pedHash.query(x, z, 45, (p) => { const P = C.ped[p]; const d = (P.x - x) ** 2 + (P.z - z) ** 2; if (d < bd) { bd = d; best = p; } });
+  pedHash.query(x, z, 45, (p) => { const P = C.ped[p]; if (!P.nb.length) return; const d = (P.x - x) ** 2 + (P.z - z) ** 2; if (d < bd) { bd = d; best = p; } });
   return best >= 0 ? best : nearestPed(x, z);
 }
 
@@ -195,6 +195,7 @@ export function startFlee(i, tx, tz) {
   if (Math.random() < 0.15) say(i, pick(CIV), 1.6);
 }
 
+const startEnterNear = (i, b) => b.dst === 0 && b.inf <= 0 && Math.hypot(A.x[i] - b.door.x, A.z[i] - b.door.z) < 1.4 && startEnter(i, b);
 function pushOut(i) {
   let x = A.x[i], z = A.z[i];
   if (x < 0.3) x = 0.3; if (z < 0.3) z = 0.3; if (x > MAP - 0.3) x = MAP - 0.3; if (z > MAP - 0.3) z = MAP - 0.3;
@@ -245,6 +246,8 @@ function pushOut(i) {
   A.x[i] = x; A.z[i] = z;
 }
 
+// people who belong to something (a stronghold's yard, a supply run): agent -> the function that moves them instead of their own AI
+export const KEPT = new Map();
 export function steerTo(i, tx, tz, sp, dt) { return steer(i, tx, tz, sp, dt, 0.3); }
 const inWall = (x, z) => !!insideBuilding(x, z, 0.35);
 function steer(i, tx, tz, sp, dt, stopAt = 0.1) {
@@ -259,7 +262,7 @@ function steer(i, tx, tz, sp, dt, stopAt = 0.1) {
   A.vx[i] += (dvx + A.sx[i] - A.vx[i]) * k; A.vz[i] += (dvz + A.sz[i] - A.vz[i]) * k;
   return d;
 }
-function move(i, dt, face = null) {
+export function move(i, dt, face = null) {
   A.x[i] += A.vx[i] * dt; A.z[i] += A.vz[i] * dt;
   const s2 = A.vx[i] * A.vx[i] + A.vz[i] * A.vz[i];
   // engaged responders keep their eyes (and gun) on the target while stepping, strafing or backing up
@@ -279,14 +282,14 @@ function mustWait(nd, q, i) {
 const midRoad = (i) => { const a = C.ped[A.nd[i]], b = C.ped[A.pv[i]]; return !!(a && b && a.jn && a.jn === b.jn); };
 const inHurry = (i) => A.panic[i] > 0.3 || (W.phase >= 2 && A.fear[i] > 0.5);
 // graph walking; returns false if despawned
-function walkGraph(i, dt, sp) {
+export function walkGraph(i, dt, sp) {
   let nd = A.nd[i];
   if (WX[i] >= 0) {
     const q = WX[i]; if (WN[i] !== nd) WX[i] = -1;
     else if (!inHurry(i) && mustWait(nd, q, i)) { steer(i, A.x[i], A.z[i], 0, dt); const Q = C.ped[q]; A.h[i] += angDiff(A.h[i], Math.atan2(Q.x - A.x[i], Q.z - A.z[i])) * Math.min(1, dt * 3); return true; }
     else { WX[i] = -1; A.pv[i] = nd; nd = A.nd[i] = q; }
   }
-  if (nd < 0) { nd = A.nd[i] = nearPed(A.x[i], A.z[i]); }
+  if (nd < 0 || !C.ped[nd].nb.length) { nd = A.nd[i] = nearPed(A.x[i], A.z[i]); if (!C.ped[nd].nb.length) return true; }
   const P = C.ped[nd];
   const d = steer(i, P.x, P.z, sp, dt, 0.05);
   if (d < 1.3 || d < 3.8 && covered(i) || P.jn && d < 1.3 + (i % 8) * 0.22) {
@@ -364,7 +367,7 @@ function repickNode(i, f) {
 // follow a distance field over the sidewalk graph
 function navGraph(i, field, sp, dt) {
   let nd = A.nd[i];
-  if (nd < 0 || nd >= C.ped.length) nd = A.nd[i] = nearPed(A.x[i], A.z[i]);
+  if (nd < 0 || nd >= C.ped.length || !C.ped[nd].nb.length) nd = A.nd[i] = nearPed(A.x[i], A.z[i]);
   const P = C.ped[nd];
   const d = steer(i, P.x, P.z, sp, dt, 0.05);
   if (d < 1.5 || d < 3.8 && covered(i)) {
@@ -531,12 +534,13 @@ function atBarrier(i, dt) {
   if (A.st[i] === ST.ZOMBIE) {
     // only when it actually wants to get to the other side
     const t = A.tgt[i];
-    const want = t >= 0 ? (local(b, A.x[t], A.z[t])[1] * side < 0) : (A.mode[i] === MD.ZN || A.mode[i] === MD.ZC || A.mode[i] === MD.ZH);
+    let want = t >= 0 ? (local(b, A.x[t], A.z[t])[1] * side < 0) : (A.mode[i] === MD.ZN || A.mode[i] === MD.ZC || A.mode[i] === MD.ZH);
+    if (t < 0 && A.mode[i] === MD.ZD && A.nd[i] >= 0) { const q = C.buildings[A.nd[i]], w = WINB[i] === q.id && WIN[i] >= 0 && q.win ? q.win[WIN[i]] : q.door; want = !!w && local(b, w.x, w.z)[1] * side < 0; }
     if (!want) return;
     A.barT[i] += dt; b.press += dt; b.pressT = 0.3;
     A.h[i] = Math.atan2(-b.nx * side, -b.nz * side); A.pound[i] = 0.35;
     b.hp -= dt * (A.fast[i] ? 7 : 5) * ZK; b.shake = Math.min(1, b.shake + dt * 3);
-    if (Math.random() < dt * 1.0) sfx(b.type === 'jersey' || b.type === 'wall' ? 'concHit' : b.type === 'fence' ? 'chain' : 'woodHit', b.x, b.z, 0.55);
+    if (Math.random() < dt * 1.0) sfx(b.type === 'jersey' || b.type === 'wall' ? 'concHit' : b.type === 'fence' || b.type === 'gate' || b.type === 'scrap_a' && Math.random() < 0.5 ? 'chain' : 'woodHit', b.x, b.z, 0.55);
     if (b.hp <= 0) { knockOver(b, -side); sfx('crash', b.x, b.z, 0.8); addNoise(b.x, b.z, 50, 2); return; }
     const crowd = b.press > 2.5; // several pressing at once boost each other up
     if (BTYPE[b.type].climb > 0 && A.barT[i] > (A.fast[i] ? 0.6 : 1.4) + (i % 7) * 0.12 && Math.random() < dt * (crowd ? 2.2 : 0.9)) startClimb(i, b, side, BTYPE[b.type].climb * (A.fast[i] ? 0.9 : 1.25));
@@ -562,7 +566,7 @@ function updateClimb(i, dt) {
 }
 export function updateBarriers(dt) {
   for (const b of BARS) {
-    if (b.shake > 0) b.shake = Math.max(0, b.shake - dt * 1.5);
+    if (b.shake > 0) b.shake = Math.max(0, b.shake - dt * 1.5); if (b.rise < 1 && b.state === 'up') b.rise = Math.min(1, b.rise + dt * 1.3);
     if (b.pressT > 0) { b.pressT -= dt; if (b.pressT <= 0) b.press = 0; }
     if (b.state === 'down' && b.tilt < 1) b.tilt = Math.min(1, b.tilt + dt * 2.2);
   }
@@ -804,7 +808,7 @@ export function updateAgents(dt) {
     const perceive = A.per[i] <= 0;
     if (perceive) A.per[i] = s === ST.ZOMBIE ? R(0.3, 0.45) : R(0.22, 0.34);
     if (s === ST.ZOMBIE) updateZombie(i, dt, perceive, sight);
-    else if (A.role[i] === RO.CIV) { if (!updateCiv(i, dt, perceive, sight)) continue; }
+    else if (A.role[i] === RO.CIV) { const kp = KEPT.size ? KEPT.get(i) : null; if (!(kp ? kp(i, dt, perceive) : updateCiv(i, dt, perceive, sight))) continue; }
     else updateResponder(i, dt, perceive);
     if (A.bar[i] >= 0 && A.st[i] !== ST.FREE) atBarrier(i, dt); else if (A.barT[i] > 0) A.barT[i] = Math.max(0, A.barT[i] - dt * 2);
     // infection countdown
@@ -964,6 +968,14 @@ function updateCiv(i, dt, perceive, sight) {
     case MD.HIDE: {
       const b = C.buildings[A.tgt[i]];
       if (!b || b.burn > 0 || b.collapsed) { A.mode[i] = MD.WALK; A.tgt[i] = -1; break; }
+      if (b.fort && b.fort.gate && b.fort.gate.state !== 'down') { // walled in: they come round to the gate and somebody lets them through
+        const F = b.fort, u = (A.x[i] - F.g[0]) * b.door.nx + (A.z[i] - F.g[1]) * b.door.nz, v = Math.abs((A.x[i] - F.g[0]) * b.door.nz - (A.z[i] - F.g[1]) * b.door.nx);
+        if (u > -0.4 && v > 1 || u > 1.6) { steer(i, F.go[0], F.go[1], A.panic[i] > 0.4 ? run : A.spd[i], dt); break; }
+        if (u > -1.2) {
+          F.knock = W.t + 1; if (F.gate.ajar < 0.2 && F.gate.state === 'up') { A.tm[i] += dt; A.pound[i] = 0.3; if (Math.random() < dt * 0.5) say(i, pick(['Let us in!', 'Open the gate!', 'Please! They\'re coming!']), 1.6); if (A.tm[i] > 9) { A.tm[i] = 0; A.mode[i] = MD.FLEE; startFlee(i, F.g[0], F.g[1]); break; } }
+          steer(i, F.gi[0], F.gi[1], A.spd[i] * 1.3, dt, 0.05); break; }
+        if (startEnterNear(i, b)) return true;
+      }
       const d = steer(i, b.door.x, b.door.z, A.panic[i] > 0.4 ? run : A.spd[i], dt);
       if (d < 1.4 && b.dst === 0 && b.barr > 0.4 && b.occ > 0) {
         // barricaded: bang on the door and beg to be let in
@@ -2123,9 +2135,10 @@ export function updateBuildingsTick(dt) {
     if (b.inf >= 6 && b.occ > 0 && !b.overrunMsg && b.sc) { b.overrunMsg = true; onBuildingOverrun(b); }
     if (b.inf > 0 && !b.sc) {
       if (b.occ > 0) {
-        const conv = Math.min(b.occ, Math.random() < Math.min(0.38, 0.04 + b.inf * 0.025) ? 1 + Math.floor(b.inf * 0.05 * Math.random()) : 0);
+        const fort = b.strong && !b.strong.fallen; // (people in a stronghold fall back upstairs together instead of running into the street)
+        const conv = Math.min(b.occ, Math.random() < Math.min(0.38, 0.04 + b.inf * 0.025) * (fort && b.strong.lostF < b.strong.floors ? 0.55 : 1) ? 1 + Math.floor(b.inf * 0.05 * Math.random()) : 0);
         b.occ -= conv; b.inf += conv; W.stats.turned += conv; W.stats.killed += conv;
-        if (Math.random() < 0.35 && b.occ > 0) { const n = Math.min(b.occ, RI(1, 3)); for (let k = 0; k < n; k++) civOut(b, 1); b.occ -= n; }
+        if (!(fort && b.strong.near > 2) && Math.random() < 0.35 && b.occ > 0) { const n = Math.min(b.occ, RI(1, 3)); for (let k = 0; k < n; k++) civOut(b, 1); b.occ -= n; }
         if (!b.overrunMsg && b.inf >= 6) { b.overrunMsg = true; onBuildingOverrun(b); }
       }
       const spill = (b.occ === 0 ? 0.6 : 0.08) * (b.dst === 1 ? 1 : 0.35 * (1 - b.barr * 0.8));

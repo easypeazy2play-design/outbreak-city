@@ -7,7 +7,7 @@ import { decayAt, D, DN, DC } from './decay.js';
 import { winsOf, PLANK_HP } from './windows.js';
 import { R, pick } from './util.js';
 
-const AT = [1.15, 1.6, 2.1, 2.6]; // how bad it has to be for each next wreck
+const AT = [1.35, 1.8, 2.2, 2.7]; // how bad it has to be for each next wreck
 const TYPES = ['sedan', 'sedan', 'hatch', 'suv', 'pickup', 'van', 'taxi'], COL = [[0.76, 0.75, 0.72], [0.12, 0.12, 0.13], [0.55, 0.56, 0.58], [0.47, 0.16, 0.15], [0.2, 0.27, 0.38], [0.32, 0.33, 0.31], [0.66, 0.61, 0.52]];
 let spots = null, done = null, tick = 0, bi = 0, made = 0;
 export function resetRuin() { spots = null; done = new Uint8Array(DN * DN); tick = 0; bi = 0; made = 0; for (const b of C.buildings) b.ruined = 0; }
@@ -37,7 +37,7 @@ export function updateRuin(dt) {
   tick += dt; if (tick < 0.5) return; tick = 0;
   if (W.outbreakT < 0 && W.phase === 0) return; if (!done) resetRuin(); if (!spots) survey();
   let left = 3;
-  if (made < 190 && V.length < 720) for (let n = 0; n < 700 && left > 0; n++) {
+  if (made < 150 && V.length < 720) for (let n = 0; n < 700 && left > 0; n++) {
     const k = (Math.random() * D.length) | 0, q = done[k]; if (q >= AT.length || D[k] < AT[q] || !spots.has(k)) continue;
     if (Math.random() < 0.45) { done[k]++; continue; } if (wreckAt(k, q)) { done[k]++; left--; }
   }

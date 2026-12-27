@@ -251,7 +251,8 @@ function escape(b, sc, c, dt) {
     c.pt = R(1.2, 2.2); const X = exitField(b), S = stairField(b); let zx = FAR, zs = FAR;
     for (const z of sc.zom) { const k = cellOf(N, z.x, z.z); zx = Math.min(zx, X[k]); if (S) zs = Math.min(zs, S[k]); }
     const okX = X[q] < FAR && (X[q] < zx * 0.95 || X[q] < 8 && fz > 3), okS = S && S[q] < FAR && S[q] < zs * 0.95 && !b.burn, w = c.leave ? 1 : c.role;
-    c.plan = okX && (w > 0.42 || !okS) ? 'out' : okS ? 'up' : fz > 26 && w < 0.7 ? 'hide' : 'away';
+    const hold = b.strong && !b.strong.fallen && b.strong.near > 2; // nothing but the horde out there: they go up, not out
+    c.plan = okX && !hold && (w > 0.42 || !okS) ? 'out' : okS ? 'up' : fz > 26 && w < 0.7 ? 'hide' : 'away';
   }
   const sp = 2.3 + c.fit * 0.09;
   if (c.plan === 'out') { if (!c.leave) c.leave = { panic: 1, t: 0 }; c.leave.panic = 1; toDoor(b, sc, c, sp, dt); if (c.clip === 'run' && c.role > 0.6) c.clip = 'panic'; }
@@ -351,10 +352,10 @@ function upperFloors(b, sc, dt) {
       for (const z of sc.upZ.slice()) {
         z.at = (z.at ?? R(3, 8)) - dt; if (z.at > 0 || !sc.up.length) continue; z.at = R(6, 12) / (z.fast ? 1.6 : 1);
         const c = sc.up[(Math.random() * sc.up.length) | 0]; sc.alarm = W.t;
-        if (Math.random() < 0.12 + c.fit * 0.035) { if (Math.random() < CFG.bite * 0.4) bitten(b, c, z); c.leave = { panic: 1, t: 0 }; c.scared = W.t; }
+        if (Math.random() < 0.12 + c.fit * 0.035) { if (Math.random() < CFG.bite * 0.4) bitten(b, c, z); if (!(b.strong && b.strong.near > 2)) c.leave = { panic: 1, t: 0 }; c.scared = W.t; }
         else { bitten(b, c, z); fall(b, sc, c, 'zombie', R(7, 16) / zk()); if (Math.random() < 0.3) addNoise(b.door.x, b.door.z, 35, 2); }
       }
-      for (const c of sc.up) if (!c.leave && Math.random() < dt * 0.05 * Math.min(4, sc.upZ.length)) { c.leave = { panic: 1, t: 0 }; c.scared = W.t; }
+      if (!(b.strong && b.strong.near > 2)) for (const c of sc.up) if (!c.leave && Math.random() < dt * 0.05 * Math.min(4, sc.upZ.length)) { c.leave = { panic: 1, t: 0 }; c.scared = W.t; }
     } else for (const z of sc.upZ) if (sc.stT <= 0 && Math.random() < dt * 0.4) { cut(sc.upZ, z); sc.zom.push(z); startStairs(b, sc, z, false); break; }
   }
   if (!b.lay.stairs) { for (const c of sc.up.splice(0)) sc.civ.push(c); return; }

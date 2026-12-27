@@ -5,7 +5,7 @@
 import { sendOut } from './indoor.js';
 import { W } from './state.js';
 import { C, nearestPed, pedField, locName } from './city.js';
-import { A, ST, MD, RO, V, FIELD, fields, customField, zgrid, grid, nearestDoor, startFlee, say, zombiesNear, civOut, kill, missPoint } from './sim.js';
+import { KEPT, A, ST, MD, RO, V, FIELD, fields, customField, zgrid, grid, nearestDoor, startFlee, say, zombiesNear, civOut, kill, missPoint } from './sim.js';
 import { P, track, ident, slotOf, insideOf, household, where, hf } from './persons.js';
 import { addNoise } from './state.js';
 import { winsOf } from './windows.js';
@@ -347,7 +347,7 @@ export function think(p, dt) {
   if (p.turnedAt || p.diedAt || p.gone) return; // the dead don't decide anything
   const m = mind(p);
   const i = slotOf(p.pid, A);
-  if (i >= 0 && RAID.has(i)) return; // running with a crew now: the crew decides
+  if (i >= 0 && (RAID.has(i) || KEPT.has(i))) return; // running with a crew now: the crew decides
   const inB = i < 0 ? insideOf(p.pid) : -1;
   if (i >= 0 && A.st[i] !== ST.ALIVE) return;
   if (i < 0 && inB < 0) return;

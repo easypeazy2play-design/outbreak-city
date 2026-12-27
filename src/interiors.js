@@ -203,7 +203,7 @@ export function drawInterior(b) {
   if (b.occ === 0 && b.inf > 0 && !L.wrecked) wreck(b);
   // a stronghold's stockpile visibly runs down
   let supF = 1, ammoF = 1;
-  if (b.strong) { const s = b.strong; ammoF = Math.max(0, Math.min(1, s.ammo / (s.ammo0 || 400))); supF = Math.max(0.1, 1 - (W.t - s.born) / 1200); }
+  if (b.strong) { const s = b.strong; ammoF = Math.max(0, Math.min(1, s.ammo / (s.ammo0 || 400))); supF = Math.max(0.08, Math.min(1, s.food / (s.food0 || 100))); }
   let ks = 0, ka = 0;
   const nS = L.items.filter((it) => it.tag === 'sup').length, nA = L.items.filter((it) => it.tag === 'ammo').length;
   putFloor(b.x0 + 0.05, b.z0 + 0.05, b.x1 - 0.05, b.z1 - 0.05, 0.05, 'lino');

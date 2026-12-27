@@ -26,10 +26,10 @@ export function engineRoute(x, z, target) {
 export const fireLost = () => !of('fire').some((b) => !b.place.lost);
 
 // ---------- running for food and guns ----------
-const ERR = new Map(), fields = new Map(); // who is on their way to a shop
+const ERR = new Map(), fields = new Map(); let fv = 0; // who is on their way to a shop
 export const onErrand = (i) => ERR.has(i);
 export function walkToDoor(i, b) {
-  let f = fields.get(b.id);
+  if (fv !== W.pedV) { fv = W.pedV; fields.clear(); } let f = fields.get(b.id);
   if (!f) { const n = nearestPed(b.door.x, b.door.z); if (n < 0) return false; f = pedField([n]); fields.set(b.id, f); if (fields.size > 40) fields.delete(fields.keys().next().value); }
   customField.set(i, { f, b: -1 }); A.mode[i] = MD.WALK; A.field[i] = FIELD.CUSTOM; A.nd[i] = -1; A.pv[i] = -1; return true;
 }

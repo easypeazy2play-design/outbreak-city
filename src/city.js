@@ -555,7 +555,7 @@ export function nearestPed(x, z, maxD = 1e9) {
   const P = C.ped;
   for (let i = 0; i < P.length; i++) {
     const d = (P[i].x - x) ** 2 + (P[i].z - z) ** 2;
-    if (d < bd) { bd = d; best = i; }
+    if (d < bd && P[i].nb.length) { bd = d; best = i; }
   }
   return best;
 }

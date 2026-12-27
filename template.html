@@ -102,9 +102,9 @@
   body.info #lastMsg { display: none; } #stats { max-height: calc(100vh - 112px); overflow-y: auto; }
   @media (max-height: 860px) { #stats { font-size: 12.5px; } #stats .sr { padding: 1px 0; } #spark { height: 34px; margin-top: 5px; } #radioLog { height: 118px; } }
   body.opening #tl, body.opening #clock, body.opening #globe, body.opening #stats, body.opening #radio, body.opening #lastMsg, body.opening #ticker, body.opening #toolhint, body.opening #bubbles { display: none !important; }
-  body.clean #tl, body.clean #clock, body.clean #globe, body.clean #stats, body.clean #radio, body.clean #lastMsg, body.clean #ticker, body.clean #p0chip, body.clean #dossier, body.clean #bubbles { display: none !important; }
-  @media (max-width: 1700px) { body.more #clock { top: 48px; } body.more::before { height: 150px; } body.more #p0chip { top: 98px; } body.more #stats, body.more #dossier { top: 98px; } }
-  @media (max-width: 1120px) { body.dossier-open #globe { z-index: 7; } #tl { max-width: calc(100vw - 80px); flex-wrap: wrap; } #clock { top: 48px; } body::before { height: 150px; } #p0chip { top: 98px; } #stats, #dossier { top: 98px !important; } body.more #clock { top: 84px; } }
+  body.clean #tl, body.clean #clock, body.clean #globe, body.clean #stats, body.clean #radio, body.clean #lastMsg, body.clean #ticker, body.clean #p0chip, body.clean #dossier, body.clean #fort, body.clean #bubbles { display: none !important; }
+  @media (max-width: 1700px) { body.more #clock { top: 48px; } body.more::before { height: 150px; } body.more #p0chip { top: 98px; } body.more #stats, body.more #dossier, body.more #fort { top: 98px; } }
+  @media (max-width: 1120px) { body.dossier-open #globe { z-index: 7; } #tl { max-width: calc(100vw - 80px); flex-wrap: wrap; } #clock { top: 48px; } body::before { height: 150px; } #p0chip { top: 98px; } #stats, #dossier, #fort { top: 98px !important; } body.more #clock { top: 84px; } }
   @media (max-width: 560px) {
     #tl { left: 4px; max-width: calc(100vw - 8px); } #globe { top: 86px; right: 4px; } #radio, #stats { width: calc(100vw - 28px); } #stats { max-height: 38vh; } .rnums { grid-template-columns: repeat(2, 1fr); }
     #clock { gap: 8px; } #clockT { font-size: 26px; } #clockT small { display: none; } #mini { font-size: 12px; } #ctl button { min-width: 24px; padding: 5px 4px; } #ticker { font-size: 14px; } .hlab .w, .slab .t { display: none; }
@@ -124,6 +124,17 @@
   #start .hint { font-size: 12px; color: #a59e92; margin: 12px 0 0; }
   @media (max-width: 620px) { #start { background: rgba(18,16,11,0.78); } #p0card .nm { font-size: 44px; } #p0card .fam div { grid-template-columns: 90px 96px 1fr; } }
 
+  /* ---- a stronghold's card ---- */
+  body.fort-open #stats { display: none; }
+  #fort { position: fixed; top: 58px; right: 14px; width: 312px; max-height: calc(100vh - 120px); z-index: 6; display: none; overflow: hidden auto; padding: 4px 6px 10px; font-size: 13.5px; }
+  #fort .fh { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 8px 10px 4px; } #fort .fh button { font-size: 12.5px; padding: 3px 9px; }
+  #fort .fn { font: 700 24px/1.05 var(--head); } #fort .fk { color: var(--dim); margin-top: 1px; }
+  #fort .fs { margin: 2px 10px 8px; padding: 3px 9px; font: 700 16px/1.3 var(--head); background: #3b4a2b var(--w-chips); color: #cfdcb8; } #fort .fs.s1 { background-color: #7a4a1c; color: #ffdf9e; } #fort .fs.s2 { background-color: #6a2a1c; color: #ffb3a3; }
+  #fort .fp { padding: 0 10px 8px; line-height: 1.45; color: #cfc6b3; } #fort .fp b { color: #f0eadc; font-variant-numeric: tabular-nums; }
+  #fort .fb { display: grid; grid-template-columns: 54px 1fr 92px; align-items: center; gap: 8px; padding: 2px 10px; } #fort .fb span { color: var(--dim); } #fort .fb b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+  #fort .fb i { display: block; height: 9px; background: #15130f; border: 1px solid rgba(233,225,207,0.25); } #fort .fb u { display: block; height: 100%; background: #8d9c66 var(--w-chips); } #fort .fb.low u { background-color: #b5543a; } #fort .fb.low b { color: #f0a792; }
+  #fort .fa { display: grid; gap: 5px; padding: 10px 10px 8px; } #fort .fa button { font: 700 16px/1.2 var(--head); padding: 6px 10px; text-align: left; } #fort .fa button:disabled { opacity: 0.55; }
+  #fort .fl { margin: 2px 10px 0; padding-top: 7px; border-top: 1px solid var(--line); } #fort .fl div { display: flex; gap: 9px; padding: 2px 0; line-height: 1.3; color: #d3cab8; } #fort .fl time { flex: 0 0 auto; color: var(--dim); font-variant-numeric: tabular-nums; } #fort .fl div:first-child span { color: #f0eadc; }
   /* ---- character dossier (takes the stats panel's place while someone is selected) ---- */
   body.dossier-open #stats { display: none; }
   #dossier { position: fixed; top: 58px; right: 14px; width: 312px; max-height: calc(100vh - 120px); z-index: 6; font-size: 13px; display: none; flex-direction: column; overflow: hidden; }
@@ -242,6 +253,7 @@
   <div class="legend"><span><i style="background:#9db07f"></i>living</span><span><i style="background:#c9583f"></i>infected</span></div>
   <div class="legend" style="margin-top:6px">Zoomed out: <span><i style="background:#9ebd7a"></i>civilian</span><span><i style="background:#ebbd52"></i>panicking</span><span><i style="background:#e6422e"></i>infected</span><span><i style="background:#80aed1"></i>police</span></div>
 </div>
+<div id="fort" class="glass"></div>
 <div id="dossier" class="glass"></div>
 <div id="radio" class="glass">
   <div id="handset"><div id="st1" class="led g">Dispatch ready</div><div id="st2" class="led a">Weapons hold</div></div>
