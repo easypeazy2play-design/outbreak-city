@@ -108,7 +108,7 @@ export function updateTrek(dt) {
   tick += dt; if (tick < 0.5) return; const step = tick; tick = 0;
   for (let k = GROUPS.length - 1; k >= 0; k--) one(GROUPS[k], step, k);
   if (W.phase < 3 || W.outbreakT < 0) return;
-  outT -= step; if (outT > 0) return; const since = (W.t - W.phaseSimT[3]) / 60; outT = R(0.8, 1.6) * (since < 2 ? 3.5 : since < 5 ? 1.8 : 1.15);
+  outT -= step; if (outT > 0) return; const since = (W.t - W.phaseSimT[3]) / 60; outT = R(0.8, 1.6) * (since < 2 ? 3.5 : since < 5 ? 1.8 : 1.15) * (1 - 0.4 * (W.slack || 0));
   if (walkers() > 230 || S.street > 1500) return;
   const b = chooseHome(); if (!b) return; const c = chooseGoal(b); if (!c) return; b.wentT = W.t + R(80, 170);
   const n = c[0] === 'food' ? Math.min(b.occ, RI(2, 4)) : Math.min(b.occ, RI(2, 7)); setOut(b, n, c[0], c[1], { guns: Math.random() < 0.3 ? RI(1, 2) : 0 });

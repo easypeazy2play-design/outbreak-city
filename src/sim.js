@@ -525,7 +525,7 @@ function shoot(i, t) {
   // most rounds hit the body; only some find the head; a clean miss still goes right past them
   let acc = (role === RO.COP ? 0.8 : role === RO.SWAT ? 0.88 : 0.92) - d * 0.006 - W.night * 0.1 - (W.fogK || 0) * 0.15 - (W.rainK || 0) * 0.05 - Math.min(0.15, A.seen[i] * 0.04);
   if (A.weap[i] === 1) acc -= 0.04;
-  acc -= fatigueOf(i) * 0.22; tire(i, 0.008);
+  acc -= fatigueOf(i) * 0.22 + (W.slack || 0) * 0.28; tire(i, 0.008);
   const hs = W.headDoc ? (role === RO.COP ? 0.17 : role === RO.SWAT ? 0.28 : 0.42) : (role === RO.COP ? 0.03 : role === RO.SWAT ? 0.05 : 0.08);
   addNoise(A.x[i], A.z[i], 130, 1.2);
   addEvent(A.x[i], A.z[i], 1);
@@ -1217,7 +1217,7 @@ function updateZombie(i, dt, perceive, sight) {
       if (b.dst === 0 && d < 1.6) {
         // hammering on the door
         A.h[i] = Math.atan2(-b.door.nx, -b.door.nz); A.pound[i] = 0.35; A.vx[i] *= 0.5; A.vz[i] *= 0.5;
-        b.dhp -= dt * (A.fast[i] ? 5 : 3.5) * ZK * (1 - 0.8 * b.barr); b.bang = 0.4;
+        b.dhp -= dt * (A.fast[i] ? 5 : 3.5) * ZK * (1 - (0.8 - 0.38 * (W.slack || 0)) * b.barr); b.bang = 0.4;
         if (Math.random() < dt * 1.6) sfx('doorHit', b.door.x, b.door.z, 0.8);
         if (b.barr > 0.3 && Math.random() < dt * 0.4) sfx('woodHit', b.door.x, b.door.z, 0.5);
         if (b.dhp <= 0) breakDoor(b);

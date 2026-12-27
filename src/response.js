@@ -627,7 +627,7 @@ export function updateResponse(dt) {
   // phase 5: strikes + bridges
   if (W.phase >= 5 && !W.ended) {
     if (CFG.airstrikes && W.t > W.nextStrike) {
-      W.nextStrike = W.t + R(40, 70);
+      W.nextStrike = W.t + R(40, 70) * (1 + Math.max(0, (W.t - W.outbreakT) / 60 - 10) * 0.13); // (fewer and fewer planes to send)
       const c = densestWest();
       if (c && c.n >= 12) { W.strikeWarn = { x: c.x, z: c.z }; radio('CMD', `Sector clearance requested on ${locName(c.x, c.z)}. Cleared hot.`, true); setTimeoutSim(() => airstrike(c.x, c.z, true), 6); }
     }

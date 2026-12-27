@@ -138,7 +138,7 @@ export function updateHumvees(dt) {
 function fire(v, g, t, tired) {
   const d = Math.hypot(A.x[t] - v.x, A.z[t] - v.z);
   const mx = v.x + Math.sin(v.ty) * 1.5, mz = v.z + Math.cos(v.ty) * 1.5;
-  const p = Math.max(0.12, 0.62 - d * 0.004 - W.night * 0.08 - (W.fogK || 0) * 0.15 - tired * 0.25);
+  const p = Math.max(0.12, 0.62 - d * 0.004 - W.night * 0.08 - (W.fogK || 0) * 0.15 - tired * 0.25 - (W.slack || 0) * 0.2);
   const hit = Math.random() < p;
   const ex = hit ? A.x[t] : A.x[t] + R(-2.5, 2.5) + Math.sin(v.ty) * R(1, 6), ez = hit ? A.z[t] : A.z[t] + R(-2.5, 2.5) + Math.cos(v.ty) * R(1, 6);
   if (v.belt % 2 === 0) fx_tracer(mx, mz, ex, ez, 1, 0.75, 0.35);
