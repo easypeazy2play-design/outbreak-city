@@ -23,6 +23,7 @@ export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
 export function angDiff(a, b) {
   let d = b - a;
+  if (!(Math.abs(d) < 1e4)) return 0;
   while (d > Math.PI) d -= 2 * Math.PI;
   while (d < -Math.PI) d += 2 * Math.PI;
   return d;
@@ -44,7 +45,10 @@ export class Grid {
     if (cz < 0) cz = 0; else if (cz >= this.n) cz = this.n - 1;
     return cz * this.n + cx;
   }
-  add(i, x, z) { const k = this.key(x, z); this.next[i] = this.head[k]; this.head[k] = i; }
+  add(i, x, z) {
+    if (i >= this.next.length) { const m = new Int32Array(Math.max(i + 1, this.next.length * 2)); m.set(this.next); this.next = m; } // never let it overflow: a lost link means a search that goes round for ever
+    const k = this.key(x, z); this.next[i] = this.head[k]; this.head[k] = i;
+  }
   // Calls fn(id) for ids in cells overlapping the square of radius r. fn may return true to stop.
   query(x, z, r, fn) {
     const c = this.cell, n = this.n;
@@ -53,7 +57,7 @@ export class Grid {
     if (x - r < 0 && x0 > 0) x0 = 0;
     for (let cz = z0; cz <= z1; cz++) {
       for (let cx = x0; cx <= x1; cx++) {
-        for (let i = this.head[cz * n + cx]; i !== -1; i = this.next[i]) { if (fn(i)) return; }
+        for (let i = this.head[cz * n + cx]; i >= 0; i = this.next[i]) { if (fn(i)) return; }
       }
     }
   }

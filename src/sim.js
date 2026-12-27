@@ -1898,9 +1898,16 @@ export function updateVehicles(dt) {
   S.cars = civCars;
   // maintain traffic
   if (W.phase < 4 && civCars < CFG.cars * (W.phase >= 3 ? 0.3 : 1) && Math.random() < dt * 4) spawnCivCar(false);
-  if (fwCars < (W.phase >= 3 ? 140 : 90) && Math.random() < dt * 6) spawnFwCar(false, W.phase >= 3 && Math.random() < 0.75 ? 1 : 0);
+  if (V.length < MAXV - 60 && fwCars < (W.phase >= 3 ? 140 : 90) && Math.random() < dt * 6) spawnFwCar(false, W.phase >= 3 && Math.random() < 0.75 ? 1 : 0);
   // cleanup gone
-  if (frameNo % 120 === 0) { for (let k = V.length - 1; k >= 0; k--) if (V[k].state === 'gone') V.splice(k, 1); }
+  if (frameNo % 120 === 0) {
+    // a long game leaves wrecks everywhere: past a point the oldest ones nobody is looking at, and nobody is using, are towed off
+    let over = V.length - (MAXV - 80); const c = W.camView;
+    for (let k = 0; k < V.length && over > 0; k++) { const v = V[k];
+      if (v.state !== 'wreck' && v.state !== 'aband' || v.kind !== 'civ' && v.kind !== 'fw' && !v.ruin || v.burn > 0 || v.trapped || v.grp || v.hide && v.hide.length || c && v.x > c.x0 - 12 && v.x < c.x1 + 12 && v.z > c.z0 - 12 && v.z < c.z1 + 12) continue;
+      v.state = 'gone'; over--; }
+    for (let k = V.length - 1; k >= 0; k--) if (V[k].state === 'gone') V.splice(k, 1);
+  }
 }
 
 function shovePeople(v) {

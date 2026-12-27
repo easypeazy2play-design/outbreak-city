@@ -157,7 +157,7 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
     }
     const lit = (v.siren || v.lights) && !v.wreck;
     const bar = BAR[v.type];
-    if (bar && !v.burned) {
+    if (bar && !v.burned && nl < RD.maxV) {
       const lo = nl * 16, c = Math.cos(yaw), s = Math.sin(yaw);
       const sx = 1.3, sz = 0.32, bx = vx + s * bar[1], bz = vz + c * bar[1];
       vl[lo] = c * sx; vl[lo + 1] = 0; vl[lo + 2] = -s * sx; vl[lo + 3] = 0; vl[lo + 4] = 0; vl[lo + 5] = 0.16; vl[lo + 6] = 0; vl[lo + 7] = 0;
