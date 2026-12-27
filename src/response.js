@@ -850,6 +850,7 @@ export function planForm(u, x, z, fx, fz) {
     order.forEach((i, k) => { A.gx[i] = cx + rx * pos[k] - fx * back; A.gz[i] = cz + rz * pos[k] - fz * back; });
   };
   lay(row0, 0, 0); lay(row1, 1.8, 1.2);
+  for (const i of mem) { A.gx[i] = clamp(A.gx[i], 2.5, MAP - 2.5); A.gz[i] = clamp(A.gz[i], 2.5, MAP - 2.5); if (insideBuilding(A.gx[i], A.gz[i], 0.5)) { A.gx[i] = cx + R(-2.5, 2.5); A.gz[i] = cz + R(-2.5, 2.5); } } // nobody's place is off the map or in a wall
   if (moved) {
     const pend = BARS.filter((b) => b.owner === u.id && (b.state === 'planned' || b.state === 'carried') && A.task[b.carrier] === b.id);
     if (pend.length) {

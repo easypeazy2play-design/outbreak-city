@@ -37,8 +37,8 @@ export function herd(x, z, r, secs, b = null, most = 6) {
 }
 // across the deck: the place they want is on the far side of it
 function press(br, r, secs, most = 5) {
-  const z = RP(br.j), g = { x: br.fight.st === 'coming' || br.fight.st === 'quiet' ? X0() - 120 : X1() + 70, z, b: null, until: W.t + secs }; let n = 0; const L = (W.hordes || []).filter((h) => !h.into && !isEast(h.x) && Math.hypot(h.x - X0(), h.z - z) < r && (!h.goal || !h.goal.b)).sort((p, q) => Math.hypot(p.x - X0(), p.z - z) - p.n - Math.hypot(q.x - X0(), q.z - z) + q.n).slice(0, most);
-  const cap = share(170, 420); for (const h of L) { if (n >= cap) break; if (!h.goal || h.goal.x !== g.x || h.goal.z !== z) { h.field = null; h.retT = 0; h.dwell = 0; } h.goal = g; n += h.n; } return n < 170 ? n + muster(X0(), z, r * 0.8, 260, g, (q) => !isEast(q)) : n;
+  const z = RP(br.j), g = { x: br.fight.st === 'coming' || br.fight.st === 'quiet' ? X0() - 120 : X1() + 70, z, b: null, press: true, until: W.t + secs }; let n = 0; const L = (W.hordes || []).filter((h) => !h.into && !isEast(h.x) && Math.hypot(h.x - X0(), h.z - z) < r && (!h.goal || !h.goal.b)).sort((p, q) => Math.hypot(p.x - X0(), p.z - z) - p.n - Math.hypot(q.x - X0(), q.z - z) + q.n).slice(0, most);
+  const cap = share(240, 560); for (const h of L) { if (n >= cap) break; if (!h.goal || h.goal.x !== g.x || h.goal.z !== z) { h.field = null; h.retT = 0; h.dwell = 0; } h.goal = g; n += h.n; } return n < 170 ? n + muster(X0(), z, r * 0.8, 260, g, (q) => !isEast(q)) : n;
 }
 // they set off for the river; the fight starts once they get there
 export function battle(br) {

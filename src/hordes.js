@@ -167,7 +167,7 @@ export function updateHordes(dt) {
     h.fm = h.fc > 0 ? h.fs / h.fc : 0; h.fs = 0; h.fc = 0;
     if (h.field) { const sp = nearestPed(h.x, h.z); h.cf = sp >= 0 ? h.field[sp] : 0; if (h.cf < (h.prey ? 14 : 30) || (h.fm > 0 && h.fm < (h.prey ? 20 : 35))) { h.field = null; h.dwell = h.prey || h.goal ? R(55, 85) : R(10, 25); h.retT = h.dwell; h.arrT = W.t; } }
     // there: spread out over the buildings. When nobody is left in them, on to the next
-    h.hl = W.hunt > 0.12 ? (h.dwell > 0 ? assaultList(h) : h.n >= 16 && !(h.goal && h.goal.b) ? wayside(h) : null) : null; h.off = h.n - h.m; // (they peel off on the way, too)
+    h.hl = W.hunt > 0.12 ? (h.dwell > 0 ? assaultList(h) : h.n >= 16 && !(h.goal && (h.goal.b || h.goal.press)) ? wayside(h) : null) : null; h.off = h.n - h.m; // (they peel off on the way, too)
     if (h.hl && h.dwell > 4 && !h.goal && (!h.hl.length || W.t - Math.max(h.work || 0, h.arrT || 0) > 7)) { h.dwell = 2; h.retT = 2; } // nothing here they can see a way into
     W.maxHorde = Math.max(W.maxHorde, h.n);
   }

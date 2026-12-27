@@ -291,6 +291,9 @@ function pushOut(i) {
 
 // people who belong to something (a stronghold's yard, a supply run): agent -> the function that moves them instead of their own AI
 export const KEPT = new Map();
+// a sound from inside a building: go to the front of it, not through the wall
+const NT = new Float32Array(MAXA), NG = new Float32Array(MAXA), ND = new Float32Array(MAXA);
+function outside(i) { const b = insideBuilding(A.gx[i], A.gz[i], 0.6); if (b && b.door) { A.gx[i] = b.door.x + b.door.nx * 1.5 + R(-3, 3); A.gz[i] = b.door.z + b.door.nz * 1.5 + R(-3, 3); } }
 export function steerTo(i, tx, tz, sp, dt) { return steer(i, tx, tz, sp, dt, 0.3); }
 const inWall = (x, z) => !!insideBuilding(x, z, 0.35);
 function steer(i, tx, tz, sp, dt, stopAt = 0.1) {
@@ -1124,12 +1127,12 @@ function updateZombie(i, dt, perceive, sight) {
       // the loudest thing in earshot wins (louder = heard from farther); light pulls too, after dark
       let nb = null, nv = 0;
       for (const n of W.noises) { const hr = n.r * (0.75 + 0.25 * ZK) * (W.hearK ?? 1), d2 = (n.x - A.x[i]) ** 2 + (n.z - A.z[i]) ** 2; if (d2 < hr * hr) { const v = hr * (1 - Math.sqrt(d2) / hr); if (v > nv) { nv = v; nb = n; } } }
-      if (nb) { A.mode[i] = MD.ZN; A.gx[i] = nb.x + R(-6, 6); A.gz[i] = nb.z + R(-6, 6); A.tm[i] = R(12, 24); A.dorm[i] = 0; if (A.pid[i] >= 0 && P.has(A.pid[i])) { const zp = P.get(A.pid[i]); zp.stim = { kind: nb.kind || (nb.r >= 250 ? 'explosion' : nb.r >= 120 ? 'gunfire' : nb.r >= 80 ? 'siren' : nb.r >= 50 ? 'alarm' : 'noise'), x: nb.x, z: nb.z, t: W.t }; } }
+      if (nb) { A.mode[i] = MD.ZN; A.gx[i] = nb.x + R(-6, 6); A.gz[i] = nb.z + R(-6, 6); A.tm[i] = R(12, 24); outside(i); A.dorm[i] = 0; if (A.pid[i] >= 0 && P.has(A.pid[i])) { const zp = P.get(A.pid[i]); zp.stim = { kind: nb.kind || (nb.r >= 250 ? 'explosion' : nb.r >= 120 ? 'gunfire' : nb.r >= 80 ? 'siren' : nb.r >= 50 ? 'alarm' : 'noise'), x: nb.x, z: nb.z, t: W.t }; } }
       else if (A.mode[i] === MD.ZW && best < 0) {
         // nothing to hear: follow any of the others that seem to know where they're going
         let lead = -1;
         zgrid.query(A.x[i], A.z[i], 11, (j) => { if (lead < 0 && j !== i && A.st[j] === ST.ZOMBIE && (A.mode[j] === MD.ZN || A.mode[j] === MD.ZC || A.mode[j] === MD.ZH) && A.vx[j] * A.vx[j] + A.vz[j] * A.vz[j] > 0.5) lead = j; });
-        if (lead >= 0) { A.mode[i] = MD.ZN; A.gx[i] = A.mode[lead] === MD.ZN ? A.gx[lead] + R(-5, 5) : A.x[lead] + A.vx[lead] * 4; A.gz[i] = A.mode[lead] === MD.ZN ? A.gz[lead] + R(-5, 5) : A.z[lead] + A.vz[lead] * 4; A.tm[i] = R(6, 12); A.dorm[i] = 0; }
+        if (lead >= 0) { A.mode[i] = MD.ZN; A.gx[i] = A.mode[lead] === MD.ZN ? A.gx[lead] + R(-5, 5) : A.x[lead] + A.vx[lead] * 4; A.gz[i] = A.mode[lead] === MD.ZN ? A.gz[lead] + R(-5, 5) : A.z[lead] + A.vz[lead] * 4; A.tm[i] = R(6, 12); outside(i); A.dorm[i] = 0; }
       }
     }
     if (best >= 0) A.dorm[i] = 0;
@@ -1235,7 +1238,7 @@ function updateZombie(i, dt, perceive, sight) {
       if (h.dwell > 0 || !h.field) {
         // milling about where the noise was
         A.tm[i] -= dt;
-        if (A.tm[i] <= 0) { A.tm[i] = R(2, 5); A.gx[i] = h.x + R(-16, 16); A.gz[i] = h.z + R(-16, 16); }
+        if (A.tm[i] <= 0) { A.tm[i] = R(2, 5); A.gx[i] = h.x + R(-16, 16); A.gz[i] = h.z + R(-16, 16); if (!losClear(A.x[i], A.z[i], A.gx[i], A.gz[i])) { A.gx[i] = A.x[i] + R(-5, 5); A.gz[i] = A.z[i] + R(-5, 5); if (inWall(A.gx[i], A.gz[i])) { A.gx[i] = A.x[i]; A.gz[i] = A.z[i]; } } } // (not into a wall)
         steer(i, A.gx[i], A.gz[i], A.spd[i] * (A.fast[i] ? 0.2 : 0.55), dt, 1.5);
         break;
       }
@@ -1258,6 +1261,8 @@ function updateZombie(i, dt, perceive, sight) {
       break;
     }
     case MD.ZN: {
+      // no closer than a moment ago? there's something in the way: leave it, look around
+      if ((NT[i] -= dt) <= 0) { const q = Math.hypot(A.gx[i] - A.x[i], A.gz[i] - A.z[i]); NT[i] = 2.2; if (NG[i] === A.gx[i] && q > ND[i] - 0.6 && !DET.has(i)) { A.mode[i] = MD.ZW; A.tm[i] = 0; NG[i] = -1; break; } NG[i] = A.gx[i]; ND[i] = q; }
       const d = steer(i, A.gx[i], A.gz[i], A.spd[i] * (A.fast[i] ? 0.6 : 1.1), dt, 1.5);
       A.tm[i] -= dt; if (d < 2 || A.tm[i] <= 0) A.mode[i] = MD.ZW;
       break;
