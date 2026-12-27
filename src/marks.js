@@ -30,11 +30,13 @@ export function initMarks(o) {
   }
 }
 const set = (e, k, v) => { if (e['_' + k] !== v) { e['_' + k] = v; if (k === 'html') e.innerHTML = v; else if (k === 'text') e.textContent = v; else e.className = v; } };
+// a stronghold has its own sign, and keeps it for a while after it's gone
+export const signed = (b) => !!b.strong && (!b.strong.fallen && !b.strong.done || W.t - (b.strong.endT || 0) <= 45);
 // project(x, y, z) -> [sx, sy, visible]
 export function updateMarks(project, extra) {
   if (!root) return; const list = [];
   for (const b of places()) {
-    if (b.strong && !b.strong.fallen && !b.strong.done || b.collapsed && b.place.kind !== 'hospital') continue; const p = b.place, s = p.lost ? 2 : p.hot ? 1 : 0;
+    if (signed(b) || b.collapsed && b.place.kind !== 'hospital') continue; const p = b.place, s = p.lost ? 2 : p.hot ? 1 : 0;
     list.push({ b, kind: p.kind, s, x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2, y: roofY(b.h) * (1 - (b.open || 0)) + 1.5, name: b.name || '', sub: (SAY[p.kind] || SAY.shelter)[s] });
   }
   for (const e of extra) list.push(e);

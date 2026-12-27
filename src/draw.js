@@ -154,7 +154,7 @@ export function draw(dt, vx0, vz0, vx1, vz1) {
     const bar = BAR[v.type];
     if (bar && !v.burned) {
       const lo = nl * 16, c = Math.cos(yaw), s = Math.sin(yaw);
-      const sx = 1.3, sz = 0.32, bx = v.x + s * bar[1], bz = v.z + c * bar[1];
+      const sx = 1.3, sz = 0.32, bx = vx + s * bar[1], bz = vz + c * bar[1];
       vl[lo] = c * sx; vl[lo + 1] = 0; vl[lo + 2] = -s * sx; vl[lo + 3] = 0; vl[lo + 4] = 0; vl[lo + 5] = 0.16; vl[lo + 6] = 0; vl[lo + 7] = 0;
       vl[lo + 8] = s * sz; vl[lo + 9] = 0; vl[lo + 10] = c * sz; vl[lo + 11] = 0; vl[lo + 12] = bx; vl[lo + 13] = y0 + bar[0]; vl[lo + 14] = bz; vl[lo + 15] = 1;
       const f = flick(v.id);

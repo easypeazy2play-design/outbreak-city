@@ -42,7 +42,7 @@ import { updateHordes, resetHordes, addLure } from './hordes.js';
 import { resetPlaces, updatePlaces, places } from './places.js';
 import { resetRuin, updateRuin } from './ruin.js';
 import { initFortCard, openFort, closeFort, updateFortCard, fortMarks } from './fortcard.js';
-import { initMarks, updateMarks } from './marks.js';
+import { initMarks, updateMarks, signed } from './marks.js';
 import { updateStrongholds, resetStrongholds, rescueAt, makeStronghold, help as helpFort } from './strongholds.js';
 import * as FORT from './fort.js';
 import { updateQuarantine, resetQuarantine } from './quarantine.js';
@@ -516,7 +516,7 @@ for (let k = 0; k < 14; k++) { const d = document.createElement('div'); d.classN
 function updateLabels(vx0, vz0, vx1, vz1) {
   const list = [];
   if (cam.h < 1000) for (const b of C.buildings) {
-    if (b.inf <= 0 || !b.door || b.strong && !b.strong.fallen && !b.strong.done) continue;
+    if (b.inf <= 0 || !b.door || signed(b)) continue;
     if (b.x1 < vx0 || b.x0 > vx1 || b.z1 < vz0 || b.z0 > vz1) continue;
     list.push(b);
   }

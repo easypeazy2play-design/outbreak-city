@@ -154,13 +154,14 @@ then open the address it prints (usually <http://localhost:3000>).
 | `src/story.js` | Story log, thoughts, trust and family relations |
 | `src/life.js` | Clicking people, the follow camera, the dossier, the ★ People list |
 | `src/hordes.js` | Hordes that form and follow noise |
-| `src/strongholds.js` | Survivor strongholds and rooftop rescues |
+| `src/strongholds.js`, `src/fort.js`, `src/fortcard.js` | Survivor strongholds: their story, the walls, gate and yard they build, and the card with the help buttons |
 | `src/quarantine.js` | The quarantine wall and its gates |
 | `src/broadcast.js` | News ticker stages and radio chatter |
 | `src/audio.js` | Positional sound |
 | `src/opening.js` | The opening card: who the outbreak begins with, their family and the countdown |
-| `src/stations.js`, `src/airlift.js` | Police stations, and troops and Humvees arriving by helicopter |
-| `src/decay.js`, `src/scenery.js` | How far gone each spot is, and the stage every tree, car, lamp and bench is at |
+| `src/stations.js`, `src/airlift.js` | Police stations (and where the other special buildings go), and troops and Humvees arriving by helicopter |
+| `src/places.js`, `src/marks.js` | Fire stations, gun shops and supermarkets, and the signs over every special building |
+| `src/decay.js`, `src/ruin.js`, `src/scenery.js` | How far gone each spot is, the wrecks, broken windows and doors that follow, and the stage every tree, car, lamp and bench is at |
 | `src/floorplan.js`, `src/interiors.js` | Floor plans for every kind of building, and drawing them |
 | `src/indoor.js`, `src/routine.js`, `src/looks.js` | Everyone inside buildings: coming and going, hiding, being caught; what they do all day; what each person looks like |
 | `src/moves.js`, `src/chars.js` | Which animation each person uses for what they're doing, and the animations themselves |
